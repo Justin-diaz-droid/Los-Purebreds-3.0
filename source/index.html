@@ -12958,7 +12958,7 @@ button.gm-sub:active{transform:scale(.97)}
   const view = document.createElement("div"); view.id = "games";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
       '<div class="gm-sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="gm-search" id="gm-q" type="search" placeholder="Search games" autocomplete="off" aria-label="Search games"></div>' +
       '<div class="gm-chips" id="gm-chips"><button type="button" class="gm-chip" data-m="default">Default</button><button type="button" class="gm-chip" data-m="az">A–Z</button><button type="button" class="gm-chip" data-m="fav">★ Favorites</button><button type="button" class="gm-chip" data-m="plays">Played</button></div>' +
       '<button type="button" class="gm-plus" id="gm-add" title="Add a game" aria-label="Add a game">+</button>' +
@@ -14043,7 +14043,7 @@ body.in-home #home{display:flex}
   /* ---------- the page ---------- */
   const view = document.createElement("div"); view.id = "mdview";
   view.innerHTML =
-    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
+    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
       '<span class="md-sp"></span><input id="md-q" type="search" placeholder="Search" autocomplete="off" aria-label="Search media"></div>' +
     '<div class="md-hero" id="md-hero"><img class="md-himg" id="md-himg" alt="" referrerpolicy="no-referrer" hidden><div class="md-hfade"></div>' +
       '<div class="md-hbody" id="md-hbody"><div class="md-kind" id="md-kind"></div><h2 id="md-title"></h2><div id="md-desc"></div>' +
@@ -14369,7 +14369,7 @@ body.in-home #home{display:flex}
   const view = document.createElement("div"); view.id = "proxyview";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><span class="gm-spacer"></span>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><span class="gm-spacer"></span>' +
       '<input class="gm-search" id="px-q" type="search" placeholder="Search proxies" autocomplete="off" aria-label="Search proxies">' +
       '<div class="gm-chips" id="px-chips">' +
         '<button type="button" class="gm-chip" data-m="default">Default</button>' +
@@ -14532,13 +14532,14 @@ body.in-home #home{display:flex}
   /* ---------------- sub-tab switch (Games | Proxy | Media | Music) ---------------- */
   const gv = $$("games");
   const mdv = $$("mdview"); if(mdv && mdv.parentNode !== gv) gv.appendChild(mdv);
-  const SUBS = ["games", "proxy", "media", "music"];
+  const SUBS = ["games", "proxy", "media", "music", "link"];
   let sub = "games";
   function setSub(x){
     sub = SUBS.indexOf(x) >= 0 ? x : "games";
     const inMedia = sub === "media" || sub === "music";
     gv.classList.toggle("sub-proxy", sub === "proxy");
     gv.classList.toggle("sub-media", inMedia);
+    gv.classList.toggle("sub-link", sub === "link");
     gv.querySelectorAll(".gm-sub").forEach(b => b.classList.toggle("on", b.dataset.sub === sub));
     if(sub === "proxy"){ render(); try{ if(window.__gmPull) window.__gmPull(); }catch(e){} }
     if(inMedia){ try{ if(window.__mdSetMode) window.__mdSetMode(sub === "music" ? "music" : "watch"); }catch(e){} try{ if(window.__tbPull) window.__tbPull(); }catch(e){} }
@@ -14600,6 +14601,462 @@ body.in-home #home{display:flex}
     gm.__px = 1;
   }
   render();
+})();
+</script>
+
+<style id="linkcheck-css">
+/* ===== Link Checker sub-tab (inside the Games tab: Games | Proxy | Media | Music | Link Checker) ===== */
+#games #lcview{display:none;flex:1;min-height:0;flex-direction:column;color:var(--text)}
+#games.sub-link #lcview{display:flex}
+#games.sub-link > .gm-bar,#games.sub-link > .gm-scroll{display:none}
+#lcview .lc-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 16px 40px;-webkit-overflow-scrolling:touch}
+#lcview .lc-card,#lcview .lc-fp{font-family:"Comfortaa","Nunito","Quicksand",system-ui,sans-serif;color:#fff;box-sizing:border-box}
+#lcview .lc-card *,#lcview .lc-fp *{box-sizing:border-box}
+
+/* the card */
+#lcview .lc-card{max-width:690px;margin:14px auto 0;padding:22px 34px 30px;border:2px solid #000;border-radius:28px;background:linear-gradient(180deg,#4a4a4a 0%,#262626 24%,#0c0c0c 100%);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+#lcview .lc-card h2{margin:0;text-align:center;font-size:34px;font-weight:400;line-height:1.15;color:#fff}
+#lcview .lc-sub{margin:20px 0 22px;text-align:center;font-size:19px;color:#f2f2f2}
+#lcview .lc-lab{display:block;margin:0 0 6px 12px;font-size:14px;color:#f2f2f2}
+#lcview .lc-in{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #000;border-radius:16px;background:linear-gradient(180deg,#0d0d0d,#2c2c2c)}
+#lcview .lc-ic{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(180deg,#f0f0f0,#9d9d9d)}
+#lcview .lc-ic svg{width:15px;height:15px;stroke:#222;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#lcview .lc-in input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:400 24px "Comfortaa","Nunito",system-ui,sans-serif;padding:4px 0}
+#lcview .lc-in input::placeholder{color:#8e8e8e}
+#lcview .lc-in:focus-within{border-color:#3d7bf0;box-shadow:0 0 0 3px rgba(61,123,240,.35)}
+#lcview .lc-btns{display:flex;justify-content:center;gap:14px;margin:26px 0 26px;flex-wrap:wrap}
+#lcview .lc-b{min-width:168px;height:38px;padding:0 18px;border:1px solid #000;border-radius:13px;background:linear-gradient(180deg,#0b0b0b,#303030);color:#fff;font:400 14px "Comfortaa","Nunito",system-ui,sans-serif;cursor:pointer;transition:filter .15s,transform .15s}
+#lcview .lc-b:hover{filter:brightness(1.35)}
+#lcview .lc-b:active{transform:scale(.97)}
+#lcview .lc-b:focus-visible{outline:2px solid #3d7bf0;outline-offset:2px}
+#lcview .lc-b[disabled]{opacity:.55;cursor:progress}
+#lcview .lc-b[aria-expanded="true"]{border-color:#4a7df0;background:linear-gradient(180deg,#0f1a33,#27427a)}
+#lcview .lc-res{min-height:56px;padding:14px 18px;border:1px solid #000;border-radius:16px;background:linear-gradient(180deg,#0d0d0d,#2c2c2c);color:#f4f4f4;font:400 15px/1.45 "Comfortaa","Nunito",system-ui,sans-serif;word-break:break-word}
+#lcview .lc-res.empty{display:flex;align-items:center;justify-content:center;text-align:center;color:#b3b3b3;font:400 22px/1.3 Arial,Helvetica,sans-serif}
+#lcview .lc-hr{height:2px;margin:30px 0 20px;border:0;background:#b9b9b9;opacity:.85}
+#lcview .lc-bulk{display:block;width:100%;min-height:180px;resize:vertical;padding:12px 14px;border:0;border-radius:12px;background:transparent;color:#fff;font:400 14px/1.5 "Comfortaa","Nunito",system-ui,sans-serif;outline:0;border-top:1px solid #1f1f1f}
+#lcview .lc-bulk::placeholder{color:#cfcfcf}
+#lcview .lc-bulk:focus{background:rgba(255,255,255,.04)}
+#lcview .lc-bulkrow{display:flex;align-items:center;gap:12px;justify-content:flex-end;margin-top:6px;flex-wrap:wrap}
+#lcview .lc-bulkrow .lc-prog{margin-right:auto;font-size:12px;color:#b3b3b3}
+#lcview .lc-bulkrow .lc-b{min-width:150px}
+
+/* results */
+#lcview .lc-v{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#lcview .lc-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:999px;font-weight:700;font-size:15px;color:#08130c;background:#35c26b}
+#lcview .lc-badge.k-blocked{background:#ff5c52;color:#fff}
+#lcview .lc-badge.k-likely{background:#ffb340;color:#2a1a00}
+#lcview .lc-badge.k-unknown{background:#9aa0aa;color:#101216}
+#lcview .lc-host{font-weight:700;font-size:15px;color:#fff;word-break:break-all}
+#lcview .lc-why{margin:10px 2px 2px;color:#e6e6e6}
+#lcview .lc-facts{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:5px;font-size:13px;color:#d0d0d0}
+#lcview .lc-facts b{display:inline-block;min-width:104px;color:#fff;font-weight:700}
+#lcview .lc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#lcview .lc-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#e9e9e9}
+#lcview .lc-chip.no{border-color:rgba(255,92,82,.6);background:rgba(255,92,82,.14);color:#ffb3ad}
+#lcview .lc-chip.yes{border-color:rgba(53,194,107,.5);background:rgba(53,194,107,.12);color:#9fe4b9}
+#lcview .lc-note{margin-top:12px;font-size:11.5px;line-height:1.45;color:#9b9b9b}
+#lcview .lc-err{color:#ff8a82}
+#lcview .lc-spin{display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:lcspin .7s linear infinite}
+@keyframes lcspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#lcview .lc-spin{animation-duration:2s}}
+
+/* bulk table */
+#lcview .lc-sum{margin:0 0 10px;font-size:13px;color:#e0e0e0}
+#lcview .lc-sum span{margin-right:12px;white-space:nowrap}
+#lcview .lc-tw{max-height:360px;overflow:auto;border:1px solid #000;border-radius:14px;background:linear-gradient(180deg,#0d0d0d,#222)}
+#lcview .lc-t{width:100%;border-collapse:collapse;font-size:12.5px}
+#lcview .lc-t th{position:sticky;top:0;text-align:left;padding:8px 10px;background:#1b1b1b;color:#cfcfcf;font-weight:700}
+#lcview .lc-t td{padding:7px 10px;border-top:1px solid #262626;vertical-align:top;color:#e4e4e4}
+#lcview .lc-t td:first-child{word-break:break-all}
+#lcview .lc-t .lc-badge{padding:2px 9px;font-size:12px}
+#lcview .lc-copy{margin-top:10px}
+
+/* filter controls panel */
+#lcview .lc-fp{max-width:1180px;margin:8px auto 0;padding:14px 16px 16px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:linear-gradient(135deg,#17213b 0%,#25335f 100%);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#lcview .lc-fp[hidden]{display:none}
+#lcview .lc-fh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#lcview .lc-fh h3{margin:0 0 6px;font-size:14px;font-weight:700;color:#fff}
+#lcview .lc-fh p{margin:0;font-size:11.5px;color:#c4cbe0}
+#lcview .lc-fa{display:flex;gap:10px}
+#lcview .lc-fa button{min-width:66px;height:36px;padding:0 16px;border:1px solid rgba(255,255,255,.28);border-radius:12px;background:linear-gradient(180deg,#82aaff,#4f80f0);color:#fff;font:700 12px "Comfortaa","Nunito",system-ui,sans-serif;cursor:pointer;box-shadow:0 0 14px rgba(98,150,255,.5)}
+#lcview .lc-fa button:hover{filter:brightness(1.1)}
+#lcview .lc-fa button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#lcview .lc-fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px;margin-top:14px}
+#lcview .lc-ft{display:block;text-align:left;padding:10px 12px;min-height:56px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.05);color:#cfd5ea;font-family:inherit;cursor:pointer;transition:background .15s,border-color .15s}
+#lcview .lc-ft:hover{background:rgba(255,255,255,.1)}
+#lcview .lc-ft:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#lcview .lc-ft span{display:block;font-size:11px;font-weight:700;color:#e4e8f6}
+#lcview .lc-ft small{display:block;margin-top:8px;font-size:10px;font-weight:700;letter-spacing:.3px;color:#9aa3c2}
+#lcview .lc-ft.on{border-color:#4d9a6b;background:rgba(77,154,107,.2)}
+#lcview .lc-ft.on span{color:#fff}
+#lcview .lc-ft.on small{color:#7fe0a3}
+
+@media(max-width:600px){
+  #lcview .lc-scroll{padding:6px 10px 30px}
+  #lcview .lc-card{padding:18px 16px 22px;border-radius:22px}
+  #lcview .lc-card h2{font-size:28px}
+  #lcview .lc-sub{font-size:16px;margin:14px 0 16px}
+  #lcview .lc-in input{font-size:18px}
+  #lcview .lc-res.empty{font-size:17px}
+  #lcview .lc-b{min-width:0;flex:1 1 130px}
+  #lcview .lc-facts b{min-width:92px}
+  #lcview .lc-fg{grid-template-columns:repeat(auto-fill,minmax(108px,1fr))}
+}
+</style>
+<script id="linkcheck-js">
+(function(){
+  const $$ = id => document.getElementById(id);
+  const gv = $$("games"); if(!gv) return;
+  const LSF = "pb_lc_filters";          // which filters are ON (this device only)
+  const BULK_MAX = 50, BROWSER_MS = 7000, SERVER_MS = 8000;
+
+  /* =================================================================================================
+     FILTERS  — edit this list to change what each filter is checked for.
+     `cats` = the kinds of sites that product usually blocks in a typical school default setup.
+     This is an ESTIMATE: a real school can allow or block anything. (Category names: see CATS.)
+     ================================================================================================= */
+  const CATS = {
+    proxy: "Proxy / VPN", adult: "Adult", gambling: "Gambling", games: "Games", social: "Social media",
+    chat: "Chat", media: "Video & music", ai: "AI tools", shopping: "Shopping", files: "File sharing",
+    hosting: "Free web hosting", fresh: "New / uncategorized site"
+  };
+  const BASE = ["proxy", "adult", "gambling"];                       // every filter blocks these
+  const K12 = BASE.concat(["games", "social", "chat"]);              // the usual school default
+  const FILTERS = [
+    { id: "goguardian",  name: "GoGuardian",    cats: K12 },
+    { id: "securly",     name: "Securly",       cats: K12.concat(["files"]) },
+    { id: "lightspeed",  name: "Lightspeed",    cats: K12.concat(["hosting"]) },
+    { id: "linewize",    name: "Linewize",      cats: K12.concat(["fresh"]) },
+    { id: "fortiguard",  name: "FortiGuard",    cats: K12.concat(["fresh"]) },
+    { id: "paloalto",    name: "Palo Alto",     cats: K12.concat(["fresh"]) },
+    { id: "blocksiweb",  name: "Blocksi Web",   cats: K12 },
+    { id: "blocksiai",   name: "Blocksi AI",    cats: K12.concat(["ai"]) },
+    { id: "umbrella",    name: "Cisco Umbrella",cats: K12.concat(["fresh", "files"]) },
+    { id: "contentkeeper", name: "ContentKeeper", cats: K12.concat(["files"]) },
+    { id: "iboss",       name: "iBoss",         cats: K12.concat(["media", "fresh", "files"]) },
+    { id: "aristotle",   name: "AristotleK12",  cats: K12.concat(["fresh"]) },
+    { id: "gaggle",      name: "Gaggle",        cats: BASE },
+    { id: "dnsfilter",   name: "DNSFilter",     cats: K12.concat(["fresh"]) },
+    { id: "senso",       name: "Senso Cloud",   cats: K12 },
+    { id: "deledao",     name: "Deledao",       cats: K12.concat(["media"]) },
+    { id: "lanschool",   name: "LanSchool",     cats: K12.concat(["media"]) },
+    { id: "sophos",      name: "Sophos",        cats: K12.concat(["files"]) }
+  ];
+  const DEFAULT_ON = ["iboss"];
+
+  /* ---------------- what kind of site is this? (known sites first, then word patterns) ---------------- */
+  const DOMAINS = {
+    proxy: ["nordvpn.com","expressvpn.com","protonvpn.com","surfshark.com","tunnelbear.com","windscribe.com","hotspotshield.com","cyberghostvpn.com","privateinternetaccess.com","hide.me","hidemy.name","croxyproxy.com","proxysite.com","kproxy.com","hola.org","psiphon.ca","torproject.org","vpnbook.com","urban-vpn.com","browsec.com","betternet.co","zenmate.com"],
+    games: ["poki.com","crazygames.com","coolmathgames.com","miniclip.com","y8.com","kongregate.com","armorgames.com","newgrounds.com","itch.io","roblox.com","steampowered.com","steamcommunity.com","epicgames.com","minecraft.net","fortnite.com","twoplayergames.org","friv.com","addictinggames.com","agar.io","slither.io","krunker.io","shellshock.io","1v1.lol","geometrydash.com","gamejolt.com","gog.com","ea.com","battle.net","riotgames.com","leagueoflegends.com","valorant.com","chess.com","lichess.org","wordle.com","kahoot.it","gimkit.com","blooket.com","playstation.com","xbox.com","nintendo.com"],
+    social: ["facebook.com","instagram.com","twitter.com","x.com","tiktok.com","snapchat.com","reddit.com","pinterest.com","tumblr.com","discord.com","discord.gg","discordapp.com","whatsapp.com","telegram.org","t.me","threads.net","bsky.app","wechat.com","weibo.com","vk.com","ok.ru","bereal.com","quora.com","messenger.com","kik.com"],
+    chat: ["omegle.com","chatroulette.com","discord.com","discord.gg","discordapp.com","kik.com","whatsapp.com","telegram.org","messenger.com","ome.tv","chatrandom.com","emeraldchat.com"],
+    media: ["youtube.com","youtu.be","netflix.com","hulu.com","disneyplus.com","primevideo.com","max.com","hbomax.com","peacocktv.com","paramountplus.com","vimeo.com","dailymotion.com","crunchyroll.com","funimation.com","spotify.com","soundcloud.com","pandora.com","music.apple.com","tv.apple.com","deezer.com","tidal.com","twitch.tv","9anime.to","hianime.to","fmovies.to","123movies.com","tubitv.com","pluto.tv"],
+    ai: ["chatgpt.com","chat.openai.com","openai.com","claude.ai","gemini.google.com","bard.google.com","perplexity.ai","character.ai","poe.com","copilot.microsoft.com","deepseek.com","x.ai","grok.com","midjourney.com","huggingface.co","you.com","phind.com","janitorai.com","chai-research.com","leonardo.ai","runwayml.com","suno.com","elevenlabs.io","quillbot.com","gamma.app","jasper.ai","writesonic.com","copy.ai","mistral.ai","meta.ai"],
+    shopping: ["amazon.com","ebay.com","etsy.com","temu.com","shein.com","walmart.com","aliexpress.com","target.com","bestbuy.com","wish.com","wayfair.com","zappos.com","fashionnova.com","depop.com","poshmark.com","mercari.com","stockx.com","goat.com"],
+    files: ["mega.nz","mega.io","mediafire.com","4shared.com","wetransfer.com","dropbox.com","box.com","pastebin.com","thepiratebay.org","1337x.to","rarbg.to","zippyshare.com","file.io","gofile.io","sendspace.com","anonfiles.com","filemail.com","transfernow.net"],
+    hosting: ["github.io","pages.dev","vercel.app","netlify.app","glitch.me","repl.co","replit.app","replit.dev","onrender.com","workers.dev","herokuapp.com","web.app","firebaseapp.com","weebly.com","wixsite.com","blogspot.com","wordpress.com","000webhostapp.com","infinityfreeapp.com","surge.sh","fly.dev","railway.app","sites.google.com","carrd.co","webflow.io","framer.website","notion.site","neocities.org","gitlab.io","bitbucket.io","pythonanywhere.com","trycloudflare.com","ngrok.io","ngrok-free.app","loca.lt"],
+    adult: ["pornhub.com","xvideos.com","xnxx.com","xhamster.com","redtube.com","youporn.com","onlyfans.com","rule34.xxx","e-hentai.org","nhentai.net","chaturbate.com","stripchat.com","fansly.com","spankbang.com"],
+    gambling: ["bet365.com","draftkings.com","fanduel.com","stake.com","betmgm.com","caesars.com","pokerstars.com","bovada.lv","williamhill.com","betway.com","1xbet.com","bovada.eu","roobet.com","rollbit.com"]
+  };
+  /* sites that school filters normally allow (and that shouldn't trip the word patterns) */
+  const ALLOW = ["google.com","googleapis.com","gstatic.com","docs.google.com","classroom.google.com","drive.google.com","accounts.google.com","calendar.google.com","mail.google.com","meet.google.com","scholar.google.com","bing.com","duckduckgo.com","wikipedia.org","wikimedia.org","khanacademy.org","desmos.com","geogebra.org","instructure.com","canvaslms.com","schoology.com","clever.com","classlink.com","ixl.com","newsela.com","quizlet.com","britannica.com","nationalgeographic.com","microsoft.com","office.com","live.com","outlook.com","zoom.us","github.com","stackoverflow.com","mit.edu","nasa.gov","pbslearningmedia.org","brainpop.com","commonlit.org","noredink.com","edpuzzle.com","nearpod.com","pearson.com","mcgraw-hill.com","hmhco.com","collegeboard.org","act.org","naviance.com","turnitin.com","grammarly.com","merriam-webster.com","dictionary.com","wolframalpha.com","symbolab.com","nytimes.com","washingtonpost.com","bbc.com","bbc.co.uk","npr.org","apnews.com","reuters.com","cnn.com","weather.com","linkedin.com"];
+  /* word patterns (checked against the address, e.g. "unblocked-games-66.example") */
+  const WORDS = {
+    proxy: /unblock|proxy|proxies|vpn|bypass|ultraviolet|scramjet|rammerhead|webproxy|anonymizer|hidemyass|(^|[^a-z])incognito[^a-z]*(browser|proxy)/i,
+    adult: /porn|(^|[^a-z])xxx|(^|[^a-z])sex(?!ton)|hentai|nsfw|onlyfans|xvideos|xnxx|xhamster|rule34|erotic|camgirl|(^|[^a-z])nudes?([^a-z]|$)/i,
+    gambling: /casino|poker|sportsbook|betting|gambl|bet365|jackpot|roulette|(^|[^a-z])slots?([^a-z]|$)|lottery/i,
+    games: /game|gaming|arcade|friv|poki|crazygames|cookieclicker|geometrydash|retrobowl|1v1|krunker|slither|agario|shellshock|roblox|fortnite|minecraft|twoplayer|miniclip|kongregate|armorgames|newgrounds|itch\.io|tetris|(^|[^a-z])io-?game/i,
+    chat: /omegle|chatroulette|randomchat|chatroom|(^|[^a-z])chat(rand|avenue|hub)/i,
+    media: /(^|[^a-z])(streaming|stream[0-9]|movies?|fmovies|123movies|putlocker|solarmovie|watchfree|anime(?!tion))/i,
+    ai: /chatgpt|(^|[^a-z])gpt[-0-9]|openai|ai-?(chat|writer|essay|homework|detector)|essay-?(writer|bot)|homework-?(ai|solver)/i,
+    files: /torrent|(^|[^a-z])(file|files)-?(share|host|upload)/i
+  };
+  const CHEAP_TLD = /\.(xyz|top|click|site|online|tk|ml|ga|cf|gq|pw|cc|ws|buzz|icu|fun|live|lol|store|space|website|link|rest|monster|cfd|sbs|cyou|wtf|zip|mov)$/i;
+
+  const hostHas = (host, list) => list.some(d => host === d || host.endsWith("." + d));
+  function classify(host, path){
+    host = String(host || "").toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+    path = String(path || "").toLowerCase();
+    const cats = new Set();
+    for(const c in DOMAINS) if(hostHas(host, DOMAINS[c])) cats.add(c);
+    const eduGov = /\.(edu|gov|mil)(\.[a-z]{2})?$/.test(host) || /(^|\.)k12\.[a-z]{2}\.us$/.test(host) || /(^|\.)k12[a-z0-9-]*\./.test(host);
+    const allowed = eduGov || hostHas(host, ALLOW);
+    if(!allowed){
+      const text = host + " " + path.slice(0, 120);
+      for(const c in WORDS) if(WORDS[c].test(text)) cats.add(c);
+    }
+    /* "fresh": unknown sites that look like throw-away ones (cheap ending, lots of digits or dashes) */
+    if(!allowed && !cats.has("hosting")){
+      const labels = host.split("."), core = labels.length > 1 ? labels[labels.length - 2] : labels[0];
+      const known = Object.keys(DOMAINS).some(c => hostHas(host, DOMAINS[c]));
+      const odd = CHEAP_TLD.test(host) || (core.match(/\d/g) || []).length >= 3 || (core.match(/-/g) || []).length >= 2 || core.length > 24;
+      if(!known && odd) cats.add("fresh");
+    }
+    return { cats: Array.from(cats), allowed };
+  }
+  const enabledFilters = () => FILTERS.filter(f => on.has(f.id));
+  function estimate(info, filters){
+    const rows = filters.map(f => {
+      const hit = info.cats.filter(c => f.cats.includes(c));
+      return { f, blocked: hit.length > 0, hit };
+    });
+    return { rows, blockedBy: rows.filter(r => r.blocked) };
+  }
+
+  /* ---------------- addresses ---------------- */
+  function normalize(s){
+    s = String(s == null ? "" : s).trim().replace(/^[<(\["'`]+|[>)\]"'`,;]+$/g, "");
+    if(!s) return "";
+    if(s.startsWith("//")) s = "https:" + s;
+    else if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = "https://" + s;
+    try{
+      const u = new URL(s);
+      if(u.protocol !== "https:" && u.protocol !== "http:") return "";
+      if(u.username || u.password) return "";
+      if(!u.hostname.includes(".")) return "";
+      return u.href;
+    }catch(e){ return ""; }
+  }
+  function parseBulk(text){
+    const seen = new Set(), items = []; let skipped = 0, extra = 0;
+    String(text || "").split(/\r?\n/).forEach(line => {
+      line = line.trim(); if(!line || line[0] === "#") return;
+      const url = normalize(line);
+      const key = url || line.toLowerCase(); if(seen.has(key)) return; seen.add(key);
+      if(items.length >= BULK_MAX){ extra++; return; }
+      if(!url) skipped++;
+      items.push({ raw: line, url });
+    });
+    return { items, skipped, extra };
+  }
+
+  /* ---------------- the live tests ---------------- */
+  async function browserProbe(url){
+    const upgraded = location.protocol === "https:" && /^http:\/\//i.test(url);
+    const target = upgraded ? url.replace(/^http:/i, "https:") : url;   // an https page can't open plain http, so test the secure version
+    if(typeof navigator !== "undefined" && navigator.onLine === false) return { ok: false, offline: true, ms: 0, upgraded };
+    const ac = new AbortController(), t0 = performance.now();
+    const timer = setTimeout(() => ac.abort(), BROWSER_MS);
+    try{
+      await fetch(target, { mode: "no-cors", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "follow", signal: ac.signal });
+      return { ok: true, ms: Math.round(performance.now() - t0), upgraded };
+    }catch(e){
+      return { ok: false, timeout: ac.signal.aborted, ms: Math.round(performance.now() - t0), upgraded };
+    }finally{ clearTimeout(timer); }
+  }
+  async function serverProbe(url){
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), SERVER_MS);
+    try{
+      const r = await fetch("/api/linkcheck?u=" + encodeURIComponent(url), { cache: "no-store", signal: ac.signal });
+      const j = await r.json();                              // a static host answers with a web page, not JSON
+      if(!j || typeof j !== "object" || (typeof j.up !== "boolean")) return { unavailable: true, error: j && j.error };
+      return j;
+    }catch(e){ return { unavailable: true }; }
+    finally{ clearTimeout(timer); }
+  }
+
+  /* ---------------- the verdict ---------------- */
+  function decide(b, s, est, info){
+    const serverUp = s && s.up === true, serverDown = s && s.up === false;
+    const names = est.blockedBy.map(r => r.f.name);
+    const catList = Array.from(new Set(est.blockedBy.flatMap(r => r.hit))).map(c => CATS[c]).join(", ");
+    if(!b.ok && serverUp){
+      return { k: "blocked", label: "⛔ Blocked",
+        why: "The site is online, but your network couldn't reach it" + (names.length ? " (" + names.join(", ") + " would normally block " + catList.toLowerCase() + ")." : ".") };
+    }
+    if(est.blockedBy.length){
+      return { k: "likely", label: "⚠️ Likely blocked",
+        why: (b.ok ? "Your network reached it, but " : "") + est.blockedBy.length + " of your " + est.rows.length + " selected filter" + (est.rows.length === 1 ? "" : "s") +
+             " usually block " + catList.toLowerCase() + ": " + names.join(", ") + "." };
+    }
+    if(b.ok){
+      return { k: "ok", label: "✅ Unblocked",
+        why: est.rows.length ? "Your network reached it and none of your selected filters usually block this kind of site."
+                              : "Your network reached it. (No filters are turned on, so only the live test was used.)" };
+    }
+    if(b.offline) return { k: "unknown", label: "❔ Can't tell", why: "You're offline right now, so nothing could be tested." };
+    if(serverDown) return { k: "unknown", label: "❔ Can't reach it", why: "Neither your network nor our server could open it. The site may be down or the link may be wrong." };
+    return { k: "unknown", label: "❔ Can't tell", why: "Your network couldn't open it" + (b.timeout ? " (it timed out)" : "") + ", and the server check isn't available, so it can't be said whether the site is blocked or just down." };
+  }
+  async function checkOne(url){
+    let host = "", path = "";
+    try{ const u = new URL(url); host = u.hostname; path = u.pathname + u.search; }catch(e){}
+    const info = classify(host, path), est = estimate(info, enabledFilters());
+    const [b, s] = await Promise.all([browserProbe(url), serverProbe(url)]);
+    return { url, host, info, est, b, s, v: decide(b, s, est, info) };
+  }
+
+  /* ---------------- drawing results ---------------- */
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if(cls) n.className = cls; if(text != null) n.textContent = text; return n; };
+  function drawResult(box, r){
+    box.classList.remove("empty"); box.replaceChildren();
+    const top = el("div", "lc-v");
+    top.append(el("span", "lc-badge k-" + r.v.k, r.v.label), el("span", "lc-host", r.host));
+    box.append(top, el("div", "lc-why", r.v.why));
+    const ul = el("ul", "lc-facts");
+    const li = (k, v) => { const x = el("li"); x.append(el("b", null, k), document.createTextNode(v)); ul.append(x); };
+    li("Your network", r.b.offline ? "Offline" : r.b.ok ? "Reached it in " + r.b.ms + " ms" + (r.b.upgraded ? " (secure version)" : "") : (r.b.timeout ? "Timed out" : "Couldn't connect"));
+    li("Site status", r.s.unavailable ? "Server check not available" : r.s.up ? "Online" + (r.s.status ? " (HTTP " + r.s.status + ")" : "") : "Not answering");
+    li("Looks like", r.info.cats.length ? r.info.cats.map(c => CATS[c]).join(", ") : r.info.allowed ? "School / reference site" : "Nothing special");
+    box.append(ul);
+    if(r.est.rows.length){
+      const wrap = el("div", "lc-chips");
+      r.est.rows.forEach(x => wrap.append(el("span", "lc-chip " + (x.blocked ? "no" : "yes"),
+        (x.blocked ? "✗ " : "✓ ") + x.f.name + (x.blocked ? " · " + x.hit.map(c => CATS[c]).join(", ") : ""))));
+      box.append(wrap);
+    }
+    box.append(el("div", "lc-note", "Filter results are estimates from each filter's usual settings. Your school can set its own. A filter that swaps in its own block page can also look reachable, so opening the link is the final test."));
+  }
+  const verdictText = r => r.v.label.replace(/^[^A-Za-z]+/, "");
+
+  /* ---------------- filter on/off (this device) ---------------- */
+  let on = new Set(DEFAULT_ON);
+  try{
+    const raw = localStorage.getItem(LSF);
+    if(raw !== null){ const a = JSON.parse(raw); if(Array.isArray(a)) on = new Set(a.filter(id => FILTERS.some(f => f.id === id))); }
+  }catch(e){}
+  const saveFilters = () => { try{ window.__pbSet ? window.__pbSet(LSF, JSON.stringify(Array.from(on))) : localStorage.setItem(LSF, JSON.stringify(Array.from(on))); }catch(e){} };
+
+  /* ---------------- page ---------------- */
+  const view = document.createElement("div"); view.id = "lcview";
+  view.innerHTML =
+    '<div class="gm-bar">' +
+      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
+    '</div>' +
+    '<div class="lc-scroll">' +
+      '<section class="lc-fp" id="lc-fp" hidden aria-label="Filter controls">' +
+        '<div class="lc-fh"><div><h3>Filter controls</h3><p>Toggle default school filters for Link Checker.</p></div>' +
+        '<div class="lc-fa"><button type="button" id="lc-all">All ON</button><button type="button" id="lc-none">All OFF</button></div></div>' +
+        '<div class="lc-fg" id="lc-fg"></div>' +
+      '</section>' +
+      '<div class="lc-card">' +
+        '<h2>Link Checker</h2>' +
+        '<p class="lc-sub">Checks if a link is blocked or not</p>' +
+        '<label class="lc-lab" for="lc-url">URL</label>' +
+        '<div class="lc-in"><span class="lc-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></span>' +
+          '<input id="lc-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="https://example.com"></div>' +
+        '<div class="lc-btns"><button type="button" class="lc-b" id="lc-fbtn" aria-expanded="false" aria-controls="lc-fp">Filter Controls</button><button type="button" class="lc-b" id="lc-go">Check</button></div>' +
+        '<div class="lc-res empty" id="lc-res" role="status" aria-live="polite">Results will appear here after you check a link</div>' +
+        '<hr class="lc-hr">' +
+        '<label class="lc-lab" for="lc-bulk">Bulk URLS</label>' +
+        '<textarea class="lc-bulk" id="lc-bulk" spellcheck="false" autocomplete="off" placeholder="One URL per line"></textarea>' +
+        '<div class="lc-bulkrow"><span class="lc-prog" id="lc-prog"></span><button type="button" class="lc-b" id="lc-bgo">Bulk Checker</button></div>' +
+        '<div id="lc-bres" role="status" aria-live="polite"></div>' +
+      '</div>' +
+    '</div>';
+  gv.appendChild(view);
+
+  const fg = $$("lc-fg");
+  function drawFilters(){
+    const tiles = FILTERS.map(f => {
+      const b = el("button", "lc-ft" + (on.has(f.id) ? " on" : "")); b.type = "button"; b.dataset.id = f.id;
+      b.setAttribute("aria-pressed", on.has(f.id) ? "true" : "false");
+      b.title = f.name + " usually blocks: " + f.cats.map(c => CATS[c]).join(", ");
+      b.append(el("span", null, f.name), el("small", null, on.has(f.id) ? "ON" : "OFF"));
+      return b;
+    });
+    fg.replaceChildren.apply(fg, tiles);
+    $$("lc-fbtn").title = on.size + " of " + FILTERS.length + " filters on";
+  }
+  fg.addEventListener("click", e => {
+    const b = e.target.closest(".lc-ft"); if(!b) return;
+    on.has(b.dataset.id) ? on.delete(b.dataset.id) : on.add(b.dataset.id);
+    saveFilters(); drawFilters();
+  });
+  $$("lc-all").onclick = () => { on = new Set(FILTERS.map(f => f.id)); saveFilters(); drawFilters(); };
+  $$("lc-none").onclick = () => { on = new Set(); saveFilters(); drawFilters(); };
+  $$("lc-fbtn").onclick = () => {
+    const p = $$("lc-fp"), open = p.hasAttribute("hidden");
+    if(open) p.removeAttribute("hidden"); else p.setAttribute("hidden", "");
+    $$("lc-fbtn").setAttribute("aria-expanded", open ? "true" : "false");
+  };
+  drawFilters();
+
+  /* single check */
+  const res = $$("lc-res"), goBtn = $$("lc-go"), urlIn = $$("lc-url");
+  let busy = false;
+  async function runSingle(){
+    if(busy) return;
+    const url = normalize(urlIn.value);
+    if(!url){
+      res.classList.remove("empty"); res.replaceChildren(el("span", "lc-err", urlIn.value.trim() ? "That doesn't look like a link. Try something like https://example.com" : "Paste a link first."));
+      urlIn.focus(); return;
+    }
+    busy = true; goBtn.disabled = true; goBtn.textContent = "Checking…";
+    res.classList.remove("empty"); res.replaceChildren(el("span", "lc-spin"), document.createTextNode("Checking " + url));
+    try{ drawResult(res, await checkOne(url)); }
+    catch(e){ res.replaceChildren(el("span", "lc-err", "Something went wrong while checking. Try again.")); }
+    busy = false; goBtn.disabled = false; goBtn.textContent = "Check";
+  }
+  goBtn.onclick = runSingle;
+  urlIn.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); runSingle(); } });
+
+  /* bulk check */
+  const bres = $$("lc-bres"), bBtn = $$("lc-bgo"), prog = $$("lc-prog");
+  let bulkBusy = false, lastBulk = [];
+  async function runBulk(){
+    if(bulkBusy) return;
+    const p = parseBulk($$("lc-bulk").value);
+    bres.replaceChildren();
+    if(!p.items.length){ prog.textContent = "Paste some links first, one per line."; return; }
+    bulkBusy = true; bBtn.disabled = true; bBtn.textContent = "Checking…";
+    const out = new Array(p.items.length);
+    let done = 0, next = 0;
+    prog.textContent = "Checking 0 / " + p.items.length + (p.extra ? " (only the first " + BULK_MAX + " are checked)" : "");
+    const worker = async () => {
+      while(next < p.items.length){
+        const i = next++, it = p.items[i];
+        try{ out[i] = it.url ? await checkOne(it.url) : { raw: it.raw, bad: true }; }
+        catch(e){ out[i] = { raw: it.raw, bad: true }; }
+        done++; prog.textContent = "Checking " + done + " / " + p.items.length + (p.extra ? " (only the first " + BULK_MAX + " are checked)" : "");
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    drawBulk(out, p);
+    bulkBusy = false; bBtn.disabled = false; bBtn.textContent = "Bulk Checker";
+    prog.textContent = "Done · " + p.items.length + " checked" + (p.extra ? " · " + p.extra + " extra link" + (p.extra === 1 ? "" : "s") + " skipped (limit " + BULK_MAX + ")" : "");
+  }
+  function drawBulk(rows, p){
+    lastBulk = rows;
+    const count = k => rows.filter(r => r.v && r.v.k === k).length, bad = rows.filter(r => r.bad).length;
+    const sum = el("div", "lc-sum");
+    [["✅ Unblocked", count("ok")], ["⛔ Blocked", count("blocked")], ["⚠️ Likely blocked", count("likely")], ["❔ Can't tell", count("unknown")]].forEach(a => sum.append(el("span", null, a[0] + " " + a[1])));
+    if(bad) sum.append(el("span", null, "🚫 Not a link " + bad));
+    const tw = el("div", "lc-tw"), t = el("table", "lc-t");
+    const head = el("tr"); ["Link", "Result", "Details"].forEach(h => head.append(el("th", null, h)));
+    const thead = el("thead"); thead.append(head); t.append(thead);
+    const tb = el("tbody");
+    rows.forEach(r => {
+      const tr = el("tr");
+      if(r.bad){ tr.append(el("td", null, r.raw), el("td", null, "Not a link"), el("td", null, "Skipped")); }
+      else {
+        const c2 = el("td"); c2.append(el("span", "lc-badge k-" + r.v.k, verdictText(r)));
+        const blocked = r.est.blockedBy.map(x => x.f.name);
+        const detail = [r.info.cats.map(c => CATS[c]).join(", ") || null,
+          blocked.length ? "blocked by " + blocked.join(", ") : null,
+          r.b.ok ? null : (r.b.offline ? "offline" : "network couldn't reach it"),
+          r.s.unavailable ? null : (r.s.up ? null : "site not answering")].filter(Boolean).join(" · ") || "—";
+        tr.append(el("td", null, r.url), c2, el("td", null, detail));
+      }
+      tb.append(tr);
+    });
+    t.append(tb); tw.append(t);
+    const copy = el("button", "lc-b lc-copy", "Copy results"); copy.type = "button";
+    copy.onclick = async () => {
+      const txt = rows.map(r => r.bad ? r.raw + "\tNot a link" : r.url + "\t" + verdictText(r)).join("\n");
+      try{ await navigator.clipboard.writeText(txt); copy.textContent = "Copied ✓"; }catch(e){ copy.textContent = "Couldn't copy"; }
+      setTimeout(() => { copy.textContent = "Copy results"; }, 1600);
+    };
+    bres.replaceChildren(sum, tw, copy);
+  }
+  bBtn.onclick = runBulk;
+
+  window.__lc = { classify, estimate, normalize, parseBulk, decide, FILTERS, CATS };   // handy for tests / the console
 })();
 </script>
 

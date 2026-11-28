@@ -27,6 +27,7 @@ export default {
       const room = (url.searchParams.get("room") || "main").replace(/[^\w-]/g, "").slice(0, 64) || "main";
       return env.ROOM.get(env.ROOM.idFromName(room)).fetch(request);
     }
+    if (url.pathname === "/api/linkcheck") return linkCheck(request, url);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
       const m = url.pathname.match(/^\/db\/rooms\/([\w-]{1,64})(?:\/|\.json$)/);
@@ -44,6 +45,55 @@ const CORS = {
   "Access-Control-Expose-Headers": "X-More",
 };
 const JSON_HEAD = { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" };
+
+// ---------------------------------------------------------------------------------------------
+// Link Checker: "is this site up?" as seen from Cloudflare (not from the school network).
+// The page compares this with its own test from the visitor's network: up here + unreachable
+// there = something on that network is blocking it.
+//
+//   GET /api/linkcheck?u=https://example.com  ->  {"up":true,"status":200,"ms":120,"host":"example.com","finalHost":"example.com"}
+//
+// Only public http(s) sites on port 80/443 are tried (no IP addresses, no localhost, no
+// logins in the link), redirects are followed, and the page body is never read or returned.
+// ---------------------------------------------------------------------------------------------
+const LC_TIMEOUT = 6000;
+function lcJson(obj, status = 200) { return new Response(JSON.stringify(obj), { status, headers: JSON_HEAD }); }
+function lcBadHost(h) {
+  h = h.toLowerCase().replace(/\.$/, "");
+  if (!h.includes(".") || h.length > 253) return true;                    // "localhost", "intranet"...
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(":") || h.startsWith("[")) return true;   // IP addresses
+  if (/(^|\.)(localhost|local|internal|lan|home|corp|test|invalid|example)$/.test(h)) return true;
+  return false;
+}
+async function linkCheck(request, url) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET") return lcJson({ error: "GET only" }, 405);
+  let target;
+  try { target = new URL(url.searchParams.get("u") || ""); } catch { return lcJson({ error: "bad link" }, 400); }
+  if (!/^https?:$/.test(target.protocol) || target.username || target.password || lcBadHost(target.hostname) ||
+      (target.port && target.port !== "80" && target.port !== "443") || target.href.length > 2000) {
+    return lcJson({ error: "that kind of link can't be checked" }, 400);
+  }
+  const started = Date.now();
+  const tryOnce = (method) => fetch(target.href, {
+    method, redirect: "follow", signal: AbortSignal.timeout(LC_TIMEOUT),
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; LinkChecker/1.0)", "Accept": "text/html,*/*;q=0.8" },
+  });
+  try {
+    let r = await tryOnce("HEAD");
+    if (r.status === 405 || r.status === 501 || r.status === 403 || r.status === 400) {   // some sites dislike HEAD
+      try { r.body?.cancel(); } catch {}
+      r = await tryOnce("GET");
+    }
+    try { r.body?.cancel(); } catch {}
+    let finalHost = target.hostname;
+    try { finalHost = new URL(r.url).hostname; } catch {}
+    return lcJson({ up: true, status: r.status, ms: Date.now() - started, host: target.hostname, finalHost });
+  } catch (e) {
+    const timeout = e && (e.name === "TimeoutError" || e.name === "AbortError");
+    return lcJson({ up: false, status: null, ms: Date.now() - started, host: target.hostname, reason: timeout ? "timeout" : "unreachable" });
+  }
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {

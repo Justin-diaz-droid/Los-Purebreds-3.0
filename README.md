@@ -106,6 +106,19 @@ npx wrangler dev
 
 Then open the address it prints (usually `http://localhost:8787`).
 
+## Link Checker (Games tab → Link Checker)
+
+A fifth sub-tab next to Games | Proxy | Media | Music. Paste one link (or many, one per line) and it says whether the link is **Unblocked**, **Likely blocked**, **Blocked**, or **Can't tell**. The code is `<style id="linkcheck-css">` / `<script id="linkcheck-js">` in `source/index.html`, plus one endpoint in `src/worker.js`.
+
+How it decides (it uses two things together):
+
+- **Live test.** Your browser tries to reach the site, and the Worker (`GET /api/linkcheck?u=…`) separately tries from Cloudflare. If the site is up from Cloudflare but your browser can't reach it, your network is blocking it → **Blocked**. The Worker only fetches public http(s) sites on port 80/443 (no IP addresses, no localhost, no logins in the link) and never reads or returns the page body.
+- **Filter estimate.** **Filter Controls** turns school filters ON/OFF (iBoss is ON by default; the choice is saved on that device). The link is sorted into categories (games, proxy/VPN, social, AI, …) from a built-in list of known sites plus word patterns, and each ON filter is compared with the categories it usually blocks → **Likely blocked**.
+
+Limits to know about: the estimate is a guess from each product's *typical* defaults, not your school's real policy, and a filter that swaps in its own block page can look reachable. If the site is hosted somewhere without the Worker, the live "site is up" half is skipped and a failed browser test shows **Can't tell**.
+
+To tune it, edit the tables at the top of the script: `FILTERS` (which categories each filter blocks), `DOMAINS` (known sites per category), `ALLOW` (sites that are always fine) and `WORDS` (word patterns). Bulk checking is capped at 50 links (`BULK_MAX`).
+
 ## Cloud storage (how tabs, games and chat history sync)
 
 Custom tabs, the games list, media and the public chat history are stored by the Worker itself (the `Store` Durable Object in `src/worker.js`, address `/db/...`). There is no Firebase any more, so there is no separate service or quota to run out of, and school or phone networks that block Firebase are no longer a problem.
