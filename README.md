@@ -1,6 +1,6 @@
 # Los Purebreds 3.0
 
-A themeable group chat website for Los Purebreds, with a home screen, image gallery, polls, tier lists, games, media and more. It runs on Cloudflare Workers.
+A group chat website for Los Purebreds, with a home screen, image gallery, polls, tier lists, games, media and more. It runs on Cloudflare Workers.
 
 ## Project structure
 
@@ -13,7 +13,7 @@ public/
     mascot_logo.png     The gentleman mascot
     icons/              Home-screen tile icons and top bar tab icons
     jumpscare/          Jumpscare picture and sound
-    wallpapers/         Desktop-style theme backgrounds
+    wallpapers/         Desktop mode backgrounds
 src/                  Worker code (server side): the chat relay and the cloud storage
 wrangler.jsonc        Cloudflare Workers configuration
 README.md             This file
@@ -33,21 +33,18 @@ The **Canvas** layout copies the school Canvas look: a dark navigation rail on t
 All of this lives in `<style id="v3-css">` / `<script id="v3-js">` at the end of `source/index.html`.
 
 - **Welcome back** card: shown when this device already has the room code, a name and a saved password. Continue signs in, the checkbox is the same setting as Settings → Account → Sign me in automatically (`pb_autologin`), **Switch account** forgets the saved login and opens the setup. The layout chips switch the layout.
-- **First-run setup** (3 steps): room code, account, **Pick a look** (theme + layout, then Finish signs in). Settings → About → **Redo first-time setup** runs it again.
+- **First-run setup** (3 steps): room code, account, **Pick a layout** (then Finish signs in). Settings → About → **Redo first-time setup** runs it again.
 - **Settings** pages: Account, Appearance, Chat, Home & Dashboard, Privacy & Safety, Sound, Devices & Sync, Advanced, About. Every old setting is still there, just sorted into a page (see `catOf` in `<script id="sx-js">`). Scope badges (Syncs to my devices / Everyone sees this / This device only) are added from each label's text, and the Cancel/Save footer becomes the **unsaved changes** bar.
 - `public/index.html` was copied from `source/index.html` without minifying; run `node tools/build.mjs` to shrink it.
 
 ## Los Purebreds layout look
 
-`<style id="lp-v3-css">` restyles the Los Purebreds layout like the new Settings and setup: Inter font, flat rounded cards instead of the glossy grey plates, rounded-square tab and home icons, and an accent pill on the open tab. It only applies while the layout is Los Purebreds (`<html data-lay="lp">`) and still uses the theme's colors.
+`<style id="lp-v3-css">` restyles the Los Purebreds layout like the new Settings and setup: Inter font, flat rounded cards instead of the glossy grey plates, rounded-square tab and home icons, and an accent pill on the open tab. It only applies while the layout is Los Purebreds (`<html data-lay="lp">`) and uses the built-in iMessage-style colors.
 
 ## Loading and sign-in screens
 
-The loading screen (LP circle, progress bar, percent, Cancel) and the rest of the old Pixel-style sign-in screens (Get started, login, errors) now use the same dark look as Welcome back. It is the `.root[data-ld]` block in the `px-flow` script's CSS; the iOS 6, Win95 and WinXP themes still use their own setup skins.
+The loading screen (LP circle, progress bar, percent, Cancel) and the rest of the old Pixel-style sign-in screens (Get started, login, errors) now use the same dark look as Welcome back. It is the `.root[data-ld]` block in the `px-flow` script's CSS; 
 
-## Themes in the Canvas layout
-
-Canvas keeps its classic look until you pick a theme in Settings → Appearance → Theme and press Save (**Default** / "Canvas (default colors)" goes back). `<script id="cv-theme-js">` reads the theme's colors from its CSS and re-points Canvas's stylesheet at them (page, cards, rail, links, borders). The choice is saved on that device (`pb_cv_theme`).
 
 ## Canvas Account picture
 
@@ -74,7 +71,7 @@ Every image the site uses is a normal file in `public/assets/`. To change one:
 | `icons/games.png`, `chat.png`, `media.png`, `draw.png`, `shame.png`, `polls.png`, `gallery.png`, `tier.png` | Home-screen tiles and their top bar tabs | 192×192, square |
 | `jumpscare/jumpscare.webp` | Jumpscare picture | any |
 | `jumpscare/jumpscare.mp3` | Jumpscare sound | any |
-| `wallpapers/*.svg` | macOS, ChromeOS and Windows 11 theme backgrounds | any |
+| `wallpapers/*.svg` | macOS, ChromeOS and Windows 11 desktop mode backgrounds | any |
 
 **Image not updating?** Browsers cache images. Wait a few minutes after the deploy, then hard-refresh with `Ctrl+Shift+R` (`Cmd+Shift+R` on Mac). Favicons are cached the longest, so reopening the tab or clearing site data helps.
 
@@ -157,3 +154,15 @@ In **Create a poll**, tick **Let people type their own answer (no choices)**. Th
 - Edit `source/index.html` (readable). `public/index.html` is generated and minified.
 - Rebuild: `npm i esbuild` then `node tools/build.mjs`.
 - Only `public/` is deployed.
+
+## Themes (removed)
+
+All selectable themes (iMessage, iOS 6, Discord, WhatsApp, TikTok, Roblox, Instagram, Twitter, Android 17, KDE, KitKat, Terminal, Simple, Liquid Glass, macOS, Windows 95, Windows XP, Minecraft, 34, GTA 6) and their CSS, pickers and setup skins were removed. There is no theme setting any more: the layout decides the look (`pbLayoutTheme()` returns `imessage` for Los Purebreds, `gdocs` for Google Docs, `canvas` for Canvas). The Los Purebreds layout keeps its iMessage-style base styling until it is rebuilt as its own layout. Desktop mode (Customize desktop) has its own separate look picker and was left alone.
+
+## Discord layout
+
+Settings → Appearance → Layout → **Discord layout** (`pb_layout = discord`, `<body data-theme="discord">`). Dark mode only. It adds a server rail, a channel list (every tab becomes a `# channel`), a server menu (the old Settings / What's new / admin buttons), a user panel, a top bar with the channel name, a member list on the right (the online roster moves there), Discord-style messages with timestamps and date dividers, and the rounded message box. All of it lives in `<style id="discord-css">` and `<script id="discord-js">` at the end of `source/index.html`; the server rail, search box and top-bar icons are visual only. Tab title: `Discord | #chat | Los Purebreds`, icon `assets/favicon_discord.svg`.
+
+## iOS / iPadOS layout
+
+Settings → Appearance → Layout → **iOS / iPadOS layout** (`pb_layout = ios`, `<html data-lay="ios">`). The site opens on a Liquid Glass home screen: clock and "online now" widgets, every tab as an app icon (Messages, Photos, Games, Polls, Freeform, Tier Lists, Home, any custom tab, plus What's new / admin buttons), a dock (Messages, Photos, Games, Settings), a Search pill, a status bar and a home indicator. Tapping an app zooms it open; the back button or the home indicator zooms it closed. The Messages app uses the iMessage look (`body[data-theme=imessage]`). Wide screens get the iPad layout (6 columns). Code: `<style id="ios-css">` and `<script id="ios-js">` at the end of `source/index.html`.
