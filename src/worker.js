@@ -371,7 +371,9 @@ async function ytApi(request, url, env) {
   }
   if (op === "video") {
     if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
-    const log = [], j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos", 7000, log);
+    const log = [];
+    let j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos", 7000, log);
+    if (!j || typeof j !== "object" || j.error) j = await ytJson(env, "/api/v1/videos/" + id, 7000, log);   // some servers dislike ?fields=
     if (!j || typeof j !== "object" || j.error) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     const streams = (Array.isArray(j.formatStreams) ? j.formatStreams : [])
       .filter(s => s && (+s.itag === 18 || +s.itag === 22))

@@ -103,6 +103,18 @@ npx wrangler dev
 
 Then open the address it prints (usually `http://localhost:8787`).
 
+## Los Purebreds chat look ("Board")
+
+In the Los Purebreds layout the chat is drawn as **cards** (square initial avatar, name, time, text, reply strip, reaction chips) instead of iMessage bubbles, with a blue-and-black palette and a **room info panel** on wide screens (newest pinned message, who's online). The code is `<style id="lp-board-css">` / `<script id="lp-board-js">` in `source/index.html`, and it only applies when the layout is Los Purebreds (`html[data-lay="lp"]`), so the Discord, Docs, Canvas and iOS layouts are untouched. The old iMessage rules are still in the file; this block overrides them. Notes:
+
+- Colors come from the theme variables, so a custom accent color still applies. The surfaces are navy-tinted blacks.
+- Custom bubble colors or images people picked in settings don't show in this layout (cards replace bubbles).
+- The panel only appears on screens at least 1050px wide, and only on the Chat tab. The Gallery, Polls, Games & Media and other tabs look as before.
+
+### The rest of the Los Purebreds look
+
+`<style id="lp-orig-css">` (right after the Board chat block) carries the same look to everything else in the Los Purebreds layout: sidebar (titled "Los Purebreds" instead of "Messages"), header with an accent hairline, Games & Media, settings and popups, polls. The home screen is deliberately left exactly as it was (the rules skip `body.in-home`). It only changes colors, borders, radii, fonts and hover effects, never the page structure, and only when the layout is Los Purebreds.
+
 ## PureTube (Games & Media → PureTube)
 
 A sixth sub-tab after Link Checker. Search or browse trending videos and play them in a plain `<video>` player instead of the Google one. The code is `<style id="utube-css">` / `<script id="utube-js">` in `source/index.html`, plus the `/api/yt/*` routes at the bottom of `src/worker.js` (`trending`, `search`, `video`, `stream`, `thumb`).

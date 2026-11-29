@@ -13981,7 +13981,9 @@ body.in-home #home{display:flex}
     if(path === "trending"){ const j = await directJson("/api/v1/trending?region=US"); return Array.isArray(j) ? { items: j.map(vid).filter(Boolean).slice(0, 36) } : null; }
     if(path.indexOf("search?q=") === 0){ const j = await directJson("/api/v1/search?type=video&q=" + path.slice(9)); return Array.isArray(j) ? { items: j.filter(v => v && v.type === "video").map(vid).filter(Boolean).slice(0, 36) } : null; }
     if(path.indexOf("video?id=") === 0){
-      const id = path.slice(9), j = await directJson("/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
+      const id = path.slice(9);
+      let j = await directJson("/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
+      if(!j || typeof j !== "object" || j.error) j = await directJson("/api/v1/videos/" + id);
       if(!j || typeof j !== "object" || j.error) return null;
       return { id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), len: +j.lengthSeconds || 0, live: !!j.liveNow,
                streams: (j.formatStreams || []).filter(s => s && (+s.itag === 18 || +s.itag === 22)).map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" })),
@@ -14093,7 +14095,12 @@ body.in-home #home{display:flex}
       info = j; $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
       $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams); fill(rel, j.related, "No related videos.");
       if(!j.streams.length && qs.value === "auto") render();
-    }catch(e){ if(my === tok) msg(rel, why(e)); }
+    }catch(e){
+      if(my !== tok || curId !== id) return;
+      const t = ($$("ut-title").textContent || "").trim();             // no details for this video: fill Related with a search on its title instead
+      if(t){ try{ const sj = await api("search?q=" + encodeURIComponent(t.slice(0, 80))); if(my === tok && curId === id){ fill(rel, (sj.items || []).filter(x => x.id !== id).slice(0, 24), "No related videos."); return; } }catch(e2){} }
+      msg(rel, why(e));
+    }
   }
   function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; }
 
@@ -14111,6 +14118,117 @@ body.in-home #home{display:flex}
   }).observe(view);
 })();
 </script>
+<style id="lp-board-css">
+/* ===== Los Purebreds layout, original "Board" chat: cards instead of bubbles, room-info side panel, blue + black. Only the Los Purebreds layout is touched. ===== */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home){--side:#060b16;--row:#0c1526;--input:#0c1526;--line:#1b2a47;--text:#f4f7ff;--muted:#93a4c4;--bar:rgba(6,11,22,.86);--peer:#0c1526}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #hdr{border-bottom:1px solid var(--line)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #chtabs{background:transparent;padding:0;gap:4px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #chtabs button{padding:8px 16px;border-radius:999px;font-weight:600;color:var(--muted);background:transparent}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #chtabs button:hover{color:var(--text);background:var(--row)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #chtabs button.on{background:var(--accent);color:var(--on-accent,#fff)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #onpop,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .act{background:var(--side);border:1px solid var(--line)}
+.lbl .mt{display:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #box{gap:10px;padding:18px 22px 10px;align-items:center}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg.me,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg.peer{position:relative;box-sizing:border-box;width:100%;max-width:760px;margin:0;align-self:center;flex-direction:row;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--row)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg.sys{width:auto;max-width:90%;padding:2px 0;border:0;background:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg .av,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .peer .av{display:flex;visibility:visible;flex:none;align-self:flex-start;width:44px;height:44px;border-radius:10px;font-size:18px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg.sys .av{display:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg .col{flex:1;min-width:0;align-items:stretch}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .lbl,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .me .lbl,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.first) .lbl{display:flex;align-items:center;flex-wrap:wrap;gap:8px;order:1;margin:0 0 3px;font-size:15px;font-weight:700;color:var(--text)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .lbl .mt{display:inline;font-size:12px;font-weight:400;color:var(--muted)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .bwrap{order:2}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .quote,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .me .quote{order:3;position:static;margin:8px 0 0;padding:8px 12px;border:0;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,var(--side));color:var(--muted)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .quote b,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .me .quote b{color:var(--text)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .rx{order:4;margin:10px 0 0}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .rx .chip{background:color-mix(in srgb,var(--accent) 8%,var(--side))}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .bubble{max-width:100%;padding:0 !important;border-radius:0 !important;background:transparent !important;background-image:none !important;color:var(--text) !important;text-shadow:none !important;font-size:15px;line-height:1.45}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .bubble::before{display:none !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .img{max-width:min(420px,100%);border-radius:12px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier).has-peers .msg.lastmine .col::after{display:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .tsep{margin:10px 0 2px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #tray{box-sizing:border-box;align-self:center;width:calc(100% - 44px);max-width:760px;margin:4px 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--row) !important;-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .pill{flex:1;border:0;background:transparent;padding:2px 0 2px 6px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .plus{border-radius:10px;background:color-mix(in srgb,var(--accent) 16%,var(--side))}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .pill #sendbtn{display:flex !important;border-radius:10px;background:var(--accent);color:var(--on-accent,#fff)}
+#lpside{display:none}
+@media(min-width:1050px){html[data-lay="lp"] body[data-theme="imessage"]:not(.in-ctab):not(.in-draw):not(.in-games):not(.in-home):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #lpside{display:flex;flex-direction:column;gap:14px;flex:none;width:300px;box-sizing:border-box;padding:18px 22px 18px 0;overflow-y:auto;background:var(--bg)}}
+#lpside .lps-card{background:var(--row);border:1px solid var(--line);border-radius:14px;padding:16px;color:var(--text)}
+#lpside .lps-card[hidden]{display:none}
+#lpside .lps-h{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+#lpside .lps-pt{margin-top:8px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#lpside .lps-on{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+#lpside .prow{display:flex;align-items:center;gap:10px;font-size:14px}
+#lpside .pav{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff}
+#lpside .pnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lpside .pdev{font-size:12px;color:var(--muted);white-space:nowrap}
+#lpside .lps-none{font-size:13px;color:var(--muted)}
+</style>
+<script id="lp-board-js">
+(function(){
+  const $ = id => document.getElementById(id), main = $("main"); if(!main) return;
+  const side = document.createElement("aside"); side.id = "lpside"; side.setAttribute("aria-label", "Room info");
+  side.innerHTML = '<div class="lps-card" id="lps-pin" hidden><div class="lps-h">Pinned</div><div class="lps-pt" id="lps-pt"></div></div>' +
+                   '<div class="lps-card"><div class="lps-h">Online now</div><div class="lps-on" id="lps-on"></div></div>';
+  main.after(side);
+  let q = 0;
+  function refresh(){
+    q = 0;
+    document.querySelectorAll("#box .msg[data-ts]").forEach(w => {                       // time next to each name
+      const l = w.querySelector(".lbl"), t = +w.dataset.ts; if(!l || !t || l.querySelector(".mt")) return;
+      const s = document.createElement("span"); s.className = "mt"; s.textContent = new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); l.appendChild(s);
+    });
+    const pb = document.querySelectorAll("#box .msg.pinned .bubble"), last = pb[pb.length - 1];   // newest pinned message
+    $("lps-pin").hidden = !last; if(last) $("lps-pt").textContent = (last.textContent || "").slice(0, 200);
+    const on = $("onpop"), rows = on ? on.querySelectorAll(".prow") : [], tg = $("lps-on");
+    if(!rows.length){ tg.replaceChildren(Object.assign(document.createElement("div"), { className: "lps-none", textContent: "No one else is here yet." })); }
+    else tg.replaceChildren.apply(tg, Array.prototype.map.call(rows, r => r.cloneNode(true)));
+  }
+  const kick = () => { if(!q) q = requestAnimationFrame(refresh); };
+  [$("box"), $("onpop")].forEach(n => n && new MutationObserver(kick).observe(n, { childList: true, subtree: true }));
+  refresh();
+})();
+</script>
+<style id="lp-orig-css">
+/* ===== Los Purebreds layout: one original look everywhere ("Board": navy-black surfaces, cards, rounded squares, Space Grotesk headings, accent hairlines). Colors only use theme variables, so a custom accent still applies. ===== */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home){--bg:#02050c;--side:#060b16;--row:#0c1526;--input:#0c1526;--line:#1b2a47;--text:#f4f7ff;--muted:#93a4c4;--bar:rgba(6,11,22,.9);font-family:Inter,-apple-system,'Segoe UI',Roboto,sans-serif,'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji'}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) :is(button,input,select,textarea){font-family:inherit}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) :is(h1,h2,h3,.hdr-sb,.stg-top){font-family:'Space Grotesk',Inter,sans-serif}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) *{scrollbar-width:thin;scrollbar-color:#223a68 transparent}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) :is(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* sidebar */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #sb{background:var(--side);border-right:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .hdr-sb{font-size:0;padding:20px 18px 12px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .hdr-sb::after{content:"Los Purebreds";font-size:21px;font-weight:700;letter-spacing:-.2px;color:var(--text)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .row-ch{border-radius:10px;margin:2px 8px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .row-ch.active{background:color-mix(in srgb,var(--accent) 16%,var(--row));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 55%,var(--line))}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .av-sb{border-radius:10px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 50%,#7a5cff))}
+
+/* header: solid bar with an accent hairline */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #hdr{position:relative;background:var(--side);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #hdr::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--accent),transparent 62%);opacity:.75;pointer-events:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #online .ocount{padding:6px 12px;border-radius:999px;background:var(--row);border:1px solid var(--line);font-weight:600}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .oav{border-radius:8px}
+
+/* Games & Media */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .gm-bar .gm-title{border-radius:999px;font-weight:600}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .gm-sw{background:var(--row);border:1px solid var(--line);border-radius:999px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .gm-chip{background:var(--row);border:1px solid var(--line);border-radius:10px;color:var(--text)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .gm-card{background:color-mix(in srgb,var(--row) 75%,transparent);border:1px solid var(--line);border-radius:16px;transition:transform .15s,border-color .15s,box-shadow .15s}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .gm-card:hover{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 8px 22px rgba(0,0,0,.4)}
+
+/* settings, popups, cards */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-card,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #gate .card{background:var(--side);border:1px solid var(--line);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-sb{background:var(--bg);border-right:1px solid var(--line)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-top,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-foot{border-color:var(--line)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-row{border-radius:12px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .stg-btn{border-radius:10px;font-weight:600}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #emo-pop,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #pollmod,html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #gmod .card{background:var(--side);border:1px solid var(--line);border-radius:18px}
+
+/* polls, quotes, banner */
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) .pollcard{background:var(--row);border:1px solid var(--line);border-radius:16px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #topbanner{color:var(--muted)}
+</style>
 
 
 <style id="changelog-css">
