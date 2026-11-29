@@ -115,6 +115,17 @@ In the Los Purebreds layout the chat is drawn as **cards** (square initial avata
 
 `<style id="lp-orig-css">` (right after the Board chat block) carries the same look to everything else in the Los Purebreds layout: sidebar (titled "Los Purebreds" instead of "Messages"), header with an accent hairline, Games & Media, settings and popups, polls. The home screen is deliberately left exactly as it was (the rules skip `body.in-home`). It only changes colors, borders, radii, fonts and hover effects, never the page structure, and only when the layout is Los Purebreds.
 
+## AI (Games & Media → AI)
+
+A seventh sub-tab. People type a question ("1 + 1", "what is Gentoo Linux") or paste code and get a streamed answer. The code is `<style id="ai-css">` / `<script id="ai-js">` in `source/index.html`, plus `aiApi` at the bottom of `src/worker.js` and an `ai` binding in `wrangler.jsonc`.
+
+- **Setup:** it uses Cloudflare Workers AI, so there is no API key. Deploy with the new `wrangler.jsonc` (it has `"ai": { "binding": "AI" }`). Until the binding exists the tab shows a red "Not set up" pill with instructions.
+- **Deploying:** replace `src/worker.js`, `wrangler.jsonc` and both `index.html` files (`source/` and `public/`), then redeploy. Until the AI binding exists, the tab shows a red "Not set up" pill. If a deploy fails, the error message says what is wrong; fix that and deploy again.
+- **Models:** "Fast" and "Smart" map to `AI_MODELS` in `src/worker.js`. The page can only pick those two names, never an arbitrary model. To change them, use a model id from Cloudflare's Workers AI catalog.
+- **Limits:** each visitor is limited to 8 questions a minute and 150 a day, remembered in the Worker's memory (a best-effort limit that resets when the Worker restarts). Messages are capped at 4,000 characters, the last 12 are sent, and answers stop at 800 tokens. Workers AI has a free daily allowance and then charges; watch usage in the Cloudflare dashboard, and for a hard cap add a Cloudflare rate limiting rule on `/api/ai`.
+- **What it can't do:** it does not search the web, so it answers from training only and can be wrong. The system prompt asks it to say so for live or recent topics and to keep things school-appropriate.
+- **Privacy:** what people type is sent to Cloudflare's AI service. Chats are not saved by this site; Clear chat (or reloading) removes them.
+
 ## PureTube (Games & Media → PureTube)
 
 A sixth sub-tab after Link Checker. Search or browse trending videos and play them in a plain `<video>` player instead of the Google one. The code is `<style id="utube-css">` / `<script id="utube-js">` in `source/index.html`, plus the `/api/yt/*` routes at the bottom of `src/worker.js` (`trending`, `search`, `video`, `stream`, `thumb`).

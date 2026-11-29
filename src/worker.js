@@ -29,6 +29,7 @@ export default {
     }
     if (url.pathname === "/api/linkcheck") return linkCheck(request, url);
     if (url.pathname.startsWith("/api/yt/")) return ytApi(request, url, env);
+    if (url.pathname === "/api/ai") return aiApi(request, env);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
       const m = url.pathname.match(/^\/db\/rooms\/([\w-]{1,64})(?:\/|\.json$)/);
@@ -412,4 +413,39 @@ async function ytApi(request, url, env) {
     return new Response("stream unavailable", { status: 502, headers: CORS });
   }
   return ytJsonRes({ error: "not found" }, 404);
+}
+
+// ---------------------------------------------------------------------------
+// AI: answer questions (Cloudflare Workers AI). POST /api/ai  { model: "fast"|"smart", messages: [{role, content}] }
+// GET /api/ai tells the page whether the AI binding is set up. Needs  "ai": { "binding": "AI" }  in wrangler.jsonc.
+// Replies stream back as server-sent events ({"response": "..."} pieces). Swap model names from Cloudflare's model catalog.
+// ---------------------------------------------------------------------------
+const AI_MODELS = { fast: "@cf/meta/llama-3.1-8b-instruct", smart: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" };
+const AI_SYSTEM = "You are a helpful assistant on a chat website for students. Answer questions clearly and accurately, show short working for math, and keep answers concise unless asked for detail. You cannot browse the internet, so say so if asked about live or very recent information, and say when you are unsure. Keep everything appropriate for a school audience.";
+const aiHits = new Map();   // per-IP request times (kept in this Worker instance's memory; a best-effort limit)
+function aiLimited(ip) {
+  const now = Date.now(), a = (aiHits.get(ip) || []).filter(t => now - t < 86400000);
+  if (a.filter(t => now - t < 60000).length >= 8 || a.length >= 150) { aiHits.set(ip, a); return true; }   // 8 a minute, 150 a day
+  a.push(now); aiHits.set(ip, a); if (aiHits.size > 5000) aiHits.clear();
+  return false;
+}
+async function aiApi(request, env) {
+  const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  const NOAI = "The AI isn't set up on this Worker yet. Add the AI binding in wrangler.jsonc and redeploy.";
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, OPTIONS" } });
+  if (request.method === "GET") return env.AI ? J({ ok: true, models: Object.keys(AI_MODELS) }) : J({ error: NOAI }, 503);
+  if (request.method !== "POST") return J({ error: "method" }, 405);
+  if (!env.AI) return J({ error: NOAI }, 503);
+  let body; try { body = await request.json(); } catch (e) { return J({ error: "Bad request." }, 400); }
+  const model = AI_MODELS[body && body.model] || AI_MODELS.fast;
+  const msgs = (Array.isArray(body && body.messages) ? body.messages : []).slice(-12)
+    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return J({ error: "Ask a question first." }, 400);
+  if (aiLimited(request.headers.get("CF-Connecting-IP") || "x")) return J({ error: "Slow down a little. Try again in a minute." }, 429);
+  try {
+    const out = await env.AI.run(model, { messages: [{ role: "system", content: AI_SYSTEM }, ...msgs], max_tokens: 800, stream: true });
+    if (out && typeof out.getReader === "function") return new Response(out, { headers: { ...CORS, "content-type": "text/event-stream", "cache-control": "no-store" } });
+    return J({ response: String((out && out.response) || "") });
+  } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }
 }
