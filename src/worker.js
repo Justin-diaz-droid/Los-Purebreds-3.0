@@ -320,6 +320,8 @@ const YT_ID = /^[\w-]{11}$/;
 const YT_HEAD = { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
 function ytJsonRes(obj, status = 200, extra) { return new Response(JSON.stringify(obj), { status, headers: { ...YT_HEAD, ...(extra || {}) } }); }
+const YT_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+function ytHeaders(base, extra) { return { "user-agent": YT_UA, "accept-language": "en-US,en;q=0.9", referer: base + "/", ...(extra || {}) }; }
 function ytBases(env) {
   const e = env && env.INVIDIOUS;
   const l = e ? String(e).split(",").map(s => s.trim().replace(/\/+$/, "")).filter(s => /^https:\/\/[\w.-]+(:\d+)?$/.test(s)) : [];
@@ -331,7 +333,7 @@ async function ytJson(env, path, ms = 7000, log) {
     const host = base.replace(/^https:\/\//, "");
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     try {
-      const r = await fetch(base + path, { signal: ctl.signal, headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+      const r = await fetch(base + path, { signal: ctl.signal, headers: ytHeaders(base, { accept: "application/json" }) });
       if (!r.ok) { if (log) log.push(host + " " + r.status); try { await r.body?.cancel(); } catch (e) {} clearTimeout(t); continue; }
       const j = await r.json();
       clearTimeout(t);
@@ -393,7 +395,7 @@ async function ytApi(request, url, env) {
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
       try {
         const r = await fetch(base + "/latest_version?local=true&id=" + id + "&itag=" + itag, {
-          signal: ctl.signal, redirect: "follow", headers: range ? { range, "user-agent": "Mozilla/5.0" } : { "user-agent": "Mozilla/5.0" },
+          signal: ctl.signal, redirect: "follow", headers: ytHeaders(base, range ? { range } : {}),
         });
         clearTimeout(t);
         const ct = r.headers.get("content-type") || "";

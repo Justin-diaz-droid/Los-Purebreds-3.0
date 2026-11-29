@@ -13958,8 +13958,36 @@ body.in-home #home{display:flex}
     let r; try{ r = await fetch(API + path, { cache: "no-store" }); }catch(e){ throw { kind: "net" }; }
     let j = null; try{ j = await r.json(); }catch(e){}
     if(!j) throw { kind: "noworker" };                                   // got a web page, not JSON: this Worker has no /api/yt routes
-    if(!r.ok || j.error) throw { kind: "upstream", tried: j.tried || [] };
+    if(!r.ok || j.error){
+      const d = await viaBrowser(path).catch(() => null);                // the Worker was turned away: ask the servers straight from this browser instead
+      if(d) return d;
+      throw { kind: "upstream", tried: (j.tried || []).concat("your browser: no luck either") };
+    }
     return j;
+  }
+  /* ---- fallback: same servers, asked from this browser (a home or school connection is often let in where a data-center address isn't) ---- */
+  const DIRECT = ["https://inv.nadeko.net", "https://invidious.nerdvpn.de", "https://yt.chocolatemoo53.com", "https://invidious.tiekoetter.com"];
+  let direct = "";                                                       // the server that last answered this browser
+  const vid = v => (v && typeof v.videoId === "string" && /^[\w-]{11}$/.test(v.videoId)) ? { id: v.videoId, title: String(v.title || "").slice(0, 200), author: String(v.author || "").slice(0, 80), len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow } : null;
+  async function directJson(p){
+    for(const base of (direct ? [direct] : DIRECT)){
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+      try{ const r = await fetch(base + p, { signal: ctl.signal, headers: { accept: "application/json" } }); if(!r.ok) throw 0; const j = await r.json(); clearTimeout(t); direct = base; return j; }
+      catch(e){ clearTimeout(t); if(direct === base) direct = ""; }
+    }
+    return null;
+  }
+  async function viaBrowser(path){
+    if(path === "trending"){ const j = await directJson("/api/v1/trending?region=US"); return Array.isArray(j) ? { items: j.map(vid).filter(Boolean).slice(0, 36) } : null; }
+    if(path.indexOf("search?q=") === 0){ const j = await directJson("/api/v1/search?type=video&q=" + path.slice(9)); return Array.isArray(j) ? { items: j.filter(v => v && v.type === "video").map(vid).filter(Boolean).slice(0, 36) } : null; }
+    if(path.indexOf("video?id=") === 0){
+      const id = path.slice(9), j = await directJson("/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
+      if(!j || typeof j !== "object" || j.error) return null;
+      return { id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), len: +j.lengthSeconds || 0, live: !!j.liveNow,
+               streams: (j.formatStreams || []).filter(s => s && (+s.itag === 18 || +s.itag === 22)).map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" })),
+               related: (j.recommendedVideos || []).map(vid).filter(Boolean).slice(0, 24) };
+    }
+    return null;
   }
   function why(e){
     if(e && e.kind === "noworker") return "This site's Worker doesn't have the PureTube routes yet. Deploy the new src/worker.js (npx wrangler deploy), then reload.";
@@ -13995,7 +14023,7 @@ body.in-home #home{display:flex}
 
   function card(v){
     const c = el("div", "ut-card"); c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-label", "Play " + v.title); c.title = v.title;
-    const th = el("div", "ut-th"), im = el("img"); im.loading = "lazy"; im.alt = ""; im.src = API + "thumb?id=" + encodeURIComponent(v.id); th.appendChild(im);
+    const th = el("div", "ut-th"), im = el("img"); im.loading = "lazy"; im.alt = ""; im.src = API + "thumb?id=" + encodeURIComponent(v.id); im.onerror = () => { im.onerror = null; im.src = "https://i.ytimg.com/vi/" + encodeURIComponent(v.id) + "/mqdefault.jpg"; }; th.appendChild(im);
     if(v.live) th.appendChild(el("span", "ut-dur live", "LIVE")); else if(v.len) th.appendChild(el("span", "ut-dur", fmtLen(v.len)));
     c.append(th, el("div", "ut-ti", v.title), el("div", "ut-ch", [v.author, fmtViews(v.views)].filter(Boolean).join(" · ")));
     const go = () => open(v.id, v);
@@ -14037,9 +14065,12 @@ body.in-home #home{display:flex}
       note(NOTE_EMBED); return;
     }
     const v = el("video"); v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "auto";
-    v.src = API + "stream?id=" + encodeURIComponent(curId) + "&itag=" + q;
+    const tags = q === "22" ? ["22", "18"] : ["18"], srcs = [];           // try the Worker's stream first, then (if a server answered this browser) that server directly
+    tags.forEach(t => srcs.push(API + "stream?id=" + encodeURIComponent(curId) + "&itag=" + t));
+    if(direct) tags.forEach(t => srcs.push(direct + "/latest_version?local=true&id=" + encodeURIComponent(curId) + "&itag=" + t));
+    let k = 0; v.src = srcs[0];
     v.onerror = () => {
-      if(q === "22" && !v.dataset.t18){ v.dataset.t18 = "1"; v.src = API + "stream?id=" + encodeURIComponent(curId) + "&itag=18"; return; }   // no 720p: try 360p before giving up
+      if(++k < srcs.length){ v.src = srcs[k]; return; }
       if(qs.value !== "embed"){ qs.value = "embed"; render(); note("The stream wasn't available, so the embedded player is being used."); } };
     pl.appendChild(v);
   }

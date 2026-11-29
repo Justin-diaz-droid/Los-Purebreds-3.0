@@ -109,6 +109,7 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 
 - The Worker asks public **Invidious** servers for the data and proxies the video and thumbnails, so the browser only ever talks to your own site. Quality choices are 720p, 360p, and **Embed fallback** (a youtube-nocookie iframe, which does load from Google).
 - Public Invidious servers are scarce right now (YouTube keeps blocking them) and several sit behind bot checks that can turn away a Worker. The tab tells you which server failed and why. The built-in list is `YT_INSTANCES` in `src/worker.js` (the official list at docs.invidious.io/instances). The reliable fix is your own server: install Invidious at home or on a small VPS, then set an `INVIDIOUS` variable in the Worker settings to its `https://` address (comma-separated for several).
+- If the Worker is turned away (403s), the page automatically asks the same servers straight from your browser (`DIRECT` in the PureTube script). That only helps when those servers let a normal browser in; some use bot checks that need a person to pass them. If you change `YT_INSTANCES` in `src/worker.js`, change `DIRECT` in `source/index.html` (and `public/index.html`) too.
 - Needs the Worker. On plain static hosting the tab shows a "couldn't reach the video service" message.
 
 ## Link Checker (Games tab → Link Checker)
