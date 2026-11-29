@@ -459,4 +459,3 @@ async function aiApi(request, env) {
     return J({ response: String((out && out.response) || "") });
   } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }
 }
-}
