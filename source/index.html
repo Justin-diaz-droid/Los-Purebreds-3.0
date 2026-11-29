@@ -14175,7 +14175,7 @@ body.in-home #home{display:flex}
   const gv = document.getElementById("games"); if(!gv) return;
   const API = "/api/ai", $ = id => document.getElementById(id);
   const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
-  const MODELS = [["fast", "Fast · Llama 3.1 8B"], ["smart", "Smart · Llama 3.3 70B"]];
+  let MODELS = [["fast", "Fast · Llama 3.1 8B"], ["smart", "Smart · Llama 3.3 70B"], ["gemma", "Gemma 4 26B"], ["llama4", "Llama 4 Scout"], ["gptoss", "GPT-OSS 120B"], ["qwen", "Qwen 3.8 27B"]];   // replaced by the Worker's real list once it answers
   const EXAMPLES = ["What is 1 + 1?", "What is Gentoo Linux?", "Explain photosynthesis simply"];
 
   const view = el("div"); view.id = "aiview";
@@ -14203,11 +14203,16 @@ body.in-home #home{display:flex}
 
   /* model chips */
   const chips = $("ai-chips");
-  MODELS.forEach(([id, label]) => {
-    const b = el("button", "ai-chip" + (id === model ? " on" : ""), label); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", id === model);
-    b.onclick = () => { model = id; chips.querySelectorAll(".ai-chip").forEach(c => { const on = c === b; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); }); };
-    chips.insertBefore(b, chips.querySelector(".sp"));
-  });
+  function chipsBuild(){
+    chips.querySelectorAll(".ai-chip").forEach(c => c.remove());
+    if(!MODELS.some(m => m[0] === model)) model = MODELS[0][0];
+    MODELS.forEach(([id, label]) => {
+      const b = el("button", "ai-chip" + (id === model ? " on" : ""), label); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", id === model);
+      b.onclick = () => { model = id; chips.querySelectorAll(".ai-chip").forEach(c => { const on = c === b; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); }); };
+      chips.insertBefore(b, chips.querySelector(".sp"));
+    });
+  }
+  chipsBuild();
 
   /* tiny safe renderer: code fences, `code`, **bold**, paragraphs (never innerHTML) */
   function inline(d, t){
@@ -14278,7 +14283,7 @@ body.in-home #home{display:flex}
   async function check(){
     const st = $("ai-st"), set = (c, t) => { st.className = "ai-pill " + c; st.lastChild.textContent = t; };
     try{ const r = await fetch(API, { cache: "no-store" }), j = await r.json().catch(() => null);
-      if(r.ok && j && j.ok){ set("ok", "Ready"); ready = true; } else { set("bad", "Not set up"); ready = false; if(!history.length){ const p = msgs.querySelector(".ai-empty p"); if(p) p.textContent = (j && j.error) || "The AI isn't available on this site yet."; } } }
+      if(r.ok && j && j.ok){ set("ok", "Ready"); ready = true; if(Array.isArray(j.models) && j.models.length){ MODELS = j.models.map(m => [m.id, m.label]); chipsBuild(); } } else { set("bad", "Not set up"); ready = false; if(!history.length){ const p = msgs.querySelector(".ai-empty p"); if(p) p.textContent = (j && j.error) || "The AI isn't available on this site yet."; } } }
     catch(e){ set("bad", "Offline"); ready = false; }
   }
   empty();

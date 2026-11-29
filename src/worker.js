@@ -420,8 +420,17 @@ async function ytApi(request, url, env) {
 // GET /api/ai tells the page whether the AI binding is set up. Needs  "ai": { "binding": "AI" }  in wrangler.jsonc.
 // Replies stream back as server-sent events ({"response": "..."} pieces). Swap model names from Cloudflare's model catalog.
 // ---------------------------------------------------------------------------
-const AI_MODELS = { fast: "@cf/meta/llama-3.1-8b-instruct", smart: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" };
-const AI_SYSTEM = "You are a helpful assistant on a chat website for students. Answer questions clearly and accurately, show short working for math, and keep answers concise unless asked for detail. You cannot browse the internet, so say so if asked about live or very recent information, and say when you are unsure. Keep everything appropriate for a school audience.";
+// Workers AI models: they run on Cloudflare through the AI binding, so no API key or extra setup is needed.
+// Names come from https://developers.cloudflare.com/workers-ai/models/  (Cloudflare retires old ones now and then; if a button stops working, swap its id here.)
+const AI_MODELS = {
+  fast:   { label: "Fast · Llama 3.1 8B",   cf: "@cf/meta/llama-3.1-8b-instruct-fast" },     // the plain llama-3.1-8b-instruct was retired May 30, 2026
+  smart:  { label: "Smart · Llama 3.3 70B", cf: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  gemma:  { label: "Gemma 4 26B",           cf: "@cf/google/gemma-4-26b-a4b-it" },
+  llama4: { label: "Llama 4 Scout",         cf: "@cf/meta/llama-4-scout-17b-16e-instruct" },
+  gptoss: { label: "GPT-OSS 120B",          cf: "@cf/openai/gpt-oss-120b" },
+  qwen:   { label: "Qwen 3.8 27B",          cf: "@cf/qwen/qwen3.8-27b" },
+};
+const AI_SYSTEM = "You are a helpful assistant on a chat website. Answer questions clearly and accurately, show short working for math, and keep answers concise unless asked for detail. You cannot browse the internet, so say so if asked about live or very recent information, and say when you are unsure.";
 const aiHits = new Map();   // per-IP request times (kept in this Worker instance's memory; a best-effort limit)
 function aiLimited(ip) {
   const now = Date.now(), a = (aiHits.get(ip) || []).filter(t => now - t < 86400000);
@@ -433,19 +442,21 @@ async function aiApi(request, env) {
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   const NOAI = "The AI isn't set up on this Worker yet. Add the AI binding in wrangler.jsonc and redeploy.";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, OPTIONS" } });
-  if (request.method === "GET") return env.AI ? J({ ok: true, models: Object.keys(AI_MODELS) }) : J({ error: NOAI }, 503);
+  if (request.method === "GET") return env.AI ? J({ ok: true, models: Object.entries(AI_MODELS).map(([id, m]) => ({ id, label: m.label })) }) : J({ error: NOAI }, 503);
   if (request.method !== "POST") return J({ error: "method" }, 405);
-  if (!env.AI) return J({ error: NOAI }, 503);
   let body; try { body = await request.json(); } catch (e) { return J({ error: "Bad request." }, 400); }
-  const model = AI_MODELS[body && body.model] || AI_MODELS.fast;
+  const pickId = String((body && body.model) || "fast");
   const msgs = (Array.isArray(body && body.messages) ? body.messages : []).slice(-12)
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return J({ error: "Ask a question first." }, 400);
   if (aiLimited(request.headers.get("CF-Connecting-IP") || "x")) return J({ error: "Slow down a little. Try again in a minute." }, 429);
+  const sse = { ...CORS, "content-type": "text/event-stream", "cache-control": "no-store" };
   try {
-    const out = await env.AI.run(model, { messages: [{ role: "system", content: AI_SYSTEM }, ...msgs], max_tokens: 800, stream: true });
-    if (out && typeof out.getReader === "function") return new Response(out, { headers: { ...CORS, "content-type": "text/event-stream", "cache-control": "no-store" } });
+    if (!env.AI) return J({ error: NOAI }, 503);
+    const out = await env.AI.run((AI_MODELS[pickId] || AI_MODELS.fast).cf, { messages: [{ role: "system", content: AI_SYSTEM }, ...msgs], max_tokens: 2048, stream: true });
+    if (out && typeof out.getReader === "function") return new Response(out, { headers: sse });
     return J({ response: String((out && out.response) || "") });
   } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }
+}
 }
