@@ -4403,12 +4403,14 @@ label.plus.open{transform:rotate(45deg)}
   const JS_IMG="assets/jumpscare/jumpscare.webp";
   const JS_SND="assets/jumpscare/jumpscare.mp3";
   const JS_MS=5000;
-  let jsAudio=null, jsTimer=null, jsUnlocked=false;
-  function jsPrep(){ if(jsAudio) return jsAudio; jsAudio=new Audio(JS_SND); jsAudio.preload="auto"; jsAudio.volume=1; return jsAudio; }
-  function jsUnlock(){                        // browsers only allow sound after a tap/click: do a silent play on the first one
+  let jsAudio=null, jsTimer=null, jsUnlocked=false, jsReal=false;
+  const JS_SIL="data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";   // silent clip: used to unlock sound on the first tap so the real jumpscare sound is NEVER played (not even muted) outside a jumpscare
+  function jsPrep(){ if(jsAudio) return jsAudio; jsAudio=new Audio(); jsAudio.preload="auto"; jsAudio.src=JS_SIL; jsAudio.volume=0; jsAudio.muted=true; return jsAudio; }
+  function jsReal2(a){ if(jsReal) return; jsReal=true; try{ a.pause(); a.loop=false; a.src=JS_SND; a.load(); }catch(e){} }   // switch to the real sound (silent until jumpscare() plays it)
+  function jsUnlock(){                        // browsers only allow sound after a tap/click: play the SILENT clip once on the first one
     if(jsUnlocked) return; jsUnlocked=true;
-    try{ const a=jsPrep(); a.muted=true; const p=a.play(); const done=()=>{ try{ a.pause(); a.currentTime=0; a.muted=false; }catch(e){} };
-      if(p&&p.then) p.then(done).catch(()=>{ a.muted=false; jsUnlocked=false; }); else done(); }catch(e){ jsUnlocked=false; }
+    try{ const a=jsPrep(); const done=()=>{ try{ a.pause(); a.currentTime=0; }catch(e){} jsReal2(a); };
+      const p=a.play(); if(p&&p.then) p.then(done).catch(()=>{ jsUnlocked=false; }); else done(); }catch(e){ jsUnlocked=false; }
   }
   ["pointerdown","keydown","touchstart"].forEach(ev=>window.addEventListener(ev,jsUnlock,{passive:true}));
   function crashScreen(){
@@ -4429,7 +4431,7 @@ label.plus.open{transform:rotate(45deg)}
     }
     try{ const im2=ov.querySelector("img"); if(im2) im2.src=jsImgOk(img)||JS_IMG; }catch(e){}
     ov.classList.add("on");
-    try{ const a=jsPrep(); a.muted=false; a.loop=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+    try{ const a=jsPrep(); jsReal2(a); a.muted=false; a.volume=1; a.loop=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
     try{ if(navigator.vibrate) navigator.vibrate([200,60,200,60,400]); }catch(e){}
     jsTimer=setTimeout(()=>{
       jsTimer=null; ov.classList.remove("on");
@@ -13440,6 +13442,45 @@ body.in-home #home{display:flex}
 #lcview .lc-ft.on{border-color:#4d9a6b;background:rgba(77,154,107,.2)}
 #lcview .lc-ft.on span{color:#fff}
 #lcview .lc-ft.on small{color:#7fe0a3}
+
+/* --- black & white restyle: matches the rest of the site (flat rounded cards, Inter, white accents) --- */
+#lcview .lc-card,#lcview .lc-fp,#lcview .lc-in input,#lcview .lc-b,#lcview .lc-res,#lcview .lc-bulk,#lcview .lc-fa button{font-family:inherit}
+#lcview .lc-card{background:var(--row,#1c1c1e);border:1px solid rgba(255,255,255,.12);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#lcview .lc-card h2{font-size:30px;font-weight:700;letter-spacing:-.4px}
+#lcview .lc-sub{margin:10px 0 24px;font-size:15px;color:rgba(255,255,255,.6)}
+#lcview .lc-lab{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:rgba(255,255,255,.55)}
+#lcview .lc-in,#lcview .lc-res,#lcview .lc-tw{background:#0b0b0c;border:1px solid rgba(255,255,255,.14);border-radius:14px}
+#lcview .lc-ic{background:#fff;border-radius:8px}
+#lcview .lc-ic svg{stroke:#000}
+#lcview .lc-in input{font-size:17px;font-weight:500}
+#lcview .lc-in input::placeholder{color:rgba(255,255,255,.35)}
+#lcview .lc-in:focus-within{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.16)}
+#lcview .lc-btns{margin:22px 0}
+#lcview .lc-b{height:42px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:transparent;color:#fff;font-size:14px;font-weight:600;transition:background .15s,color .15s,transform .15s}
+#lcview .lc-b:hover{filter:none;background:rgba(255,255,255,.1)}
+#lcview .lc-b:focus-visible{outline:2px solid #fff}
+#lcview #lc-go,#lcview #lc-bgo{background:#fff;border-color:#fff;color:#000}
+#lcview #lc-go:hover,#lcview #lc-bgo:hover{background:#e6e6e6}
+#lcview .lc-b[aria-expanded="true"]{background:rgba(255,255,255,.14);border-color:#fff;color:#fff}
+#lcview .lc-res.empty{font:500 15px/1.4 inherit;font-family:inherit;color:rgba(255,255,255,.45)}
+#lcview .lc-hr{height:1px;background:rgba(255,255,255,.14);opacity:1}
+#lcview .lc-bulk::placeholder{color:rgba(255,255,255,.4)}
+#lcview .lc-t th{background:#111;color:rgba(255,255,255,.65)}
+#lcview .lc-t td{border-top-color:rgba(255,255,255,.1)}
+#lcview .lc-fp{background:var(--row,#1c1c1e);border:1px solid rgba(255,255,255,.12);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:18px 20px 20px}
+#lcview .lc-fh h3{font-size:16px}
+#lcview .lc-fh p{font-size:12.5px;color:rgba(255,255,255,.55)}
+#lcview .lc-fa button{height:36px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:transparent;color:#fff;font-weight:600;box-shadow:none}
+#lcview .lc-fa button:hover{filter:none;background:rgba(255,255,255,.1)}
+#lcview .lc-fa button:first-child{background:#fff;border-color:#fff;color:#000}
+#lcview .lc-fa button:first-child:hover{background:#e6e6e6}
+#lcview .lc-ft{border:1px solid rgba(255,255,255,.12);border-radius:14px;background:#0b0b0c;color:rgba(255,255,255,.55)}
+#lcview .lc-ft:hover{background:#161617}
+#lcview .lc-ft span{font-size:12px;color:rgba(255,255,255,.8)}
+#lcview .lc-ft small{color:rgba(255,255,255,.4)}
+#lcview .lc-ft.on{background:#fff;border-color:#fff}
+#lcview .lc-ft.on span{color:#000}
+#lcview .lc-ft.on small{color:rgba(0,0,0,.55)}
 
 @media(max-width:600px){
   #lcview .lc-scroll{padding:6px 10px 30px}
