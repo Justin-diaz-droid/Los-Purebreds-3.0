@@ -20530,7 +20530,7 @@ body.lay-canvas.cv-cn-off #cv-cn{display:none}
 }
 
 /* ---------- Dashboard = the home view, drawn as Canvas course cards ---------- */
-.cv-head,.cv-side{display:none}
+.cv-head,.cv-side,.cv-recent,.cv-nd{display:none}   /* Canvas-only pieces of the home view: never show outside the Canvas layout (the body.lay-canvas rules below turn them on) */
 html body.lay-canvas #home{background:#fff;color:var(--cv-ink);font-family:var(--cv-font);justify-content:flex-start;align-items:stretch;overflow:hidden auto}
 html body.lay-canvas #home *{font-family:inherit}
 body.lay-canvas #home .hm-deco,body.lay-canvas #home .hm-mascot,body.lay-canvas #home .hm-banner,body.lay-canvas #home .hm-top{display:none !important}
@@ -21585,9 +21585,12 @@ html[data-lay="ios"] body.ios-app.ios-closing #main{animation:iosClose .34s cubi
 html[data-lay="ios"] #ios-status{display:flex;position:fixed;z-index:9;top:0;left:0;right:0;height:calc(env(safe-area-inset-top,0px) + 44px);padding:calc(env(safe-area-inset-top,0px) + 14px) 28px 0;align-items:flex-start;justify-content:space-between;color:#fff;font:600 16px/20px var(--ios-font);pointer-events:none;letter-spacing:.1px}
 html[data-lay="ios"] #ios-status .si{display:flex;align-items:center;gap:6px}
 html[data-lay="ios"] #ios-status svg{height:12px;fill:#fff}
-html[data-lay="ios"] #ios-status .bat{position:relative;width:27px;height:13px;border-radius:4.5px;border:1px solid rgba(255,255,255,.4);padding:1.5px;box-sizing:border-box}
-html[data-lay="ios"] #ios-status .bat i{display:block;height:100%;width:80%;background:#fff;border-radius:2.5px}
-html[data-lay="ios"] #ios-status .bat::after{content:"";position:absolute;right:-3.5px;top:3.5px;width:2px;height:4px;border-radius:0 1px 1px 0;background:rgba(255,255,255,.4)}
+/* iOS 27 status bar: thick rounded signal bars, bold wifi, solid pill battery (no outline) */
+html[data-lay="ios"] #ios-status .si{gap:7px}
+html[data-lay="ios"] #ios-status .bat{position:relative;width:26px;height:13px;margin-right:3px}
+html[data-lay="ios"] #ios-status .bat b{display:block;position:absolute;inset:0;border-radius:4.6px;background:rgba(255,255,255,.38);overflow:hidden}
+html[data-lay="ios"] #ios-status .bat i{display:block;height:100%;width:80%;background:#fff}
+html[data-lay="ios"] #ios-status .bat::after{content:"";position:absolute;right:-3px;top:4.3px;width:2.2px;height:4.4px;border-radius:0 1.4px 1.4px 0;background:rgba(255,255,255,.38)}
 
 /* home screen */
 html[data-lay="ios"] #ios-home{display:flex;flex-direction:column;position:fixed;inset:0;z-index:8;overflow:hidden;color:#fff;font-family:var(--ios-font);
@@ -21598,27 +21601,25 @@ html[data-lay="ios"] body.ios-app #ios-home{transform:scale(1.12);opacity:0;poin
 html[data-lay="ios"] body.ios-app.ios-closing #ios-home{transform:none;opacity:1;filter:none}
 html[data-lay="ios"] #ios-home .hs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:calc(env(safe-area-inset-top,0px) + 58px) max(20px,calc((100% - 760px)/2)) 150px;scrollbar-width:none;display:flex;flex-direction:column;gap:26px}
 html[data-lay="ios"] #ios-home .hs::-webkit-scrollbar{display:none}
-/* Liquid Glass: clear body, strong blur + saturation, bright specular rim (lit from the top-left, bounce light bottom-right), inner light catch, soft lift shadow */
+/* Liquid Glass (iOS 26 style): clear, slightly dark-tinted material that picks up the wallpaper colours; thin specular rim (bright top-left / bottom-right), no white wash */
 .ios-glass,html[data-lay="ios"] .ios-btn{position:relative;isolation:isolate;
-  background:linear-gradient(160deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.07) 45%,rgba(255,255,255,.11) 100%);
-  -webkit-backdrop-filter:blur(22px) saturate(190%) brightness(1.08) contrast(.96);backdrop-filter:blur(22px) saturate(190%) brightness(1.08) contrast(.96);
+  background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 55%,rgba(255,255,255,.05)),rgba(40,38,44,.26);
+  -webkit-backdrop-filter:blur(16px) saturate(165%);backdrop-filter:blur(16px) saturate(165%);
   border:0;
-  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.22),
-    inset 2.5px 3px 5px -2px rgba(255,255,255,.65),
-    inset -2.5px -3px 6px -3px rgba(255,255,255,.38),
-    inset 0 0 24px rgba(255,255,255,.07),
-    0 1px 2px rgba(0,0,0,.10),0 10px 30px rgba(0,0,0,.20);
-  transition:transform .35s cubic-bezier(.25,1.4,.4,1),background-color .25s,box-shadow .25s}
-.ios-glass::before,html[data-lay="ios"] .ios-btn::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.2px;pointer-events:none;z-index:1;
-  background:linear-gradient(135deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 22%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.04) 58%,rgba(255,255,255,.34) 80%,rgba(255,255,255,.8) 100%);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),
+    inset 1px 1.5px 1.5px -1px rgba(255,255,255,.55),
+    inset -1px -1.5px 1.5px -1px rgba(255,255,255,.30),
+    0 6px 22px rgba(0,0,0,.22);
+  transition:transform .35s cubic-bezier(.25,1.4,.4,1),background-color .25s}
+.ios-glass::before,html[data-lay="ios"] .ios-btn::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:1;
+  background:linear-gradient(140deg,rgba(255,255,255,.60) 0%,rgba(255,255,255,.10) 28%,rgba(255,255,255,0) 50%,rgba(255,255,255,.08) 70%,rgba(255,255,255,.38) 100%);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-.ios-glass::after,html[data-lay="ios"] .ios-btn::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
-  background:radial-gradient(120% 60% at 25% -10%,rgba(255,255,255,.30),transparent 60%),radial-gradient(90% 50% at 80% 115%,rgba(255,255,255,.16),transparent 65%)}
+.ios-glass::after,html[data-lay="ios"] .ios-btn::after{display:none}
 .ios-glass>*{position:relative;z-index:2}
-html[data-lay="ios"] .ios-btn:active,html[data-lay="ios"] #ios-home .search:active{transform:scale(1.08);background-color:rgba(255,255,255,.12)}
+html[data-lay="ios"] .ios-btn:active,html[data-lay="ios"] #ios-home .search:active{transform:scale(1.06)}
 html[data-lay="ios"] #ios-home .wg{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-html[data-lay="ios"] #ios-home .w{border-radius:26px;padding:16px 18px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 1px 6px rgba(0,0,0,.18)}
-html[data-lay="ios"] #ios-home .w small{font-size:12px;font-weight:600;opacity:.85;letter-spacing:.2px;text-transform:uppercase}
+html[data-lay="ios"] #ios-home .w{border-radius:22px;padding:14px 16px;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;text-shadow:0 1px 3px rgba(0,0,0,.20);background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.01)),rgba(52,50,58,.34)}
+html[data-lay="ios"] #ios-home .w small{font-size:12px;font-weight:600;opacity:.8;letter-spacing:.3px;text-transform:uppercase}
 html[data-lay="ios"] #ios-home .w .big{font-size:44px;line-height:1;font-weight:300;letter-spacing:-1.5px}
 html[data-lay="ios"] #ios-home .w .sub{font-size:15px;font-weight:500;opacity:.95}
 html[data-lay="ios"] #ios-home .w .dots{display:flex;gap:6px}
@@ -21633,12 +21634,13 @@ html[data-lay="ios"] #ios-home .ic svg{width:60%;height:60%}
 html[data-lay="ios"] #ios-home .ic .em{font-size:30px;line-height:1}
 html[data-lay="ios"] #ios-home .ic img{width:100%;height:100%;object-fit:cover}
 html[data-lay="ios"] #ios-home .search{align-self:center;margin-top:auto;padding:9px 22px;border-radius:999px;font-size:14px;font-weight:500;display:flex;align-items:center;gap:6px}
-html[data-lay="ios"] #ios-home .dock{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);transform:translateX(-50%);display:flex;gap:18px;padding:13px 16px;border-radius:38px}
+html[data-lay="ios"] #ios-home .dock{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);transform:translateX(-50%);display:flex;gap:18px;padding:12px 14px;border-radius:34px}
 html[data-lay="ios"] #ios-home .dock .app .nm{display:none}
 html[data-lay="ios"] #ios-home .dock .app{gap:0;width:auto}
 html[data-lay="ios"] #ios-home .dock .app .ic{width:60px;flex:none}
 /* app icon looks */
-html[data-lay="ios"] #ios-home .app .ic.off{background:transparent;box-shadow:0 2px 8px rgba(0,0,0,.28)}
+html[data-lay="ios"] #ios-home .app .ic.off{background:transparent;box-shadow:none;border-radius:0;overflow:visible}
+html[data-lay="ios"] #ios-home .app .ic.off img{object-fit:contain;filter:drop-shadow(0 1.5px 3px rgba(0,0,0,.30));image-rendering:auto}
 html[data-lay="ios"] #ios-home .app .ic.off::after{display:none}
 html[data-lay="ios"] .ic.imsg{background:linear-gradient(#67f282,#0bbd2e)}
 html[data-lay="ios"] .ic.photos{background:#fff}
@@ -21702,7 +21704,7 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   function lead(t){ var m = String(t || "").trim().match(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u); return m ? m[0] : ""; }
   function hue(s){ var h = 0; for(var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   /* official iOS 27 app icons (assets/ios27/*.png). Games has no iOS 27 icon in the set, so it keeps the drawn one. */
-  var OFFICIAL = {main:"messages", gal:"photos", polls:"numbers", home:"home", draw:"freeform", tier:"reminders", shame:"stocks", _settings:"settings", _tips:"news"};
+  var OFFICIAL = {main:"messages", gal:"photos", games:"games", polls:"numbers", home:"home", draw:"freeform", tier:"reminders", shame:"stocks", _settings:"settings", _tips:"news"};
   function icon(key, text, img){
     var k = key;
     if(OFFICIAL[k]) return '<div class="ic off"><img alt="" draggable="false" src="assets/ios27/' + OFFICIAL[k] + '.png"></div>';
@@ -21713,7 +21715,7 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   var NAMES = {main:"Messages", gal:"Photos", polls:"Polls", games:"Games", home:"Home", draw:"Freeform", tier:"Tier Lists", shame:"Hall of Shame"};
 
   /* ---- status bar ---- */
-  var st = el("div", "", '<span class="t">9:41</span><span class="si"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg><svg viewBox="0 0 17 12"><path d="M8.5 2.3c2.2 0 4.2.9 5.7 2.3l1-1.1A10.4 10.4 0 0 0 8.5.7 10.4 10.4 0 0 0 1.8 3.5l1 1.1A8.4 8.4 0 0 1 8.5 2.3zm0 3.4c1.3 0 2.5.5 3.4 1.3l1.1-1.1a7 7 0 0 0-9 0l1.1 1.1c.9-.8 2.1-1.3 3.4-1.3zm0 3.3a2.7 2.7 0 0 0-1.8.7L8.5 11.5l1.8-1.8A2.7 2.7 0 0 0 8.5 9z"/></svg><span class="bat"><i></i></span></span>'); st.id = "ios-status";
+  var st = el("div", "", '<span class="t">9:41</span><span class="si"><svg class="sg" viewBox="0 0 19 12"><rect x="0" y="7.2" width="3.6" height="4.8" rx="1.5"/><rect x="5.1" y="4.8" width="3.6" height="7.2" rx="1.5"/><rect x="10.2" y="2.4" width="3.6" height="9.6" rx="1.5"/><rect x="15.4" y="0" width="3.6" height="12" rx="1.5"/></svg><svg class="wf" viewBox="0 0 565 418"><path d="M271.0 415.7C262.3 412.1 259.1 409.4 236.0 386.6C217.0 367.8 213.7 364.0 210.6 358.0C200.6 337.9 208.0 323.1 235.0 309.5C260.2 296.8 289.9 294.6 315.8 303.4C355.1 316.8 368.3 338.3 352.1 362.7C347.7 369.2 308.0 407.7 301.1 412.1C291.6 418.2 280.3 419.5 271.0 415.7ZM135.5 277.4C115.8 272.6 102.5 256.1 102.5 236.5C102.5 225.1 105.4 218.6 114.5 210.2C140.0 186.6 179.6 166.3 220.5 156.1C256.8 147.0 302.2 146.9 341.9 155.6C389.8 166.2 447.7 198.6 459.8 221.5C464.1 229.7 463.7 242.9 458.9 253.1C447.0 278.0 420.6 284.4 397.5 268.0C365.2 245.0 344.4 235.2 314.5 228.9C298.4 225.5 266.6 225.5 250.5 228.9C223.4 234.6 198.7 245.4 177.5 260.9C165.4 269.7 159.8 273.3 154.5 275.2C149.4 277.1 139.1 278.3 135.5 277.4ZM27.7 170.9C8.1 166.3 -5.2 140.9 2.0 121.8C4.6 114.7 9.4 108.9 21.3 98.1C100.1 26.4 216.5 -10.0 326.7 2.4C411.0 11.9 495.1 49.8 548.1 102.0C562.9 116.7 564.5 119.7 564.5 133.5C564.5 145.6 562.1 151.9 554.1 160.3C546.3 168.5 541.6 170.5 529.5 170.5C517.2 170.5 510.7 167.8 498.8 157.6C436.4 104.4 371.1 79.2 290.5 77.3C205.8 75.3 136.2 99.6 71.1 153.8C52.1 169.6 41.0 174.0 27.7 170.9Z"/></svg><span class="bat"><b><i></i></b></span></span>'); st.id = "ios-status";
   B.appendChild(st);
 
   /* ---- home screen ---- */
