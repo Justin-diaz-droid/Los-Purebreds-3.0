@@ -108,7 +108,7 @@ Then open the address it prints (usually `http://localhost:8787`).
 A sixth sub-tab after Link Checker. Search or browse trending videos and play them in a plain `<video>` player instead of the Google one. The code is `<style id="utube-css">` / `<script id="utube-js">` in `source/index.html`, plus the `/api/yt/*` routes at the bottom of `src/worker.js` (`trending`, `search`, `video`, `stream`, `thumb`).
 
 - The Worker asks public **Invidious** servers for the data and proxies the video and thumbnails, so the browser only ever talks to your own site. Quality choices are 720p, 360p, and **Embed fallback** (a youtube-nocookie iframe, which does load from Google).
-- Public Invidious servers go up and down. The list is `YT_INSTANCES` in `src/worker.js`; to use your own, set an `INVIDIOUS` variable in the Worker settings (comma-separated `https://` addresses).
+- Public Invidious servers are scarce right now (YouTube keeps blocking them) and several sit behind bot checks that can turn away a Worker. The tab tells you which server failed and why. The built-in list is `YT_INSTANCES` in `src/worker.js` (the official list at docs.invidious.io/instances). The reliable fix is your own server: install Invidious at home or on a small VPS, then set an `INVIDIOUS` variable in the Worker settings to its `https://` address (comma-separated for several).
 - Needs the Worker. On plain static hosting the tab shows a "couldn't reach the video service" message.
 
 ## Link Checker (Games tab → Link Checker)

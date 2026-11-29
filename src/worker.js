@@ -310,11 +310,11 @@ export class Store extends DurableObject {
 // Public Invidious servers come and go. Edit this list, or set an INVIDIOUS variable
 // (comma separated https:// addresses) in the Worker settings to use your own.
 // ---------------------------------------------------------------------------
-const YT_INSTANCES = [
+const YT_INSTANCES = [   // the official list at https://docs.invidious.io/instances/ (checked Nov 2026)
   "https://inv.nadeko.net",
-  "https://yewtu.be",
-  "https://invidious.nerdvpn.net",
-  "https://invidious.f5.si",
+  "https://invidious.nerdvpn.de",
+  "https://yt.chocolatemoo53.com",
+  "https://invidious.tiekoetter.com",
 ];
 const YT_ID = /^[\w-]{11}$/;
 const YT_HEAD = { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -326,16 +326,19 @@ function ytBases(env) {
   return l.length ? l : YT_INSTANCES;
 }
 // Try each Invidious server in turn until one answers with valid JSON.
-async function ytJson(env, path, ms = 7000) {
+async function ytJson(env, path, ms = 7000, log) {
   for (const base of ytBases(env)) {
+    const host = base.replace(/^https:\/\//, "");
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
     try {
       const r = await fetch(base + path, { signal: ctl.signal, headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
-      if (!r.ok) { try { await r.body?.cancel(); } catch (e) {} continue; }
+      if (!r.ok) { if (log) log.push(host + " " + r.status); try { await r.body?.cancel(); } catch (e) {} clearTimeout(t); continue; }
       const j = await r.json();
       clearTimeout(t);
       return j;
-    } catch (e) { /* next server */ }
+    } catch (e) {   // next server
+      if (log) log.push(host + " " + (e && e.name === "AbortError" ? "timed out" : e && e.name === "SyntaxError" ? "bot check" : "no reply"));
+    }
     clearTimeout(t);
   }
   return null;
@@ -353,21 +356,21 @@ async function ytApi(request, url, env) {
   const id = url.searchParams.get("id") || "";
 
   if (op === "trending") {
-    const j = await ytJson(env, "/api/v1/trending?region=US");
-    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable" }, 502);
+    const log = [], j = await ytJson(env, "/api/v1/trending?region=US", 7000, log);
+    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.map(ytVid).filter(Boolean).slice(0, 36) }, 200, { "cache-control": "public, max-age=300" });
   }
   if (op === "search") {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
     if (!q) return ytJsonRes({ items: [] });
-    const j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q));
-    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable" }, 502);
+    const log = [], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q), 7000, log);
+    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
   }
   if (op === "video") {
     if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
-    const j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
-    if (!j || typeof j !== "object" || j.error) return ytJsonRes({ error: "unavailable" }, 502);
+    const log = [], j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos", 7000, log);
+    if (!j || typeof j !== "object" || j.error) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     const streams = (Array.isArray(j.formatStreams) ? j.formatStreams : [])
       .filter(s => s && (+s.itag === 18 || +s.itag === 22))
       .map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" }));

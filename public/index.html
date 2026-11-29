@@ -13955,9 +13955,16 @@ body.in-home #home{display:flex}
   const fmtLen = n => { n = Math.max(0, n | 0); const h = (n / 3600) | 0, m = ((n % 3600) / 60) | 0, s = n % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
   const fmtViews = n => n >= 1e9 ? (n / 1e9).toFixed(1) + "B views" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M views" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K views" : n > 0 ? n + " views" : "";
   async function api(path){
-    const r = await fetch(API + path, { cache: "no-store" });
-    if(!r.ok) throw new Error("http " + r.status);
-    const j = await r.json(); if(j && j.error) throw new Error(j.error); return j;
+    let r; try{ r = await fetch(API + path, { cache: "no-store" }); }catch(e){ throw { kind: "net" }; }
+    let j = null; try{ j = await r.json(); }catch(e){}
+    if(!j) throw { kind: "noworker" };                                   // got a web page, not JSON: this Worker has no /api/yt routes
+    if(!r.ok || j.error) throw { kind: "upstream", tried: j.tried || [] };
+    return j;
+  }
+  function why(e){
+    if(e && e.kind === "noworker") return "This site's Worker doesn't have the PureTube routes yet. Deploy the new src/worker.js (npx wrangler deploy), then reload.";
+    if(e && e.kind === "upstream") return "The Worker is running, but no Invidious server gave it any data" + (e.tried && e.tried.length ? " (" + e.tried.join(", ") + ")" : "") + ". Public servers often block or limit this; the README explains how to use your own.";
+    return "Couldn't reach the Worker. Check your connection and try again.";
   }
 
   const view = el("div"); view.id = "utview";
@@ -14007,14 +14014,14 @@ body.in-home #home{display:flex}
     if(!force && trend && Date.now() - trendAt < 300000){ fill(grid, trend, "Nothing is trending right now."); return; }
     const my = ++tok; msg(grid, "Loading…");
     try{ const j = await api("trending"); if(my !== tok) return; trend = j.items || []; trendAt = Date.now(); fill(grid, trend, "Nothing is trending right now."); }
-    catch(e){ if(my === tok) msg(grid, "Couldn't reach the video service. PureTube needs the Worker, and the Invidious servers can be busy.", () => loadTrending(true)); }
+    catch(e){ if(my === tok) msg(grid, why(e), () => loadTrending(true)); }
   }
   async function doSearch(q){
     q = (q || "").trim(); if(!q) return loadTrending(false);
     mode = "search"; lastQ = q; $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
     back(); const my = ++tok; msg(grid, "Searching…");
     try{ const j = await api("search?q=" + encodeURIComponent(q)); if(my !== tok) return; fill(grid, j.items, "No videos found."); }
-    catch(e){ if(my === tok) msg(grid, "Search failed. The Invidious servers may be busy.", () => doSearch(q)); }
+    catch(e){ if(my === tok) msg(grid, why(e), () => doSearch(q)); }
   }
 
   /* ---- player ---- */
@@ -14055,7 +14062,7 @@ body.in-home #home{display:flex}
       info = j; $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
       $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams); fill(rel, j.related, "No related videos.");
       if(!j.streams.length && qs.value === "auto") render();
-    }catch(e){ if(my === tok) msg(rel, "Couldn't load the details for this video."); }
+    }catch(e){ if(my === tok) msg(rel, why(e)); }
   }
   function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; }
 
