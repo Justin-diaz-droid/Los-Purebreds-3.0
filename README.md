@@ -103,6 +103,14 @@ npx wrangler dev
 
 Then open the address it prints (usually `http://localhost:8787`).
 
+## PureTube (Games & Media → PureTube)
+
+A sixth sub-tab after Link Checker. Search or browse trending videos and play them in a plain `<video>` player instead of the Google one. The code is `<style id="utube-css">` / `<script id="utube-js">` in `source/index.html`, plus the `/api/yt/*` routes at the bottom of `src/worker.js` (`trending`, `search`, `video`, `stream`, `thumb`).
+
+- The Worker asks public **Invidious** servers for the data and proxies the video and thumbnails, so the browser only ever talks to your own site. Quality choices are 720p, 360p, and **Embed fallback** (a youtube-nocookie iframe, which does load from Google).
+- Public Invidious servers go up and down. The list is `YT_INSTANCES` in `src/worker.js`; to use your own, set an `INVIDIOUS` variable in the Worker settings (comma-separated `https://` addresses).
+- Needs the Worker. On plain static hosting the tab shows a "couldn't reach the video service" message.
+
 ## Link Checker (Games tab → Link Checker)
 
 A fifth sub-tab next to Games | Proxy | Media | Music. Paste one link (or many, one per line) and it says whether the link is **Unblocked**, **Likely blocked**, **Blocked**, or **Can't tell**. The code is `<style id="linkcheck-css">` / `<script id="linkcheck-js">` in `source/index.html`, plus one endpoint in `src/worker.js`.

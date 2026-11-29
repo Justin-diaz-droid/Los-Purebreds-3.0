@@ -11709,7 +11709,7 @@ button.gm-sub:active{transform:scale(.97)}
   const view = document.createElement("div"); view.id = "games";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button>' +
       '<div class="gm-sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="gm-search" id="gm-q" type="search" placeholder="Search games" autocomplete="off" aria-label="Search games"></div>' +
       '<div class="gm-chips" id="gm-chips"><button type="button" class="gm-chip" data-m="default">Default</button><button type="button" class="gm-chip" data-m="az">A–Z</button><button type="button" class="gm-chip" data-m="fav">★ Favorites</button><button type="button" class="gm-chip" data-m="plays">Played</button></div>' +
       '<button type="button" class="gm-plus" id="gm-add" title="Add a game" aria-label="Add a game">+</button>' +
@@ -12083,10 +12083,11 @@ body.in-home #home{display:flex}
   try{ const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=Itim&display=swap"; document.head.appendChild(l); }catch(e){}
   const ICONS = {"games": "assets/icons/games.png", "chat": "assets/icons/chat.png", "media": "assets/icons/media.png", "draw": "assets/icons/draw.png", "shame": "assets/icons/shame.png", "polls": "assets/icons/polls.png", "gal": "assets/icons/gallery.png", "tier": "assets/icons/tier.png"};
   const ITEMS = [
-    ["games","Games","games"],["chat","Main chat room","main"],["media","Media","media"],["draw","drawing board","draw"],
+    ["games","Games","games"],["chat","Main chat room","main"],["draw","drawing board","draw"],
     ["polls","Polls Tab","polls"],["gal","Image Gallery","gal"],["tier","Tier List","tier"]
   ];
   window.__pbHomeIcons = {}; ITEMS.forEach(([ic, label, ch]) => { if(ch && ICONS[ic]) window.__pbHomeIcons[ch] = ICONS[ic]; });
+  window.__pbHomeIcons.media = ICONS.media;   // (no Media tile on the home page any more: it lives inside Games & Media)
   window.__pbHomeIcons.home = "assets/icons/home.png";   // the Home tab in the top bar   // the top bar tabs use these by default
   if(window.__pbTabs) try{ window.__pbTabs(); }catch(e){}
   const view = document.createElement("div"); view.id = "home";
@@ -12116,7 +12117,9 @@ body.in-home #home{display:flex}
   const isOwner = () => { try{ return !!(window.__pbAdm && window.__pbAdm()); }catch(e){ return false; } };
   let editing = false, working = null, override = null, overrideUntil = 0, lastSig = "";
   const sameTiles = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const current = () => {
+  /* Media now lives inside Games & Media: drop any old Media tile (also from saved / synced home layouts) */
+  const current = () => current0().filter(t => !(t && t.ic === "media"));
+  const current0 = () => {
     if(editing && working) return working;
     let hm = null; try{ hm = window.__pbHomeGet ? window.__pbHomeGet() : null; }catch(e){}
     if(override){ if(Date.now() > overrideUntil || sameTiles(hm || DEFAULTS(), override)) override = null; else return override; }
@@ -12794,7 +12797,7 @@ body.in-home #home{display:flex}
   /* ---------- the page ---------- */
   const view = document.createElement("div"); view.id = "mdview";
   view.innerHTML =
-    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
+    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
       '<span class="md-sp"></span><input id="md-q" type="search" placeholder="Search" autocomplete="off" aria-label="Search media"></div>' +
     '<div class="md-hero" id="md-hero"><img class="md-himg" id="md-himg" alt="" referrerpolicy="no-referrer" hidden><div class="md-hfade"></div>' +
       '<div class="md-hbody" id="md-hbody"><div class="md-kind" id="md-kind"></div><h2 id="md-title"></h2><div id="md-desc"></div>' +
@@ -13120,7 +13123,7 @@ body.in-home #home{display:flex}
   const view = document.createElement("div"); view.id = "proxyview";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><span class="gm-spacer"></span>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><span class="gm-spacer"></span>' +
       '<input class="gm-search" id="px-q" type="search" placeholder="Search proxies" autocomplete="off" aria-label="Search proxies">' +
       '<div class="gm-chips" id="px-chips">' +
         '<button type="button" class="gm-chip" data-m="default">Default</button>' +
@@ -13283,7 +13286,7 @@ body.in-home #home{display:flex}
   /* ---------------- sub-tab switch (Games | Proxy | Media | Music) ---------------- */
   const gv = $$("games");
   const mdv = $$("mdview"); if(mdv && mdv.parentNode !== gv) gv.appendChild(mdv);
-  const SUBS = ["games", "proxy", "media", "music", "link"];
+  const SUBS = ["games", "proxy", "media", "music", "link", "utube"];
   let sub = "games";
   function setSub(x){
     sub = SUBS.indexOf(x) >= 0 ? x : "games";
@@ -13291,6 +13294,7 @@ body.in-home #home{display:flex}
     gv.classList.toggle("sub-proxy", sub === "proxy");
     gv.classList.toggle("sub-media", inMedia);
     gv.classList.toggle("sub-link", sub === "link");
+    gv.classList.toggle("sub-utube", sub === "utube");
     gv.querySelectorAll(".gm-sub").forEach(b => b.classList.toggle("on", b.dataset.sub === sub));
     if(sub === "proxy"){ render(); try{ if(window.__gmPull) window.__gmPull(); }catch(e){} }
     if(inMedia){ try{ if(window.__mdSetMode) window.__mdSetMode(sub === "music" ? "music" : "watch"); }catch(e){} try{ if(window.__tbPull) window.__tbPull(); }catch(e){} }
@@ -13482,6 +13486,58 @@ body.in-home #home{display:flex}
 #lcview .lc-ft.on span{color:#000}
 #lcview .lc-ft.on small{color:rgba(0,0,0,.55)}
 
+/* ===== Link Checker: match the site (theme variables, accent color, glass cards, hover lift) ===== */
+#lcview .lc-scroll{background:radial-gradient(900px 340px at 50% -40px,color-mix(in srgb,var(--accent) 22%,transparent),transparent 70%)}
+#lcview .lc-card,#lcview .lc-fp{color:var(--text);position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:color-mix(in srgb,var(--row) 78%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.28)}
+#lcview .lc-card::before,#lcview .lc-fp::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#b266ff))}
+#lcview .lc-card{padding:28px 34px 30px}
+#lcview .lc-hero{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 14px;border-radius:17px;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#b266ff));box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 50%,transparent)}
+#lcview .lc-hero svg{width:28px;height:28px;fill:none;stroke:var(--on-accent,#fff);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#lcview .lc-card h2{color:var(--text)}
+#lcview .lc-sub{color:var(--muted)}
+#lcview .lc-lab{color:var(--muted)}
+#lcview .lc-in,#lcview .lc-res,#lcview .lc-tw,#lcview .lc-bulk{background:var(--input,var(--row));border:1px solid var(--line);color:var(--text)}
+#lcview .lc-in,#lcview .lc-bulk{transition:border-color .15s,box-shadow .15s}
+#lcview .lc-in:focus-within,#lcview .lc-bulk:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);background:var(--input,var(--row))}
+#lcview .lc-bulk{border-radius:14px}
+#lcview .lc-ic{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#b266ff))}
+#lcview .lc-ic svg{stroke:var(--on-accent,#fff)}
+#lcview .lc-in input,#lcview .lc-bulk{color:var(--text)}
+#lcview .lc-in input::placeholder,#lcview .lc-bulk::placeholder{color:var(--muted);opacity:.75}
+#lcview .lc-b,#lcview .lc-fa button{border:1px solid var(--line);background:color-mix(in srgb,var(--row) 70%,transparent);color:var(--text);transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+#lcview .lc-b:hover,#lcview .lc-fa button:hover{filter:none;background:color-mix(in srgb,var(--accent) 16%,var(--row));border-color:var(--accent);transform:translateY(-1px)}
+#lcview .lc-b:active,#lcview .lc-fa button:active{transform:scale(.97)}
+#lcview #lc-go,#lcview #lc-bgo,#lcview .lc-fa button:first-child{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#b266ff));border-color:transparent;color:var(--on-accent,#fff);box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 40%,transparent)}
+#lcview #lc-go:hover,#lcview #lc-bgo:hover,#lcview .lc-fa button:first-child:hover{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 60%,#b266ff));filter:brightness(1.12);border-color:transparent}
+#lcview .lc-b[aria-expanded="true"]{background:color-mix(in srgb,var(--accent) 24%,var(--row));border-color:var(--accent);color:var(--text)}
+#lcview .lc-res.empty{color:var(--muted)}
+#lcview .lc-res{color:var(--text)}
+#lcview .lc-hr{background:var(--line)}
+#lcview .lc-host{color:var(--text)}
+#lcview .lc-why{color:var(--text);opacity:.88}
+#lcview .lc-facts{color:var(--muted)}
+#lcview .lc-facts b{color:var(--text)}
+#lcview .lc-sum{color:var(--text)}
+#lcview .lc-chip{color:var(--text);border-color:var(--line);background:color-mix(in srgb,var(--row) 80%,transparent)}
+#lcview .lc-chip.no{border-color:rgba(255,92,82,.6);background:rgba(255,92,82,.14);color:#ff8f87}
+#lcview .lc-chip.yes{border-color:rgba(53,194,107,.5);background:rgba(53,194,107,.12);color:#52d98a}
+#lcview .lc-note,#lcview .lc-bulkrow .lc-prog{color:var(--muted)}
+#lcview .lc-t th{background:var(--row);color:var(--muted)}
+#lcview .lc-t td{border-top-color:var(--line);color:var(--text)}
+#lcview .lc-fh h3{color:var(--text)}
+#lcview .lc-fh p{color:var(--muted)}
+#lcview .lc-ft{position:relative;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--input,var(--row));color:var(--muted);transition:transform .15s,border-color .15s,background .15s,box-shadow .15s}
+#lcview .lc-ft::after{content:"";position:absolute;top:12px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--muted);opacity:.45;transition:background .15s,box-shadow .15s,opacity .15s}
+#lcview .lc-ft:hover{background:color-mix(in srgb,var(--accent) 10%,var(--input,var(--row)));border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.28)}
+#lcview .lc-ft span{color:var(--text)}
+#lcview .lc-ft small{color:var(--muted)}
+#lcview .lc-ft.on{background:color-mix(in srgb,var(--accent) 22%,var(--row));border-color:var(--accent)}
+#lcview .lc-ft.on::after{background:#35c26b;opacity:1;box-shadow:0 0 8px #35c26b}
+#lcview .lc-ft.on span{color:var(--text)}
+#lcview .lc-ft.on small{color:var(--accent);filter:brightness(1.25)}
+#lcview .lc-b:focus-visible,#lcview .lc-fa button:focus-visible,#lcview .lc-ft:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){#lcview .lc-card{padding:22px 16px 22px}#lcview .lc-hero{width:50px;height:50px;border-radius:15px}}
+@media(prefers-reduced-motion:reduce){#lcview .lc-b,#lcview .lc-ft,#lcview .lc-fa button{transition:none}}
 @media(max-width:600px){
   #lcview .lc-scroll{padding:6px 10px 30px}
   #lcview .lc-card{padding:18px 16px 22px;border-radius:22px}
@@ -13716,7 +13772,7 @@ body.in-home #home{display:flex}
       '<button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button>' +
     '</div>' +
     '<div class="lc-scroll">' +
       '<section class="lc-fp" id="lc-fp" hidden aria-label="Filter controls">' +
@@ -13725,6 +13781,7 @@ body.in-home #home{display:flex}
         '<div class="lc-fg" id="lc-fg"></div>' +
       '</section>' +
       '<div class="lc-card">' +
+        '<div class="lc-hero" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></div>' +
         '<h2>Link Checker</h2>' +
         '<p class="lc-sub">Checks if a link is blocked or not</p>' +
         '<label class="lc-lab" for="lc-url">URL</label>' +
@@ -13849,6 +13906,174 @@ body.in-home #home{display:flex}
   window.__lc = { classify, estimate, normalize, parseBulk, decide, FILTERS, CATS };   // handy for tests / the console
 })();
 </script>
+<style id="utube-css">
+/* ===== PureTube sub-tab (Games & Media): same look as the Games tab (search pill, chips, flat card grid) ===== */
+#games #utview{display:none;flex:1;min-height:0;flex-direction:column;color:var(--text)}
+#games.sub-utube #utview{display:flex}
+#games.sub-utube > .gm-bar,#games.sub-utube > .gm-scroll{display:none}
+#utview .ut-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 18px 28px;-webkit-overflow-scrolling:touch}
+#utview .ut-btn{border:1px solid var(--line);background:var(--row);color:var(--text);border-radius:10px;padding:8px 13px;font-size:12px;font-weight:700;font-family:inherit;line-height:1.2;cursor:pointer;white-space:nowrap;transition:filter .15s,transform .15s,border-color .15s}
+#utview .ut-btn:hover{filter:brightness(1.15);border-color:var(--accent)}
+#utview .ut-btn:active{transform:scale(.97)}
+#utview .ut-btn:focus-visible,#utview .ut-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#utview .ut-sh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 14px}
+#utview .ut-sh h3{margin:0;font-size:16px;font-weight:800;color:var(--text)}
+#utview .ut-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+#utview .ut-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--row) 75%,transparent);overflow:hidden;cursor:pointer;outline:none;transition:transform .15s,border-color .15s,box-shadow .15s}
+#utview .ut-card:hover,#utview .ut-card:focus-visible{transform:translateY(-3px);border-color:var(--accent);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+#utview .ut-th{position:relative;aspect-ratio:16/9;background:#111;overflow:hidden}
+#utview .ut-th img{width:100%;height:100%;object-fit:cover;display:block}
+#utview .ut-dur{position:absolute;right:8px;bottom:8px;padding:2px 7px;border-radius:7px;background:rgba(0,0,0,.78);color:#fff;font-size:12px;font-weight:700}
+#utview .ut-dur.live{background:#e5322d}
+#utview .ut-ti{padding:11px 13px 3px;font-size:14px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+#utview .ut-ch{padding:0 13px 13px;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#utview .ut-msg{grid-column:1/-1;text-align:center;padding:36px 12px;color:var(--muted);font-size:14px}
+#utview .ut-msg .ut-btn{margin-top:14px}
+#utview .ut-wbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+#utview .ut-wbar b{font-size:15px;font-weight:700;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#utview .ut-q{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+#utview .ut-q select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--input,var(--row));color:var(--text);font-size:13px;font-weight:600;font-family:inherit;outline:none}
+#utview .ut-q select:focus{border-color:var(--accent)}
+#utview .ut-player{width:100%;max-width:1100px;margin:0 auto;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#000;box-shadow:0 14px 40px rgba(0,0,0,.45);border:1px solid var(--line)}
+#utview .ut-player video,#utview .ut-player iframe{width:100%;height:100%;border:0;display:block;background:#000}
+#utview .ut-player .ut-pm{height:100%;display:grid;place-items:center;color:#cfcfcf;font-size:14px;text-align:center;padding:16px}
+#utview .ut-meta{max-width:1100px;margin:14px auto 22px}
+#utview .ut-meta h3{margin:0 0 4px;font-size:19px;font-weight:800;line-height:1.25}
+#utview .ut-meta p{margin:0;font-size:13.5px;color:var(--muted)}
+#utview .ut-note{max-width:1100px;margin:10px auto 0;font-size:12.5px;color:var(--muted);text-align:center}
+@media(max-width:600px){#utview .ut-scroll{padding:8px 12px 24px}#utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}}
+@media(prefers-reduced-motion:reduce){#utview .ut-card,#utview .ut-btn{transition:none}}
+</style>
+<script id="utube-js">
+(function(){
+  const $$ = id => document.getElementById(id);
+  const gv = $$("games"); if(!gv) return;
+  const API = "/api/yt/";
+  const NOTE_EMBED = "Using the embedded player (it still loads from Google).";
+
+  const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
+  const fmtLen = n => { n = Math.max(0, n | 0); const h = (n / 3600) | 0, m = ((n % 3600) / 60) | 0, s = n % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
+  const fmtViews = n => n >= 1e9 ? (n / 1e9).toFixed(1) + "B views" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M views" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K views" : n > 0 ? n + " views" : "";
+  async function api(path){
+    const r = await fetch(API + path, { cache: "no-store" });
+    if(!r.ok) throw new Error("http " + r.status);
+    const j = await r.json(); if(j && j.error) throw new Error(j.error); return j;
+  }
+
+  const view = el("div"); view.id = "utview";
+  view.innerHTML =
+    '<div class="gm-bar">' +
+      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button>' +
+      '<div class="gm-sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="gm-search" id="ut-q" type="search" placeholder="Search PureTube" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="Search PureTube"></div>' +
+    '</div>' +
+    '<div class="ut-scroll" id="ut-scroll"><div class="ut-wrap">' +
+      '<div id="ut-home"><div class="ut-sh"><h3 id="ut-ht">Trending</h3><button type="button" class="ut-btn" id="ut-rf">Refresh</button></div><div class="ut-grid" id="ut-grid"></div></div>' +
+      '<div id="ut-watch" hidden>' +
+        '<div class="ut-wbar"><button type="button" class="ut-btn" id="ut-back">← Back</button><b id="ut-wt">Video</b>' +
+          '<label class="ut-q">Quality <select id="ut-qs" aria-label="Quality"><option value="auto">Auto</option><option value="embed">Embed fallback</option></select></label></div>' +
+        '<div class="ut-player" id="ut-pl"></div><div class="ut-note" id="ut-nt" hidden></div>' +
+        '<div class="ut-meta"><h3 id="ut-title"></h3><p id="ut-by"></p></div>' +
+        '<div class="ut-sh"><h3>Related</h3></div><div class="ut-grid" id="ut-rel"></div>' +
+      '</div>' +
+    '</div></div>';
+  gv.appendChild(view);
+
+  const grid = $$("ut-grid"), rel = $$("ut-rel"), home = $$("ut-home"), watch = $$("ut-watch"), pl = $$("ut-pl"), qs = $$("ut-qs"), nt = $$("ut-nt"), qIn = $$("ut-q");
+  let mode = "trending", lastQ = "", info = null, curId = "", need = false, trend = null, trendAt = 0, tok = 0;
+
+  function card(v){
+    const c = el("div", "ut-card"); c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-label", "Play " + v.title); c.title = v.title;
+    const th = el("div", "ut-th"), im = el("img"); im.loading = "lazy"; im.alt = ""; im.src = API + "thumb?id=" + encodeURIComponent(v.id); th.appendChild(im);
+    if(v.live) th.appendChild(el("span", "ut-dur live", "LIVE")); else if(v.len) th.appendChild(el("span", "ut-dur", fmtLen(v.len)));
+    c.append(th, el("div", "ut-ti", v.title), el("div", "ut-ch", [v.author, fmtViews(v.views)].filter(Boolean).join(" · ")));
+    const go = () => open(v.id, v);
+    c.onclick = go; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } };
+    return c;
+  }
+  function msg(into, text, retry){
+    const m = el("div", "ut-msg", text);
+    if(retry){ const b = el("button", "ut-btn", "Try again"); b.type = "button"; b.onclick = retry; m.appendChild(b); }
+    into.replaceChildren(m);
+  }
+  function fill(into, items, empty){ if(!items || !items.length) return msg(into, empty); into.replaceChildren.apply(into, items.map(card)); }
+
+  async function loadTrending(force){
+    mode = "trending"; $$("ut-ht").textContent = "Trending"; $$("ut-rf").textContent = "Refresh";
+    if(!force && trend && Date.now() - trendAt < 300000){ fill(grid, trend, "Nothing is trending right now."); return; }
+    const my = ++tok; msg(grid, "Loading…");
+    try{ const j = await api("trending"); if(my !== tok) return; trend = j.items || []; trendAt = Date.now(); fill(grid, trend, "Nothing is trending right now."); }
+    catch(e){ if(my === tok) msg(grid, "Couldn't reach the video service. PureTube needs the Worker, and the Invidious servers can be busy.", () => loadTrending(true)); }
+  }
+  async function doSearch(q){
+    q = (q || "").trim(); if(!q) return loadTrending(false);
+    mode = "search"; lastQ = q; $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
+    back(); const my = ++tok; msg(grid, "Searching…");
+    try{ const j = await api("search?q=" + encodeURIComponent(q)); if(my !== tok) return; fill(grid, j.items, "No videos found."); }
+    catch(e){ if(my === tok) msg(grid, "Search failed. The Invidious servers may be busy.", () => doSearch(q)); }
+  }
+
+  /* ---- player ---- */
+  function stop(){ pl.replaceChildren(); nt.hidden = true; }
+  function note(t){ nt.textContent = t || ""; nt.hidden = !t; }
+  function render(){
+    stop(); if(!curId) return;
+    let q = qs.value; const have = (info && info.streams) || [];
+    if(q === "auto") q = have.some(s => s.itag === 22) ? "22" : have.some(s => s.itag === 18) ? "18" : (info ? "embed" : "22");
+    if(q === "embed"){
+      const f = el("iframe"); f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(curId) + "?autoplay=1&rel=0";
+      f.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media"; f.allowFullscreen = true; f.title = "Video"; pl.appendChild(f);
+      note(NOTE_EMBED); return;
+    }
+    const v = el("video"); v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "auto";
+    v.src = API + "stream?id=" + encodeURIComponent(curId) + "&itag=" + q;
+    v.onerror = () => {
+      if(q === "22" && !v.dataset.t18){ v.dataset.t18 = "1"; v.src = API + "stream?id=" + encodeURIComponent(curId) + "&itag=18"; return; }   // no 720p: try 360p before giving up
+      if(qs.value !== "embed"){ qs.value = "embed"; render(); note("The stream wasn't available, so the embedded player is being used."); } };
+    pl.appendChild(v);
+  }
+  function setQualities(streams){
+    const cur = qs.value; qs.replaceChildren();
+    const add = (v, t) => { const o = el("option", null, t); o.value = v; qs.appendChild(o); };
+    add("auto", "Auto");
+    (streams || []).slice().sort((a, b) => b.itag - a.itag).forEach(s => add(String(s.itag), s.label));
+    add("embed", "Embed fallback");
+    qs.value = Array.prototype.some.call(qs.options, o => o.value === cur) ? cur : "auto";
+  }
+  async function open(id, meta){
+    curId = id; info = null; home.hidden = true; watch.hidden = false; need = false;
+    $$("ut-title").textContent = (meta && meta.title) || ""; $$("ut-by").textContent = (meta && meta.author) || ""; $$("ut-wt").textContent = "Video";
+    rel.replaceChildren(); setQualities([]); $$("ut-scroll").scrollTop = 0;
+    render();                                    // start right away with the best guess; refine when the details arrive
+    const my = ++tok;
+    try{
+      const j = await api("video?id=" + encodeURIComponent(id)); if(my !== tok || curId !== id) return;
+      info = j; $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
+      $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams); fill(rel, j.related, "No related videos.");
+      if(!j.streams.length && qs.value === "auto") render();
+    }catch(e){ if(my === tok) msg(rel, "Couldn't load the details for this video."); }
+  }
+  function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; }
+
+  qIn.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); doSearch(qIn.value); } });
+  $$("ut-rf").onclick = () => { if(mode === "search"){ qIn.value = ""; loadTrending(false); } else loadTrending(true); };
+  $$("ut-back").onclick = back;
+  qs.onchange = () => { note(""); render(); };
+
+  /* stop the sound when this sub-tab isn't on screen; bring the video back when it returns */
+  new IntersectionObserver(es => {
+    const on = es[0].isIntersecting;
+    if(!on && curId && pl.firstChild){ const v = pl.querySelector("video"); if(v){ try{ v.pause(); }catch(e){} } else { stop(); need = true; } }
+    if(on && need && curId){ need = false; render(); }
+    if(on && !grid.firstChild) loadTrending(false);
+  }).observe(view);
+})();
+</script>
+
 
 <style id="changelog-css">
 #hdr-log{order:98;display:inline-flex;align-items:center;gap:5px;position:relative;margin-left:6px;padding:5px 12px;border-radius:999px;border:none;background:var(--row);color:var(--bar-text,var(--text));font:inherit;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
@@ -21712,7 +21937,7 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
     var h = hue(k + text), face = img ? '<img alt="" src="' + esc(img) + '">' : '<span class="em">' + esc(lead(text) || (label(text).charAt(0) || "•").toUpperCase()) + '</span>';
     return '<div class="ic gen" style="--g1:hsl(' + h + ' 85% 62%);--g2:hsl(' + ((h + 40) % 360) + ' 80% 45%)">' + face + '</div>';
   }
-  var NAMES = {main:"Messages", gal:"Photos", polls:"Polls", games:"Games", home:"Home", draw:"Freeform", tier:"Tier Lists", shame:"Hall of Shame"};
+  var NAMES = {main:"Messages", gal:"Photos", polls:"Polls", games:"Games & Media", home:"Home", draw:"Freeform", tier:"Tier Lists", shame:"Hall of Shame"};
 
   /* ---- status bar ---- */
   var st = el("div", "", '<span class="t">9:41</span><span class="si"><svg class="sg" viewBox="0 0 19 12"><rect x="0" y="7.2" width="3.6" height="4.8" rx="1.5"/><rect x="5.1" y="4.8" width="3.6" height="7.2" rx="1.5"/><rect x="10.2" y="2.4" width="3.6" height="9.6" rx="1.5"/><rect x="15.4" y="0" width="3.6" height="12" rx="1.5"/></svg><svg class="wf" viewBox="0 0 565 418"><path d="M271.0 415.7C262.3 412.1 259.1 409.4 236.0 386.6C217.0 367.8 213.7 364.0 210.6 358.0C200.6 337.9 208.0 323.1 235.0 309.5C260.2 296.8 289.9 294.6 315.8 303.4C355.1 316.8 368.3 338.3 352.1 362.7C347.7 369.2 308.0 407.7 301.1 412.1C291.6 418.2 280.3 419.5 271.0 415.7ZM135.5 277.4C115.8 272.6 102.5 256.1 102.5 236.5C102.5 225.1 105.4 218.6 114.5 210.2C140.0 186.6 179.6 166.3 220.5 156.1C256.8 147.0 302.2 146.9 341.9 155.6C389.8 166.2 447.7 198.6 459.8 221.5C464.1 229.7 463.7 242.9 458.9 253.1C447.0 278.0 420.6 284.4 397.5 268.0C365.2 245.0 344.4 235.2 314.5 228.9C298.4 225.5 266.6 225.5 250.5 228.9C223.4 234.6 198.7 245.4 177.5 260.9C165.4 269.7 159.8 273.3 154.5 275.2C149.4 277.1 139.1 278.3 135.5 277.4ZM27.7 170.9C8.1 166.3 -5.2 140.9 2.0 121.8C4.6 114.7 9.4 108.9 21.3 98.1C100.1 26.4 216.5 -10.0 326.7 2.4C411.0 11.9 495.1 49.8 548.1 102.0C562.9 116.7 564.5 119.7 564.5 133.5C564.5 145.6 562.1 151.9 554.1 160.3C546.3 168.5 541.6 170.5 529.5 170.5C517.2 170.5 510.7 167.8 498.8 157.6C436.4 104.4 371.1 79.2 290.5 77.3C205.8 75.3 136.2 99.6 71.1 153.8C52.1 169.6 41.0 174.0 27.7 170.9Z"/></svg><span class="bat"><b><i></i></b></span></span>'); st.id = "ios-status";

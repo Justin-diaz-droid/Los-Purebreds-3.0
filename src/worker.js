@@ -28,6 +28,7 @@ export default {
       return env.ROOM.get(env.ROOM.idFromName(room)).fetch(request);
     }
     if (url.pathname === "/api/linkcheck") return linkCheck(request, url);
+    if (url.pathname.startsWith("/api/yt/")) return ytApi(request, url, env);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
       const m = url.pathname.match(/^\/db\/rooms\/([\w-]{1,64})(?:\/|\.json$)/);
@@ -297,4 +298,111 @@ export class Store extends DurableObject {
     });
     return this.out("{}");
   }
+}
+
+// ---------------------------------------------------------------------------
+// PureTube: search / play YouTube videos through Invidious, proxied by the edge.
+//   GET /api/yt/trending            -> { items: [...] }
+//   GET /api/yt/search?q=...        -> { items: [...] }
+//   GET /api/yt/video?id=...        -> { title, author, len, streams: [{itag,label}], related: [...] }
+//   GET /api/yt/stream?id=&itag=    -> the video bytes (Range supported), itag 18 = 360p, 22 = 720p
+//   GET /api/yt/thumb?id=...        -> the thumbnail image
+// Public Invidious servers come and go. Edit this list, or set an INVIDIOUS variable
+// (comma separated https:// addresses) in the Worker settings to use your own.
+// ---------------------------------------------------------------------------
+const YT_INSTANCES = [
+  "https://inv.nadeko.net",
+  "https://yewtu.be",
+  "https://invidious.nerdvpn.net",
+  "https://invidious.f5.si",
+];
+const YT_ID = /^[\w-]{11}$/;
+const YT_HEAD = { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+
+function ytJsonRes(obj, status = 200, extra) { return new Response(JSON.stringify(obj), { status, headers: { ...YT_HEAD, ...(extra || {}) } }); }
+function ytBases(env) {
+  const e = env && env.INVIDIOUS;
+  const l = e ? String(e).split(",").map(s => s.trim().replace(/\/+$/, "")).filter(s => /^https:\/\/[\w.-]+(:\d+)?$/.test(s)) : [];
+  return l.length ? l : YT_INSTANCES;
+}
+// Try each Invidious server in turn until one answers with valid JSON.
+async function ytJson(env, path, ms = 7000) {
+  for (const base of ytBases(env)) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(base + path, { signal: ctl.signal, headers: { "user-agent": "Mozilla/5.0", accept: "application/json" } });
+      if (!r.ok) { try { await r.body?.cancel(); } catch (e) {} continue; }
+      const j = await r.json();
+      clearTimeout(t);
+      return j;
+    } catch (e) { /* next server */ }
+    clearTimeout(t);
+  }
+  return null;
+}
+function ytVid(v) {
+  if (!v || typeof v.videoId !== "string" || !YT_ID.test(v.videoId)) return null;
+  return { id: v.videoId, title: String(v.title || "").slice(0, 200), author: String(v.author || "").slice(0, 80),
+           len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow };
+}
+
+async function ytApi(request, url, env) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== "GET" && request.method !== "HEAD") return ytJsonRes({ error: "method" }, 405);
+  const op = url.pathname.slice("/api/yt/".length);
+  const id = url.searchParams.get("id") || "";
+
+  if (op === "trending") {
+    const j = await ytJson(env, "/api/v1/trending?region=US");
+    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable" }, 502);
+    return ytJsonRes({ items: j.map(ytVid).filter(Boolean).slice(0, 36) }, 200, { "cache-control": "public, max-age=300" });
+  }
+  if (op === "search") {
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+    if (!q) return ytJsonRes({ items: [] });
+    const j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q));
+    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable" }, 502);
+    return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
+  }
+  if (op === "video") {
+    if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    const j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
+    if (!j || typeof j !== "object" || j.error) return ytJsonRes({ error: "unavailable" }, 502);
+    const streams = (Array.isArray(j.formatStreams) ? j.formatStreams : [])
+      .filter(s => s && (+s.itag === 18 || +s.itag === 22))
+      .map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" }));
+    return ytJsonRes({
+      id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), len: +j.lengthSeconds || 0, live: !!j.liveNow,
+      streams, related: (Array.isArray(j.recommendedVideos) ? j.recommendedVideos : []).map(ytVid).filter(Boolean).slice(0, 24),
+    });
+  }
+  if (op === "thumb") {
+    if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });
+    const r = await fetch("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg", { cf: { cacheTtl: 86400, cacheEverything: true } });
+    if (!r.ok) return new Response("not found", { status: 404, headers: CORS });
+    return new Response(r.body, { headers: { ...CORS, "content-type": r.headers.get("content-type") || "image/jpeg", "cache-control": "public, max-age=86400" } });
+  }
+  if (op === "stream") {
+    const itag = url.searchParams.get("itag") === "22" ? "22" : "18";
+    if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });
+    const range = request.headers.get("range");
+    for (const base of ytBases(env)) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+      try {
+        const r = await fetch(base + "/latest_version?local=true&id=" + id + "&itag=" + itag, {
+          signal: ctl.signal, redirect: "follow", headers: range ? { range, "user-agent": "Mozilla/5.0" } : { "user-agent": "Mozilla/5.0" },
+        });
+        clearTimeout(t);
+        const ct = r.headers.get("content-type") || "";
+        if ((r.status === 200 || r.status === 206) && /^(video|audio|application\/octet)/i.test(ct)) {
+          const h = { ...CORS, "content-type": ct, "accept-ranges": "bytes", "cache-control": "private, max-age=600" };
+          for (const k of ["content-length", "content-range"]) { const v = r.headers.get(k); if (v) h[k] = v; }
+          return new Response(r.body, { status: r.status, headers: h });
+        }
+        try { await r.body?.cancel(); } catch (e) {}
+      } catch (e) { clearTimeout(t); }
+    }
+    return new Response("stream unavailable", { status: 502, headers: CORS });
+  }
+  return ytJsonRes({ error: "not found" }, 404);
 }
