@@ -398,11 +398,19 @@ async function ytApi(request, url, env) {
   }
   if (op === "channel") {                       // newest videos of one channel, from YouTube's public feed
     if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
-    try {
-      const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + id, { signal: AbortSignal.timeout(7000), cf: { cacheTtl: 900, cacheEverything: true } });
-      if (!r.ok) return ytJsonRes({ error: "unavailable", tried: ["youtube feed " + r.status] }, 502);
-      return ytJsonRes({ items: ytFeed(await r.text(), id) }, 200, { "cache-control": "public, max-age=600" });
-    } catch (e) { return ytJsonRes({ error: "unavailable", tried: ["youtube feed: no reply"] }, 502); }
+    // UULF = a channel's regular videos, UUSH = its Shorts (unofficial YouTube feeds), so each one can be labelled
+    const feed = async (query, short) => {
+      try {
+        const r = await fetch("https://www.youtube.com/feeds/videos.xml?" + query, { signal: AbortSignal.timeout(7000), cf: { cacheTtl: 900, cacheEverything: true } });
+        if (!r.ok) return null;
+        return ytFeed(await r.text(), id).map(v => ({ ...v, short }));
+      } catch (e) { return null; }
+    };
+    const [long, shorts] = await Promise.all([feed("playlist_id=UULF" + id.slice(2), false), feed("playlist_id=UUSH" + id.slice(2), true)]);
+    let items = [...(long || []), ...(shorts || [])];
+    if (!long && !shorts) items = await feed("channel_id=" + id, false);       // neither worked: the ordinary mixed feed
+    if (!items) return ytJsonRes({ error: "unavailable", tried: ["youtube feed: no reply"] }, 502);
+    return ytJsonRes({ items }, 200, { "cache-control": "public, max-age=600" });
   }
   if (op === "thumb") {
     if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });

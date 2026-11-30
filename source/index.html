@@ -14309,7 +14309,7 @@ body.in-home #home{display:flex}
   async function subVideos(max){
     const ch = shuffle(subs().slice()).slice(0, max), out = []; let failed = 0;
     for(let i = 0; i < ch.length; i += 5){
-      await Promise.all(ch.slice(i, i + 5).map(c => P.api("channel?id=" + encodeURIComponent(c.id)).then(j => out.push(...(j.items || []).slice(0, 6))).catch(() => failed++)));
+      await Promise.all(ch.slice(i, i + 5).map(c => P.api("channel?id=" + encodeURIComponent(c.id)).then(j => { const l = (j.items || []).slice().sort((a, b) => (b.at || 0) - (a.at || 0)); out.push(...l.filter(v => !v.short).slice(0, 6), ...l.filter(v => v.short).slice(0, 4)); }).catch(() => failed++)));
     }
     return { items: out.sort((a, b) => (b.at || 0) - (a.at || 0)), failed, asked: ch.length };
   }
@@ -14330,10 +14330,11 @@ body.in-home #home{display:flex}
     return s + Math.max(-9, Math.min(9, w)) + (v.ch && D.c[v.ch] && D.c[v.ch].on ? 5 : 0);
   }
   function rank(pool){
-    const T = taste(), seen = new Set(history().map(e => e.v.id)), per = {};
+    const T = taste(), seen = new Set(history().map(e => e.v.id)), per = {}, total = {};
     const uniq = new Map(); pool.forEach(v => { if(v && !seen.has(v.id) && !(D.r[v.id] && D.r[v.id].r === -1)) uniq.set(v.id, v); });
     return Array.from(uniq.values()).map(v => ({ v, s: score(v, T) + Math.random() * 3 })).sort((a, b) => b.s - a.s)
-      .map(x => x.v).filter(v => (per[v.author] = (per[v.author] || 0) + 1) <= 4).slice(0, 36);       // no single channel takes over
+      .map(x => x.v).filter(v => { const kind = isShort(v) ? "s" : "v", k = kind + v.author;       // no single channel takes over
+        return (per[k] = (per[k] || 0) + 1) <= 4 && (total[kind] = (total[kind] || 0) + 1) <= 36; });
   }
   async function forYou(){
     const T = taste();
@@ -14346,7 +14347,7 @@ body.in-home #home{display:flex}
     const got = await Promise.allSettled(jobs);
     const pool = got.flatMap(g => g.status === "fulfilled" ? g.value : []);
     if(!pool.length){ const bad = got.find(g => g.status === "rejected"); if(bad) throw bad.reason; }
-    return rank(pool);
+    return rank(pool.filter(v => !isShort(v))).concat(rank(pool.filter(isShort)));
   }
 
   /* ---- screens ---- */
@@ -14451,7 +14452,11 @@ body.in-home #home{display:flex}
       if(!subs().length) return P.msg(P.grid, "Import subscriptions.csv from Google Takeout, or press Subscribe under a video.");
       P.msg(P.grid, "Loading…"); const r = await subVideos(25); if(!P.live(my)) return;
       if(r.failed) bar.appendChild(el("span", null, r.failed + " of " + r.asked + " channels didn't load."));
-      return P.fill(P.grid, r.items.slice(0, 60), "No videos could be loaded.");
+      if(!r.items.length) return P.msg(P.grid, "No videos could be loaded.");
+      const longs = r.items.filter(v => !isShort(v)).slice(0, 60), clips = r.items.filter(isShort).slice(0, 10);
+      P.grid.replaceChildren(...longs.map(P.card));
+      if(clips.length) P.grid.insertBefore(shortsRow(clips), P.grid.children[FIRST] || null);
+      return;
     }
     if(!force && cache && cache.user === user && Date.now() - cache.at < 300000) return P.fill(P.grid, cache.items, "Nothing to show yet.");
     P.msg(P.grid, "Building your feed…");
@@ -14500,7 +14505,7 @@ body.in-home #home{display:flex}
   }
 
   /* ---- videos in the grid, Shorts in their own row every so often ---- */
-  const isShort = v => !v.live && v.len > 0 && (v.len <= 60 || (v.len <= 180 && /#shorts?\b/i.test(v.title)));
+  const isShort = v => !!v.short || !v.live && v.len > 0 && (v.len <= 60 || (v.len <= 180 && /#shorts?\b/i.test(v.title)));
   const FIRST = 6, EVERY = 12;
   let pool = [], used = new Set(), nextRow = FIRST, rowing = false;
   const videoCards = () => P.grid.querySelectorAll(":scope > .ut-card");
@@ -14531,7 +14536,7 @@ body.in-home #home{display:flex}
     const longs = fresh.filter(v => !isShort(v));
     pool.push(...fresh.filter(v => isShort(v) && !pool.some(x => x.id === v.id)));
     P.grid.append(...longs.map(P.card));
-    if(!videoCards().length){ const only = take(pool); if(only.length) P.grid.appendChild(shortsRow(only)); }
+    if(videoCards().length < FIRST && !P.grid.querySelector(".pt-row")){ const only = take(pool); if(only.length) P.grid.appendChild(shortsRow(only)); }
     placeRows();
     return longs.length;
   }
