@@ -328,23 +328,33 @@ function ytBases(env) {
   const l = e ? String(e).split(",").map(s => s.trim().replace(/\/+$/, "")).filter(s => /^https:\/\/[\w.-]+(:\d+)?$/.test(s)) : [];
   return l.length ? l : YT_INSTANCES;
 }
-// Try each Invidious server in turn until one answers with valid JSON.
-async function ytJson(env, path, ms = 7000, log) {
-  for (const base of ytBases(env)) {
-    const host = base.replace(/^https:\/\//, "");
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+// Ask all the Invidious servers at once and take the first good answer, so a dead one costs no time.
+// Good answers are remembered for 5 minutes (and total failures for 20 seconds) in this Worker instance.
+const ytSeen = new Map();
+async function ytJson(env, path, ms = 5000, log) {
+  const key = ytBases(env).join() + path, hit = ytSeen.get(key);
+  if (hit && Date.now() < hit.until) { if (!hit.data && log) log.push(...hit.log); return hit.data; }
+  const errs = [], ctls = [];
+  const tries = ytBases(env).map(async (base) => {
+    const host = base.replace(/^https:\/\//, ""), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+    ctls.push(ctl);
     try {
       const r = await fetch(base + path, { signal: ctl.signal, headers: ytHeaders(base, { accept: "application/json" }) });
-      if (!r.ok) { if (log) log.push(host + " " + r.status); try { await r.body?.cancel(); } catch (e) {} clearTimeout(t); continue; }
+      if (!r.ok) { errs.push(host + " " + r.status); try { await r.body?.cancel(); } catch (e) {} throw 0; }
       const j = await r.json();
-      clearTimeout(t);
-      return j;
-    } catch (e) {   // next server
-      if (log) log.push(host + " " + (e && e.name === "AbortError" ? "timed out" : e && e.name === "SyntaxError" ? "bot check" : "no reply"));
-    }
-    clearTimeout(t);
-  }
-  return null;
+      if (!j || j.error) { errs.push(host + " error"); throw 0; }
+      return { j, ctl };
+    } catch (e) {
+      if (e !== 0) errs.push(host + " " + (e && e.name === "AbortError" ? "timed out" : e && e.name === "SyntaxError" ? "bot check" : "no reply"));
+      throw e;
+    } finally { clearTimeout(t); }
+  });
+  let data = null;
+  try { const won = await Promise.any(tries); data = won.j; ctls.forEach(c => { if (c !== won.ctl) c.abort(); }); } catch (e) {}
+  if (ytSeen.size > 200) ytSeen.clear();
+  ytSeen.set(key, { data, log: errs.slice(), until: Date.now() + (data ? 300000 : 20000) });
+  if (!data && log) log.push(...errs);
+  return data;
 }
 function ytVid(v) {
   if (!v || typeof v.videoId !== "string" || !YT_ID.test(v.videoId)) return null;
@@ -359,7 +369,7 @@ function ytFeed(xml, ch) {
   const tag = (e, n) => { const m = e.match(new RegExp("<" + n + ">([^<]*)</" + n + ">")); return m ? ytText(m[1]) : ""; };
   return xml.split("<entry>").slice(1).map(e => ({
     id: tag(e, "yt:videoId"), title: tag(e, "title").slice(0, 200), author: tag(e, "name").slice(0, 80),
-    len: 0, views: 0, live: false, ch, at: Date.parse(tag(e, "published")) || 0,
+    desc: tag(e, "media:description").slice(0, 3000), len: 0, views: +((e.match(/<media:statistics views="(\d+)"/) || [])[1] || 0), live: false, ch, at: Date.parse(tag(e, "published")) || 0,
   })).filter(v => YT_ID.test(v.id));
 }
 
@@ -385,14 +395,14 @@ async function ytApi(request, url, env) {
   if (op === "video") {
     if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
     const log = [];
-    let j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos", 7000, log);
-    if (!j || typeof j !== "object" || j.error) j = await ytJson(env, "/api/v1/videos/" + id, 7000, log);   // some servers dislike ?fields=
+    let j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos,description", 5000, log);
+    if (!j || typeof j !== "object" || j.error) j = await ytJson(env, "/api/v1/videos/" + id, 5000, log);   // some servers dislike ?fields=
     if (!j || typeof j !== "object" || j.error) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     const streams = (Array.isArray(j.formatStreams) ? j.formatStreams : [])
       .filter(s => s && (+s.itag === 18 || +s.itag === 22))
       .map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" }));
     return ytJsonRes({
-      id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), ch: String(j.authorId || "").slice(0, 30), len: +j.lengthSeconds || 0, live: !!j.liveNow,
+      id, description: String(j.description || "").slice(0, 5000), title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), ch: String(j.authorId || "").slice(0, 30), len: +j.lengthSeconds || 0, live: !!j.liveNow,
       streams, related: (Array.isArray(j.recommendedVideos) ? j.recommendedVideos : []).map(ytVid).filter(Boolean).slice(0, 24),
     });
   }
@@ -412,6 +422,19 @@ async function ytApi(request, url, env) {
     if (!items) return ytJsonRes({ error: "unavailable", tried: ["youtube feed: no reply"] }, 502);
     return ytJsonRes({ items }, 200, { "cache-control": "public, max-age=600" });
   }
+  if (op === "chinfo") {                        // channel picture, banner and numbers (only the video servers have these)
+    if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    const j = await ytJson(env, "/api/v1/channels/" + id, 5000);
+    if (!j) return ytJsonRes({ found: false });
+    const pic = list => {
+      let u = String((Array.isArray(list) && list.length && (list[Math.min(list.length - 1, 3)] || {}).url) || "");
+      if (u.startsWith("//")) u = "https:" + u;
+      return /^https:\/\/[\w.-]+\.(ggpht|googleusercontent)\.com\//.test(u) ? u : "";
+    };
+    return ytJsonRes({ found: true, name: String(j.author || "").slice(0, 80), handle: String(j.authorHandle || (j.authorUrl || "").split("/@")[1] || "").replace(/^@/, "").slice(0, 60),
+      subs: +j.subCount || 0, desc: String(j.description || "").slice(0, 3000), avatar: pic(j.authorThumbnails), banner: pic(j.authorBanners),
+      items: (Array.isArray(j.latestVideos) ? j.latestVideos : []).map(ytVid).filter(Boolean).slice(0, 60) }, 200, { "cache-control": "public, max-age=600" });
+  }
   if (op === "thumb") {
     if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });
     const r = await fetch("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg", { cf: { cacheTtl: 86400, cacheEverything: true } });
@@ -422,22 +445,27 @@ async function ytApi(request, url, env) {
     const itag = url.searchParams.get("itag") === "22" ? "22" : "18";
     if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });
     const range = request.headers.get("range");
-    for (const base of ytBases(env)) {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 9000);
+    const ctls = [];
+    const tries = ytBases(env).map(async (base) => {        // all servers at once; the first real video answer wins
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+      ctls.push(ctl);
       try {
         const r = await fetch(base + "/latest_version?local=true&id=" + id + "&itag=" + itag, {
           signal: ctl.signal, redirect: "follow", headers: ytHeaders(base, range ? { range } : {}),
         });
-        clearTimeout(t);
         const ct = r.headers.get("content-type") || "";
-        if ((r.status === 200 || r.status === 206) && /^(video|audio|application\/octet)/i.test(ct)) {
-          const h = { ...CORS, "content-type": ct, "accept-ranges": "bytes", "cache-control": "private, max-age=600" };
-          for (const k of ["content-length", "content-range"]) { const v = r.headers.get(k); if (v) h[k] = v; }
-          return new Response(r.body, { status: r.status, headers: h });
-        }
+        if ((r.status === 200 || r.status === 206) && /^(video|audio|application\/octet)/i.test(ct)) return { r, ct, ctl };
         try { await r.body?.cancel(); } catch (e) {}
-      } catch (e) { clearTimeout(t); }
-    }
+        throw 0;
+      } finally { clearTimeout(t); }
+    });
+    try {
+      const { r, ct, ctl: won } = await Promise.any(tries);
+      ctls.forEach(c => { if (c !== won) c.abort(); });
+      const h = { ...CORS, "content-type": ct, "accept-ranges": "bytes", "cache-control": "private, max-age=600" };
+      for (const k of ["content-length", "content-range"]) { const v = r.headers.get(k); if (v) h[k] = v; }
+      return new Response(r.body, { status: r.status, headers: h });
+    } catch (e) {}
     return new Response("stream unavailable", { status: 502, headers: CORS });
   }
   return ytJsonRes({ error: "not found" }, 404);
