@@ -377,7 +377,8 @@ async function ytApi(request, url, env) {
   if (op === "search") {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
     if (!q) return ytJsonRes({ items: [] });
-    const log = [], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q), 7000, log);
+    const page = Math.min(20, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1));
+    const log = [], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q) + "&page=" + page, 7000, log);
     if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
   }

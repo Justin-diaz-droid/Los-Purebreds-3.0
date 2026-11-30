@@ -14025,10 +14025,10 @@ body.in-home #home{display:flex}
   let hook = {}, mode = "trending", lastQ = "", info = null, curId = "", need = false, trend = null, trendAt = 0, tok = 0;
 
   function card(v){
-    const c = el("div", "ut-card"); c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-label", "Play " + v.title); c.title = v.title;
+    const c = el("div", "ut-card"); c.tabIndex = 0; c.setAttribute("role", "button"); c.dataset.id = v.id; c.setAttribute("aria-label", "Play " + v.title); c.title = v.title;
     const th = el("div", "ut-th"), im = el("img"); im.loading = "lazy"; im.alt = ""; im.src = API + "thumb?id=" + encodeURIComponent(v.id); im.onerror = () => { im.onerror = null; im.src = "https://i.ytimg.com/vi/" + encodeURIComponent(v.id) + "/mqdefault.jpg"; }; th.appendChild(im);
     if(v.live) th.appendChild(el("span", "ut-dur live", "LIVE")); else if(v.len) th.appendChild(el("span", "ut-dur", fmtLen(v.len)));
-    c.append(th, el("div", "ut-ti", v.title), el("div", "ut-ch", [v.author, fmtViews(v.views)].filter(Boolean).join(" · ")));
+    const tx = el("div", "ut-tx"), info2 = el("div", "ut-info"); tx.append(el("div", "ut-ti", v.title), el("div", "ut-ch", v.author || ""), el("div", "ut-ch", fmtViews(v.views))); info2.append(el("span", "ut-av", (v.author || "?").trim().charAt(0).toUpperCase()), tx); c.append(th, info2);
     const go = () => open(v.id, v);
     c.onclick = go; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } };
     return c;
@@ -14038,7 +14038,7 @@ body.in-home #home{display:flex}
     if(retry){ const b = el("button", "ut-btn", "Try again"); b.type = "button"; b.onclick = retry; m.appendChild(b); }
     into.replaceChildren(m);
   }
-  function fill(into, items, empty){ if(!items || !items.length) return msg(into, empty); into.replaceChildren.apply(into, items.map(card)); }
+  function fill(into, items, empty){ if(items && items.length && into === grid && hook.fill && hook.fill(items)) return; if(!items || !items.length) return msg(into, empty); into.replaceChildren.apply(into, items.map(card)); }
 
   async function loadTrending(force){
     mode = "trending"; $$("ut-ht").textContent = "Trending"; $$("ut-rf").textContent = "Refresh";
@@ -14049,7 +14049,7 @@ body.in-home #home{display:flex}
   }
   async function doSearch(q){
     q = (q || "").trim(); if(!q) return loadTrending(false);
-    mode = "search"; lastQ = q; if(hook.search) hook.search(); $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
+    mode = "search"; lastQ = q; if(hook.search) hook.search(q); $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
     back(); const my = ++tok; msg(grid, "Searching…");
     try{ const j = await api("search?q=" + encodeURIComponent(q)); if(my !== tok) return; fill(grid, j.items, "No videos found."); }
     catch(e){ if(my === tok) msg(grid, why(e), () => doSearch(q)); }
@@ -14123,7 +14123,7 @@ body.in-home #home{display:flex}
 
   /* what the library script (ptlib-js) builds on */
   window.__pt = { el, api, card, fill, msg, why, grid, trending: loadTrending, mode: () => mode, take: k => { mode = k; return ++tok; }, live: n => n === tok,
-    close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
+    search: doSearch, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
 })();
 </script>
 <style id="ptlib-css">
@@ -14153,6 +14153,34 @@ body.in-home #home{display:flex}
 #utview .ut-ti{padding:10px 2px 3px;min-height:0}
 #utview .ut-ch{padding:0 2px 4px}
 #utview .pt-rm{margin:2px 0 0}
+#utview .pt-more{display:block;margin:22px auto 0}
+#utview .pt-more[hidden]{display:none}
+/* feed: big thumbnails, channel circle, pill search, topic chips, icon rail */
+#utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));grid-auto-flow:row dense;align-items:start}
+#utview .ut-info{display:flex;gap:11px;padding-top:11px}
+#utview .ut-av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--accent)}
+#utview .ut-tx{min-width:0;flex:1}
+#utview .ut-info .ut-ti{padding:0 0 4px;font-size:15px}
+#utview .ut-info .ut-ch{padding:0;line-height:1.45}
+#utview .pt-tabs{width:88px;padding:8px 4px;gap:2px}
+#utview .pt-tabs .ut-btn{display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;white-space:normal;font-size:10.5px;font-weight:600;padding:12px 2px}
+#utview .pt-tabs .ut-btn::before{content:attr(data-i);font-size:19px;line-height:1}
+#utview .pt-head .gm-sw,#utview .pt-head .gm-sw .gm-search{border-radius:999px !important}
+#utview #ut-ht{font-size:18px}
+#utview .pt-chips{display:flex;gap:10px;overflow-x:auto;width:100%;scrollbar-width:none}
+#utview .pt-chips .ut-btn{flex:none;border:0;border-radius:8px;font-size:13.5px}
+#utview .pt-chips .ut-btn.on{background:var(--text);color:#111}
+#utview .pt-row{grid-column:1/-1;border-top:3px solid var(--line);border-bottom:3px solid var(--line);padding:14px 0 16px;min-width:0}
+#utview .pt-row h4{margin:0 0 12px;font-size:19px;font-weight:800;color:var(--text)}
+#utview .pt-row h4::before{content:"▮▶";color:var(--accent);margin-right:8px;font-size:14px;letter-spacing:-3px}
+#utview .pt-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,calc((100% - 56px)/5));gap:14px;overflow-x:auto;padding-bottom:4px}
+#utview .pt-strip .ut-th{aspect-ratio:9/16}
+#utview .pt-strip .ut-av,#utview .pt-strip .ut-dur,#utview .pt-strip .ut-ch:nth-child(2){display:none}
+@media(max-width:700px){
+  #utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+  #utview .pt-tabs{width:auto;padding:4px 8px}
+  #utview .pt-tabs .ut-btn{min-width:70px;padding:7px 4px}
+}
 #utview .ut-player{border-radius:12px}
 #utview .pt-acts .ut-btn,#utview .pt-bar .ut-btn{border-radius:999px}
 #utview .pt-short{display:flex;justify-content:center;align-items:flex-end;gap:14px;height:100%}
@@ -14319,13 +14347,13 @@ body.in-home #home{display:flex}
   const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["subs", "Subscriptions"], ["saved", "Saved"], ["history", "History"], ["liked", "Liked"], ["sync", "Sync & data"]];
   const tabs = el("div", "pt-tabs"), bar = el("div", "pt-bar"), home = $$("ut-home");
   let tab = "foryou", cache = null;
-  TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.onclick = () => { P.close(); show(k); }; tabs.appendChild(b); });
+  TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.dataset.i = { foryou: "🏠", shorts: "📱", trending: "🔥", subs: "📺", saved: "🔖", history: "🕘", liked: "👍", sync: "☁️" }[k]; b.onclick = () => { $$("ut-q").value = ""; P.close(); show(k); }; tabs.appendChild(b); });
   home.prepend(bar);
 
   /* header and side menu */
   const view = $$("utview"), scroll = $$("ut-scroll"), head = el("div", "pt-head"), body = el("div", "pt-body");
   const brand = el("button", "pt-brand"), logo = el("img"); brand.type = "button"; logo.src = "assets/mascot_logo.png"; logo.alt = "";
-  brand.append(logo, el("span", null, "los purebreds")); brand.onclick = () => { $$("ut-q").value = ""; P.close(); show("foryou"); };
+  brand.append(logo, el("span", null, "puretube")); brand.onclick = () => { $$("ut-q").value = ""; P.close(); show("foryou"); };
   head.append(brand, view.querySelector(".gm-sw"));
   scroll.before(head, body); body.append(tabs, scroll);
   const font = el("link"); font.rel = "stylesheet"; font.href = "https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap"; document.head.appendChild(font);
@@ -14397,10 +14425,11 @@ body.in-home #home{display:flex}
       b.classList.add("pt-rm"); b.onkeydown = ev => ev.stopPropagation(); c.appendChild(b); return c; }));
   }
   async function show(k, force){
-    useAccount(); tab = k; const my = P.take(k); mark(k); bar.replaceChildren(); leaveShorts(); home.hidden = false;
+    useAccount(); tab = k; const my = P.take(k); mark(k); bar.replaceChildren(); leaveShorts(); home.hidden = false; resetMore();
     $$("ut-ht").textContent = TABS.find(t => t[0] === k)[1];
     $$("ut-rf").textContent = "Refresh"; $$("ut-rf").hidden = !(k === "foryou" || k === "trending" || k === "subs");
     if(k === "shorts"){ $$("ut-rf").hidden = true; return shorts(my); }
+    if(k === "foryou" || k === "trending") chips();
     if(k === "trending") return P.trending(force);
     if(k === "saved") return stored(saved(), "Nothing saved yet. Open a video and press Save for later.", id => D.s[id] = Object.assign({}, D.s[id], { t: now(), on: false }));
     if(k === "liked") return stored(liked(), "No liked videos yet.", id => D.r[id] = Object.assign({}, D.r[id], { t: now(), r: 0 }));
@@ -14455,11 +14484,94 @@ body.in-home #home{display:flex}
     if(v.ch){ const on = D.c[v.ch] && D.c[v.ch].on; acts.appendChild(btn(on ? "✓ Subscribed" : "Subscribe", () => { subscribe(v.ch, v.author); again(); }, on)); }
   }
 
+  /* ---- topic chips ---- */
+  function chips(active){
+    const row = el("div", "pt-chips");
+    const mine = Array.from(taste().wd).filter(x => x[1] > 2).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0].charAt(0).toUpperCase() + x[0].slice(1));
+    Array.from(new Set(["All"].concat(mine, ["Gaming", "Music", "Computers", "Sports", "Comedy", "Food", "Science", "News"]))).forEach(t =>
+      row.appendChild(btn(t, () => { $$("ut-q").value = ""; P.close(); if(t === "All") return show("foryou"); P.search(t); }, t === active || (!active && t === "All"))));
+    bar.replaceChildren(row);
+  }
+
+  /* ---- videos in the grid, Shorts in their own row every so often ---- */
+  const isShort = v => !v.live && v.len > 0 && (v.len <= 60 || (v.len <= 180 && /#shorts?\b/i.test(v.title)));
+  const FIRST = 6, EVERY = 12;
+  let pool = [], used = new Set(), nextRow = FIRST, rowing = false;
+  const videoCards = () => P.grid.querySelectorAll(":scope > .ut-card");
+  function shortsRow(items){
+    const row = el("div", "pt-row"), strip = el("div", "pt-strip");
+    items.forEach(v => { const c = P.card(v), play = () => { reel = items.concat(reel.filter(x => !items.some(y => y.id === x.id))); at = items.indexOf(v); P.close(); show("shorts"); };
+      c.onclick = play; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); play(); } }; strip.appendChild(c); });
+    row.append(el("h4", null, "Shorts"), strip); return row;
+  }
+  function take(list){ const out = []; for(const v of list){ if(out.length === 10) break; if(!used.has(v.id) && !(D.r[v.id] && D.r[v.id].r === -1)){ used.add(v.id); out.push(v); } } return out; }
+  async function placeRows(){
+    if(rowing) return; rowing = true; const my = gen;
+    try{
+      while(my === gen && videoCards().length >= nextRow){
+        if(P.mode() !== "search" && pool.filter(v => !used.has(v.id)).length < 5){
+          try{ if(!reel.some(v => !used.has(v.id) && !pool.includes(v))) await moreShorts(); }catch(e){}
+          if(my !== gen) break;
+          pool.push(...reel.filter(v => !used.has(v.id) && !pool.includes(v)));
+        }
+        const items = take(pool); if(!items.length) break;
+        const row = shortsRow(items), before = videoCards()[nextRow];
+        P.grid.insertBefore(row, before || null); nextRow += EVERY;
+      }
+    } finally { rowing = false; if(my !== gen) setTimeout(placeRows, 0); }
+  }
+  function lay(items){
+    const have = new Set(Array.from(videoCards(), c => c.dataset.id)), fresh = items.filter(v => !have.has(v.id));
+    const longs = fresh.filter(v => !isShort(v));
+    pool.push(...fresh.filter(v => isShort(v) && !pool.some(x => x.id === v.id)));
+    P.grid.append(...longs.map(P.card));
+    if(!videoCards().length){ const only = take(pool); if(only.length) P.grid.appendChild(shortsRow(only)); }
+    placeRows();
+    return longs.length;
+  }
+
+  /* ---- endless scrolling for Home, Trending and search: more search pages are added under what is already there ---- */
+  const more = el("button", "ut-btn pt-more", "Load more"); more.type = "button"; $$("ut-home").appendChild(more);
+  let query = "", page = 0, gen = 0, busy = false, dry = 0, queue = [];
+  function resetMore(){ pool = []; used = new Set(); nextRow = FIRST; gen++; page = 0; dry = 0; busy = false; queue = []; more.textContent = "Load more"; more.disabled = false; }
+  const endless = () => { const m = P.mode(); return m === "foryou" || m === "trending" || m === "search"; };
+  function nextQuery(){
+    if(P.mode() === "search") return { q: query, page: ++page + 1 };
+    if(!queue.length){
+      page++;
+      const mine = P.mode() === "foryou" ? Array.from(taste().wd).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]) : [];
+      queue = shuffle(mine).concat(shuffle(TOPICS.concat("music video", "highlights", "how to", "news", "movie trailer", "challenge")));
+    }
+    return { q: queue.shift(), page };
+  }
+  async function loadMore(){
+    if(busy || !endless() || home.hidden || !P.grid.querySelector(".ut-card")) return;
+    const my = gen; busy = true; more.disabled = true; more.textContent = "Loading…";
+    try{
+      const n = nextQuery(), j = await P.api("search?q=" + encodeURIComponent(n.q) + "&page=" + n.page);
+      if(my !== gen) return;
+      const have = new Set(Array.from(P.grid.querySelectorAll(".ut-card"), c => c.dataset.id));
+      let add = (j.items || []).filter(v => !have.has(v.id) && !(D.r[v.id] && D.r[v.id].r === -1));
+      if(P.mode() === "foryou") add = rank(add);
+      lay(add); dry = add.length ? 0 : dry + 1;
+      more.textContent = "Load more";
+    }catch(e){ if(my === gen){ dry = 3; more.textContent = "Couldn't load more. Try again"; } }
+    finally{ if(my === gen){ busy = false; more.disabled = false; } }
+    if(my === gen && dry < 3) nearEnd();
+  }
+  function nearEnd(){ if(dry < 3 && more.offsetParent && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 600) loadMore(); }
+  more.onclick = () => { dry = 0; loadMore(); };
+  scroll.addEventListener("scroll", nearEnd, { passive: true });
+  new MutationObserver(() => { if(!busy) setTimeout(nearEnd, 100); }).observe(P.grid, { childList: true });
+  new MutationObserver(() => { more.hidden = !endless() || !P.grid.querySelector(".ut-card"); }).observe(P.grid, { childList: true });
+  more.hidden = true;
+
   P.hooks = {
+    fill: items => { if(!endless()) return false; resetMore(); P.grid.replaceChildren(); lay(items); if(!P.grid.firstChild) return false; more.hidden = false; return true; },
     open: v => { watched(v); actions(v); },
     details: v => { details(v); actions(v); },
     back: () => { if(tab !== "trending" && tab !== "sync" && P.mode() !== "search") show(tab); },
-    search: () => { leaveShorts(); tab = "search"; mark(""); bar.replaceChildren(); $$("ut-rf").hidden = false; },
+    search: q => { leaveShorts(); tab = "search"; query = q; resetMore(); mark(""); chips(q); $$("ut-rf").hidden = false; },
     refresh: () => show(tab, true),
     home: () => show("foryou"),
     visible: () => { const switched = useAccount(); if(cfg() && Date.now() - lastPull > 60000){ lastPull = Date.now(); sync(); } if(switched){ cache = null; reel = []; at = 0; show("foryou"); } },

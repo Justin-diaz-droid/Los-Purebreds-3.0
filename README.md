@@ -209,3 +209,4 @@ Code: `<style id="ptlib-css">` / `<script id="ptlib-js">` in `source/index.html`
 - **Sync & data:** optional. A sync passcode (never sent anywhere) makes the encryption key and the storage address. Use the same chat name and passcode on each device. A weak passcode can be guessed, and a forgotten one cannot be recovered.
 - **Shorts:** searches for videos up to 3 minutes tagged `#shorts` (some may not be vertical). Swipe, scroll, arrow keys or the buttons change video.
 - **Layout:** brand header and side menu. The header font (Oswald) loads from Google Fonts, with a narrow system font as backup.
+- **Feed:** videos of 60 seconds or less (or up to 3 minutes tagged `#shorts`) are kept out of the video grid and shown in a Shorts row after the first 6 videos, then every 12.
