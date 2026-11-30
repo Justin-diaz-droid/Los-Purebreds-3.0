@@ -198,3 +198,14 @@ Settings → Appearance → Layout → **Discord layout** (`pb_layout = discord`
 ## iOS / iPadOS layout
 
 Settings → Appearance → Layout → **iOS / iPadOS layout** (`pb_layout = ios`, `<html data-lay="ios">`). The site opens on a Liquid Glass home screen: clock and "online now" widgets, every tab as an app icon (Messages, Photos, Games, Polls, Freeform, Tier Lists, Home, any custom tab, plus What's new / admin buttons), a dock (Messages, Photos, Games, Settings), a Search pill, a status bar and a home indicator. Tapping an app zooms it open; the back button or the home indicator zooms it closed. The Messages app uses the iMessage look (`body[data-theme=imessage]`). Wide screens get the iPad layout (6 columns). Code: `<style id="ios-css">` and `<script id="ios-js">` at the end of `source/index.html`.
+
+## PureTube library (For You, likes, saved, history, subscriptions)
+
+Code: `<style id="ptlib-css">` / `<script id="ptlib-js">` in `source/index.html`, plus the `/api/yt/channel` route in `src/worker.js`.
+
+- Everything is saved on the device, separately for each chat name.
+- **For You** scores videos from your likes, saves, history, dislikes and subscriptions.
+- **Subscriptions:** import `subscriptions.csv` from Google Takeout, or press Subscribe under a video.
+- **Sync & data:** optional. A sync passcode (never sent anywhere) makes the encryption key and the storage address. Use the same chat name and passcode on each device. A weak passcode can be guessed, and a forgotten one cannot be recovered.
+- **Shorts:** searches for videos up to 3 minutes tagged `#shorts` (some may not be vertical). Swipe, scroll, arrow keys or the buttons change video.
+- **Layout:** brand header and side menu. The header font (Oswald) loads from Google Fonts, with a narrow system font as backup.

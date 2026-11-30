@@ -13969,7 +13969,7 @@ body.in-home #home{display:flex}
   /* ---- fallback: same servers, asked from this browser (a home or school connection is often let in where a data-center address isn't) ---- */
   const DIRECT = ["https://inv.nadeko.net", "https://invidious.nerdvpn.de", "https://yt.chocolatemoo53.com", "https://invidious.tiekoetter.com"];
   let direct = "";                                                       // the server that last answered this browser
-  const vid = v => (v && typeof v.videoId === "string" && /^[\w-]{11}$/.test(v.videoId)) ? { id: v.videoId, title: String(v.title || "").slice(0, 200), author: String(v.author || "").slice(0, 80), len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow } : null;
+  const vid = v => (v && typeof v.videoId === "string" && /^[\w-]{11}$/.test(v.videoId)) ? { id: v.videoId, title: String(v.title || "").slice(0, 200), author: String(v.author || "").slice(0, 80), len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow, ch: v.authorId || "" } : null;
   async function directJson(p){
     for(const base of (direct ? [direct] : DIRECT)){
       const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
@@ -13986,7 +13986,7 @@ body.in-home #home{display:flex}
       let j = await directJson("/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos");
       if(!j || typeof j !== "object" || j.error) j = await directJson("/api/v1/videos/" + id);
       if(!j || typeof j !== "object" || j.error) return null;
-      return { id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), len: +j.lengthSeconds || 0, live: !!j.liveNow,
+      return { id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), ch: j.authorId || "", len: +j.lengthSeconds || 0, live: !!j.liveNow,
                streams: (j.formatStreams || []).filter(s => s && (+s.itag === 18 || +s.itag === 22)).map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" })),
                related: (j.recommendedVideos || []).map(vid).filter(Boolean).slice(0, 24) };
     }
@@ -14022,7 +14022,7 @@ body.in-home #home{display:flex}
   gv.appendChild(view);
 
   const grid = $$("ut-grid"), rel = $$("ut-rel"), home = $$("ut-home"), watch = $$("ut-watch"), pl = $$("ut-pl"), qs = $$("ut-qs"), nt = $$("ut-nt"), qIn = $$("ut-q");
-  let mode = "trending", lastQ = "", info = null, curId = "", need = false, trend = null, trendAt = 0, tok = 0;
+  let hook = {}, mode = "trending", lastQ = "", info = null, curId = "", need = false, trend = null, trendAt = 0, tok = 0;
 
   function card(v){
     const c = el("div", "ut-card"); c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-label", "Play " + v.title); c.title = v.title;
@@ -14049,7 +14049,7 @@ body.in-home #home{display:flex}
   }
   async function doSearch(q){
     q = (q || "").trim(); if(!q) return loadTrending(false);
-    mode = "search"; lastQ = q; $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
+    mode = "search"; lastQ = q; if(hook.search) hook.search(); $$("ut-ht").textContent = "Results for “" + q + "”"; $$("ut-rf").textContent = "Back to trending";
     back(); const my = ++tok; msg(grid, "Searching…");
     try{ const j = await api("search?q=" + encodeURIComponent(q)); if(my !== tok) return; fill(grid, j.items, "No videos found."); }
     catch(e){ if(my === tok) msg(grid, why(e), () => doSearch(q)); }
@@ -14086,6 +14086,7 @@ body.in-home #home{display:flex}
     qs.value = Array.prototype.some.call(qs.options, o => o.value === cur) ? cur : "auto";
   }
   async function open(id, meta){
+    const picked = Object.assign({ title: "", author: "" }, meta, { id }); if(hook.open) hook.open(picked);
     curId = id; info = null; home.hidden = true; watch.hidden = false; need = false;
     $$("ut-title").textContent = (meta && meta.title) || ""; $$("ut-by").textContent = (meta && meta.author) || ""; $$("ut-wt").textContent = "Video";
     rel.replaceChildren(); setQualities([]); $$("ut-scroll").scrollTop = 0;
@@ -14093,7 +14094,8 @@ body.in-home #home{display:flex}
     const my = ++tok;
     try{
       const j = await api("video?id=" + encodeURIComponent(id)); if(my !== tok || curId !== id) return;
-      info = j; $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
+      info = j; if(hook.details) hook.details({ id, title: j.title || picked.title, author: j.author || picked.author, ch: j.ch || picked.ch || "", len: j.len || picked.len || 0 });
+      $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
       $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams); fill(rel, j.related, "No related videos.");
       if(!j.streams.length && qs.value === "auto") render();
     }catch(e){
@@ -14103,10 +14105,10 @@ body.in-home #home{display:flex}
       msg(rel, why(e));
     }
   }
-  function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; }
+  function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; if(hook.back) hook.back(); }
 
   qIn.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); doSearch(qIn.value); } });
-  $$("ut-rf").onclick = () => { if(mode === "search"){ qIn.value = ""; loadTrending(false); } else loadTrending(true); };
+  $$("ut-rf").onclick = () => { if(mode === "search"){ qIn.value = ""; if(hook.home) hook.home(); } else if(hook.refresh) hook.refresh(); };
   $$("ut-back").onclick = back;
   qs.onchange = () => { note(""); render(); };
 
@@ -14115,8 +14117,353 @@ body.in-home #home{display:flex}
     const on = es[0].isIntersecting;
     if(!on && curId && pl.firstChild){ const v = pl.querySelector("video"); if(v){ try{ v.pause(); }catch(e){} } else { stop(); need = true; } }
     if(on && need && curId){ need = false; render(); }
-    if(on && !grid.firstChild) loadTrending(false);
+    if(on && hook.visible) hook.visible();
+    if(on && !grid.firstChild && hook.home) hook.home();
   }).observe(view);
+
+  /* what the library script (ptlib-js) builds on */
+  window.__pt = { el, api, card, fill, msg, why, grid, trending: loadTrending, mode: () => mode, take: k => { mode = k; return ++tok; }, live: n => n === tok,
+    close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
+})();
+</script>
+<style id="ptlib-css">
+#utview .pt-tabs,#utview .pt-acts{display:flex;gap:8px;flex-wrap:wrap}
+#utview .pt-tabs{margin:4px 0 12px}
+#utview .pt-acts{max-width:1100px;margin:-8px auto 22px}
+#utview .ut-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#utview .pt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px;font-size:13px;color:var(--muted)}
+#utview .pt-bar input{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--row);color:var(--text);font:inherit}
+#utview .pt-rm{margin:0 13px 12px;align-self:flex-start}
+/* video-site layout: brand + search on top, side menu, flat cards. Colors follow the site theme */
+#utview .pt-head{display:flex;align-items:center;gap:16px;padding:8px 18px;border-bottom:1px solid var(--line)}
+#utview .pt-brand{display:flex;align-items:center;gap:8px;border:0;background:none;padding:0;cursor:pointer;color:var(--text);font:700 23px/1 Oswald,"Roboto Condensed","Arial Narrow",sans-serif;letter-spacing:-.4px;white-space:nowrap}
+#utview .pt-brand img{width:34px;height:36px;object-fit:contain}
+#utview .pt-head .gm-sw{flex:1;max-width:560px;margin:0 auto;min-width:0}
+#utview .pt-head .gm-search{width:100%;border-radius:999px}
+#utview .pt-body{display:flex;flex:1;min-height:0}
+#utview .pt-body .ut-scroll{min-width:0}
+#utview .pt-tabs{flex-direction:column;flex-wrap:nowrap;gap:4px;width:172px;flex:none;margin:0;padding:10px;overflow-y:auto}
+#utview .pt-tabs .ut-btn{border:0;background:none;text-align:left;font-size:13.5px;padding:10px 12px;flex:none}
+#utview .pt-tabs .ut-btn:hover{background:var(--row)}
+#utview .pt-tabs .ut-btn.on{background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--text)}
+#utview .ut-grid{gap:22px 16px}
+#utview .ut-card{border:0;background:none;border-radius:12px}
+#utview .ut-card:hover,#utview .ut-card:focus-visible{transform:none;box-shadow:none}
+#utview .ut-th{border-radius:12px}
+#utview .ut-ti{padding:10px 2px 3px;min-height:0}
+#utview .ut-ch{padding:0 2px 4px}
+#utview .pt-rm{margin:2px 0 0}
+#utview .ut-player{border-radius:12px}
+#utview .pt-acts .ut-btn,#utview .pt-bar .ut-btn{border-radius:999px}
+#utview .pt-short{display:flex;justify-content:center;align-items:flex-end;gap:14px;height:100%}
+#utview .pt-short[hidden]{display:none}
+#utview .pt-frame{position:relative;height:100%;max-height:760px;aspect-ratio:9/16;max-width:calc(100% - 70px);border-radius:16px;overflow:hidden;background:#000;align-self:center}
+#utview .pt-frame video,#utview .pt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain}
+#utview .pt-cap{position:absolute;left:0;right:0;bottom:48px;padding:10px 12px;color:#fff;font-size:13px;text-shadow:0 1px 4px #000;pointer-events:none}
+#utview .pt-side{display:flex;flex-direction:column;gap:8px}
+#utview .pt-side .ut-btn{width:48px;height:48px;padding:0;border-radius:50%;font-size:18px}
+#utview.pt-in-shorts .ut-scroll{overflow:hidden;padding:12px}
+#utview.pt-in-shorts .ut-wrap{height:100%}
+@media(max-width:700px){
+  #utview .pt-head{padding:8px 10px;gap:8px}
+  #utview .pt-brand{font-size:18px}
+  #utview .pt-brand img{width:26px;height:28px}
+  #utview .pt-body{flex-direction:column}
+  #utview .pt-tabs{flex-direction:row;width:auto;overflow-x:auto;padding:6px 10px}
+}
+</style>
+<script id="ptlib-js">
+/* PureTube library: For You, likes, save for later, history, subscriptions, optional encrypted sync */
+(function(){
+  const P = window.__pt; if(!P) return;
+  const $$ = id => document.getElementById(id);
+  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+  const CLOUD = (onWorker ? location.origin : WORKER) + "/db/rooms/lp_puretube/gc/";
+  const el = P.el;
+  const get = (k, d) => { try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } };
+  const put = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } };
+  const who = () => { try{ return String((typeof usr === "string" && usr) || localStorage.getItem("chat_usr") || "User").toLowerCase(); }catch(e){ return "user"; } };
+
+  /* ---- data: h = history, r = ratings, s = saved, c = channels; every entry has t (when) so devices can merge ---- */
+  const CAP = { h: 300, r: 400, s: 200, c: 400 };
+  const blank = () => ({ w: 0, hc: 0, h: {}, r: {}, s: {}, c: {} });
+  function merge(a, b){
+    const o = blank();
+    o.w = Math.max(a.w || 0, b.w || 0); o.hc = Math.max(a.hc || 0, b.hc || 0);
+    for(const k in CAP){
+      const all = Object.assign({}, a[k]);
+      for(const id in (b[k] || {})) if(!all[id] || b[k][id].t > all[id].t) all[id] = b[k][id];
+      Object.keys(all).filter(id => all[id].t > o.w && (k !== "h" || all[id].t > o.hc))
+        .sort((x, y) => all[y].t - all[x].t).slice(0, CAP[k]).forEach(id => o[k][id] = all[id]);
+    }
+    return o;
+  }
+  let user = who(), D = merge(blank(), get("pt_lib:" + user, blank()));
+  function useAccount(){ const n = who(); if(n === user) return false; user = n; D = merge(blank(), get("pt_lib:" + n, blank())); status = ""; lastPull = 0; return true; }
+  const now = () => Math.max(Date.now(), D.w + 1, D.hc + 1);
+  function keep(){ D = merge(blank(), D); put("pt_lib:" + user, D); queuePush(); }
+  const small = v => ({ id: v.id, title: String(v.title || "").slice(0, 120), author: String(v.author || "").slice(0, 60), len: v.len || 0, ch: v.ch || "" });
+  const list = (k, test) => Object.values(D[k]).filter(test).sort((a, b) => b.t - a.t);
+  const history = () => list("h", e => !e.x);
+  const saved = () => list("s", e => e.on);
+  const liked = () => list("r", e => e.r === 1);
+  const subs = () => list("c", e => e.on);
+
+  /* ---- sync: the passcode never leaves the device. It makes both the encryption key and the hidden storage address ---- */
+  const b64 = u => { let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const cfg = () => get("pt_sync:" + user, null);
+  async function derive(pass){
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode("puretube-v1:" + user), iterations: 310000, hash: "SHA-256" }, km, 512));
+    return { key: b64(bits.slice(0, 32)), id: Array.from(bits.slice(32, 56), x => x.toString(16).padStart(2, "0")).join("") };
+  }
+  const aes = c => crypto.subtle.importKey("raw", unb64(c.key), "AES-GCM", false, ["encrypt", "decrypt"]);
+  async function seal(c, obj){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aes(c), new TextEncoder().encode(JSON.stringify(obj))));
+    const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64(out);
+  }
+  async function unseal(c, s){ const u = unb64(s); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12) }, await aes(c), u.subarray(12)))); }
+
+  let status = "", pushT = 0, lastPull = 0, chain = Promise.resolve();
+  function say(t){ status = t; const s = $$("pt-st"); if(s) s.textContent = t; }
+  /* one sync at a time: download, merge, upload. If the download or decrypt fails nothing is uploaded, so good data isn't overwritten */
+  function sync(){ return chain = chain.then(async () => {
+    const c = cfg(), me = user; if(!c) return false;
+    try{
+      const r = await fetch(CLOUD + c.id + ".json", { cache: "no-store" }); if(!r.ok) throw 0;
+      const j = await r.json();
+      const remote = j && j.d ? await unseal(c, j.d) : null;
+      if(me !== user || !cfg()) return false;
+      if(remote){ D = merge(D, remote); put("pt_lib:" + user, D); }
+      let body = await seal(c, D);
+      for(let n = 250; body.length > 690000 && n >= 50; n -= 50){ const t = Object.assign({}, D, { h: {} }); history().slice(0, n).forEach(e => t.h[e.v.id] = e); body = await seal(c, t); }
+      const w = await fetch(CLOUD + c.id + ".json", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ d: body }) }); if(!w.ok) throw 0;
+      lastPull = Date.now(); say("Synced"); return true;
+    }catch(e){ say("Couldn't sync. Your changes are still saved on this device."); return false; }
+  }); }
+  function queuePush(){ if(!cfg()) return; clearTimeout(pushT); pushT = setTimeout(sync, 2500); }
+
+  /* ---- actions ---- */
+  function watched(v){ useAccount(); D.h[v.id] = { t: now(), v: small(v) }; keep(); }
+  function details(v){                       // real title / channel arrived after the video opened
+    useAccount(); const s = small(v); let changed = false;
+    for(const k of ["h", "r", "s"]){ const e = D[k][v.id]; if(e && !e.x && (e.v.ch !== s.ch || e.v.title !== s.title)){ e.v = s; e.t = now(); changed = true; } }
+    if(changed) keep();
+  }
+  function rate(v, n){ useAccount(); const old = D.r[v.id]; D.r[v.id] = { t: now(), r: old && old.r === n ? 0 : n, v: small(v) }; keep(); }
+  function save(v){ useAccount(); const old = D.s[v.id]; D.s[v.id] = { t: now(), on: !(old && old.on), v: small(v) }; keep(); }
+  function subscribe(id, name){ useAccount(); const old = D.c[id]; D.c[id] = { t: now(), on: !(old && old.on), id, n: String(name || "").slice(0, 60) }; keep(); }
+
+  /* ---- subscriptions ---- */
+  function csvRow(line){
+    const out = []; let cur = "", q = false;
+    for(let i = 0; i < line.length; i++){ const c = line[i];
+      if(q){ if(c === '"'){ if(line[i + 1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
+      else if(c === '"') q = true; else if(c === ","){ out.push(cur); cur = ""; } else cur += c; }
+    out.push(cur); return out;
+  }
+  function importCsv(text){                  // Takeout columns are: channel id, channel url, channel title (headings vary by language)
+    useAccount(); let n = 0;
+    String(text).split(/\r?\n/).forEach(line => { const f = csvRow(line), id = (f[0] || "").trim();
+      if(/^UC[\w-]{22}$/.test(id) && n < CAP.c){ D.c[id] = { t: now(), on: true, id, n: String(f[2] || "").trim().slice(0, 60) }; n++; } });
+    if(n) keep(); return n;
+  }
+  const shuffle = a => { for(let i = a.length - 1; i > 0; i--){ const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  async function subVideos(max){
+    const ch = shuffle(subs().slice()).slice(0, max), out = []; let failed = 0;
+    for(let i = 0; i < ch.length; i += 5){
+      await Promise.all(ch.slice(i, i + 5).map(c => P.api("channel?id=" + encodeURIComponent(c.id)).then(j => out.push(...(j.items || []).slice(0, 6))).catch(() => failed++)));
+    }
+    return { items: out.sort((a, b) => (b.at || 0) - (a.at || 0)), failed, asked: ch.length };
+  }
+
+  /* ---- For You: a small local score from what you like, save, watch and dislike ---- */
+  const STOP = new Set("the and for with you your this that from how what why are was video official new full part episode vs not but all can get has have its our out more one when who will just".split(" "));
+  const words = t => Array.from(new Set((String(t || "").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter(w => !STOP.has(w) && !/^\d+$/.test(w))));
+  function taste(){
+    const ch = new Map(), wd = new Map();
+    const add = (v, n) => { const a = (v.author || "").toLowerCase(); if(a) ch.set(a, (ch.get(a) || 0) + n); words(v.title).forEach(w => wd.set(w, (wd.get(w) || 0) + n)); };
+    history().slice(0, 100).forEach(e => add(e.v, 1)); saved().forEach(e => add(e.v, 2));
+    liked().forEach(e => add(e.v, 4)); list("r", e => e.r === -1).forEach(e => add(e.v, -5));
+    return { ch, wd };
+  }
+  function score(v, T){
+    let s = 2 * Math.max(-6, Math.min(6, T.ch.get((v.author || "").toLowerCase()) || 0)), w = 0;
+    words(v.title).forEach(x => w += Math.max(-3, Math.min(3, T.wd.get(x) || 0)));
+    return s + Math.max(-9, Math.min(9, w)) + (v.ch && D.c[v.ch] && D.c[v.ch].on ? 5 : 0);
+  }
+  function rank(pool){
+    const T = taste(), seen = new Set(history().map(e => e.v.id)), per = {};
+    const uniq = new Map(); pool.forEach(v => { if(v && !seen.has(v.id) && !(D.r[v.id] && D.r[v.id].r === -1)) uniq.set(v.id, v); });
+    return Array.from(uniq.values()).map(v => ({ v, s: score(v, T) + Math.random() * 3 })).sort((a, b) => b.s - a.s)
+      .map(x => x.v).filter(v => (per[v.author] = (per[v.author] || 0) + 1) <= 4).slice(0, 36);       // no single channel takes over
+  }
+  async function forYou(){
+    const T = taste();
+    const seeds = shuffle(liked().slice(0, 6).concat(history().slice(0, 6)).map(e => e.v)).slice(0, 3);
+    const topics = Array.from(T.wd).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+    const jobs = seeds.map(v => P.api("video?id=" + v.id).then(j => j.related || []));
+    shuffle(topics).slice(0, 2).forEach(t => jobs.push(P.api("search?q=" + encodeURIComponent(t)).then(j => j.items || [])));
+    if(subs().length) jobs.push(subVideos(10).then(r => r.items));
+    jobs.push(P.api("trending").then(j => (j.items || []).slice(0, seeds.length || subs().length ? 8 : 36)));
+    const got = await Promise.allSettled(jobs);
+    const pool = got.flatMap(g => g.status === "fulfilled" ? g.value : []);
+    if(!pool.length){ const bad = got.find(g => g.status === "rejected"); if(bad) throw bad.reason; }
+    return rank(pool);
+  }
+
+  /* ---- screens ---- */
+  const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["subs", "Subscriptions"], ["saved", "Saved"], ["history", "History"], ["liked", "Liked"], ["sync", "Sync & data"]];
+  const tabs = el("div", "pt-tabs"), bar = el("div", "pt-bar"), home = $$("ut-home");
+  let tab = "foryou", cache = null;
+  TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.onclick = () => { P.close(); show(k); }; tabs.appendChild(b); });
+  home.prepend(bar);
+
+  /* header and side menu */
+  const view = $$("utview"), scroll = $$("ut-scroll"), head = el("div", "pt-head"), body = el("div", "pt-body");
+  const brand = el("button", "pt-brand"), logo = el("img"); brand.type = "button"; logo.src = "assets/mascot_logo.png"; logo.alt = "";
+  brand.append(logo, el("span", null, "los purebreds")); brand.onclick = () => { $$("ut-q").value = ""; P.close(); show("foryou"); };
+  head.append(brand, view.querySelector(".gm-sw"));
+  scroll.before(head, body); body.append(tabs, scroll);
+  const font = el("link"); font.rel = "stylesheet"; font.href = "https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap"; document.head.appendChild(font);
+
+  /* ---- Shorts: one tall video at a time ---- */
+  const sh = el("div", "pt-short"), frame = el("div", "pt-frame"), side = el("div", "pt-side"); sh.hidden = true; sh.append(frame, side);
+  scroll.querySelector(".ut-wrap").appendChild(sh);
+  let reel = [], at = 0, loading = null, embed = false;
+  const TOPICS = ["funny", "satisfying", "gaming", "animals", "sports", "food", "science", "music"];
+  function moreShorts(){
+    return loading = loading || (async () => {
+      const T = taste(), mine = Array.from(T.wd).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+      const q = shuffle(mine).slice(0, 2).concat(shuffle(TOPICS.slice()).slice(0, 2));
+      const got = await Promise.allSettled(q.map(t => P.api("search?q=" + encodeURIComponent(t + " #shorts")).then(j => j.items || [])));
+      const have = new Set(reel.map(v => v.id));
+      const add = rank(got.flatMap(g => g.status === "fulfilled" ? g.value : []).filter(v => v.len > 0 && v.len <= 180 && !have.has(v.id)));
+      reel.push(...add);
+      if(!add.length){ const bad = got.find(g => g.status === "rejected"); if(bad) throw bad.reason; }
+    })().finally(() => loading = null);
+  }
+  function hush(){ frame.replaceChildren(); side.replaceChildren(); }
+  function leaveShorts(){ hush(); sh.hidden = true; view.classList.remove("pt-in-shorts"); }
+  function playShort(){
+    const v = reel[at]; hush(); if(!v) return;
+    const iframe = () => { const f = el("iframe"); f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(v.id) + "?autoplay=1&rel=0&playsinline=1&loop=1&playlist=" + encodeURIComponent(v.id);
+      f.allow = "autoplay; fullscreen; encrypted-media"; f.title = v.title; return f; };
+    let media;
+    if(embed) media = iframe();
+    else{ media = el("video"); media.controls = true; media.autoplay = true; media.loop = true; media.playsInline = true; media.src = "/api/yt/stream?id=" + encodeURIComponent(v.id) + "&itag=18";
+      media.onerror = () => { if(!media.isConnected) return; embed = true; media.replaceWith(iframe()); }; }
+    frame.append(media, el("div", "pt-cap", v.title + (v.author ? " · " + v.author : "")));
+    watched(v); shortButtons(v);
+    if(at >= reel.length - 3) moreShorts().catch(() => {});
+  }
+  function shortButtons(v){
+    const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on;
+    const b = (icon, label, fn, on) => { const x = btn(icon, fn, on); x.title = label; x.setAttribute("aria-label", label); return x; };
+    side.replaceChildren(b("▲", "Previous short", () => step(-1)), b("👍", "Like", () => { rate(v, 1); cache = null; shortButtons(v); }, r === 1),
+      b("👎", "Dislike", () => { rate(v, -1); cache = null; shortButtons(v); }, r === -1), b("🔖", "Save for later", () => { save(v); shortButtons(v); }, s), b("▼", "Next short", () => step(1)));
+  }
+  async function step(n){
+    const next = at + n; if(next < 0) return;
+    if(next >= reel.length){ try{ await moreShorts(); }catch(e){} if(sh.hidden || next >= reel.length) return; }
+    at = next; playShort();
+  }
+  async function shorts(my){
+    home.hidden = true; sh.hidden = false; view.classList.add("pt-in-shorts"); scroll.scrollTop = 0;
+    if(!reel[at]){
+      frame.replaceChildren(el("div", "pt-cap", "Loading Shorts…")); side.replaceChildren();
+      let err = null; try{ await moreShorts(); }catch(e){ err = e; }
+      if(!P.live(my) || sh.hidden) return;
+      if(!reel[at]){ leaveShorts(); home.hidden = false; return P.msg(P.grid, err ? P.why(err) : "No Shorts found right now.", () => show("shorts")); }
+    }
+    playShort();
+  }
+  let wheelAt = 0, touchY = null;
+  sh.addEventListener("wheel", e => { e.preventDefault(); if(Math.abs(e.deltaY) < 20 || Date.now() - wheelAt < 700) return; wheelAt = Date.now(); step(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+  sh.addEventListener("touchstart", e => touchY = e.touches[0].clientY, { passive: true });
+  sh.addEventListener("touchend", e => { if(touchY === null) return; const d = touchY - e.changedTouches[0].clientY; touchY = null; if(Math.abs(d) > 60) step(d > 0 ? 1 : -1); }, { passive: true });
+  document.addEventListener("keydown", e => { if(sh.hidden || !view.offsetParent || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+    if(e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); step(e.key === "ArrowDown" ? 1 : -1); } });
+  new IntersectionObserver(es => { if(sh.hidden) return; if(!es[0].isIntersecting) hush(); else if(!frame.firstChild) playShort(); }).observe(view);
+
+  const mark = k => Array.from(tabs.children).forEach(b => b.classList.toggle("on", b.dataset.k === k));
+  const btn = (text, fn, on) => { const b = el("button", "ut-btn" + (on ? " on" : ""), text); b.type = "button"; b.onclick = fn; return b; };
+  function stored(entries, empty, remove){
+    if(!entries.length) return P.msg(P.grid, empty);
+    P.grid.replaceChildren(...entries.map(e => { const c = P.card(e.v), b = btn("Remove", ev => { ev.stopPropagation(); remove(e.v.id); keep(); show(tab); });
+      b.classList.add("pt-rm"); b.onkeydown = ev => ev.stopPropagation(); c.appendChild(b); return c; }));
+  }
+  async function show(k, force){
+    useAccount(); tab = k; const my = P.take(k); mark(k); bar.replaceChildren(); leaveShorts(); home.hidden = false;
+    $$("ut-ht").textContent = TABS.find(t => t[0] === k)[1];
+    $$("ut-rf").textContent = "Refresh"; $$("ut-rf").hidden = !(k === "foryou" || k === "trending" || k === "subs");
+    if(k === "shorts"){ $$("ut-rf").hidden = true; return shorts(my); }
+    if(k === "trending") return P.trending(force);
+    if(k === "saved") return stored(saved(), "Nothing saved yet. Open a video and press Save for later.", id => D.s[id] = Object.assign({}, D.s[id], { t: now(), on: false }));
+    if(k === "liked") return stored(liked(), "No liked videos yet.", id => D.r[id] = Object.assign({}, D.r[id], { t: now(), r: 0 }));
+    if(k === "history"){
+      if(history().length) bar.appendChild(btn("Clear history", () => { if(!confirm("Clear your whole PureTube watch history?")) return; D.hc = now(); keep(); show("history"); }));
+      return stored(history(), "No watch history yet.", id => D.h[id] = Object.assign({}, D.h[id], { t: now(), x: 1 }));
+    }
+    if(k === "sync") return syncScreen();
+    if(k === "subs"){
+      const file = el("input"); file.type = "file"; file.accept = ".csv,text/csv"; file.hidden = true;
+      file.onchange = async () => { const f = file.files[0]; if(!f) return; const n = importCsv(await f.text()); if(!n) return alert("No channels found. Pick subscriptions.csv from Google Takeout."); show("subs", true); };
+      bar.append(btn("Import subscriptions.csv", () => file.click()), file, el("span", null, subs().length + " channels"));
+      if(!subs().length) return P.msg(P.grid, "Import subscriptions.csv from Google Takeout, or press Subscribe under a video.");
+      P.msg(P.grid, "Loading…"); const r = await subVideos(25); if(!P.live(my)) return;
+      if(r.failed) bar.appendChild(el("span", null, r.failed + " of " + r.asked + " channels didn't load."));
+      return P.fill(P.grid, r.items.slice(0, 60), "No videos could be loaded.");
+    }
+    if(!force && cache && cache.user === user && Date.now() - cache.at < 300000) return P.fill(P.grid, cache.items, "Nothing to show yet.");
+    P.msg(P.grid, "Building your feed…");
+    try{ const items = await forYou(); if(!P.live(my)) return; cache = { items, at: Date.now(), user }; P.fill(P.grid, items, "Nothing new yet. Watch or like a few videos."); }
+    catch(e){ if(P.live(my)) P.msg(P.grid, P.why(e), () => show("foryou", true)); }
+  }
+  function syncScreen(){
+    P.grid.replaceChildren();
+    if(cfg()){
+      bar.append(el("span", null, "Sync is on for “" + user + "” on this device."), btn("Sync now", () => { say("Syncing…"); sync(); }),
+        btn("Turn off on this device", () => { localStorage.removeItem("pt_sync:" + user); say(""); show("sync"); }));
+    }else{
+      const p = el("input"); p.type = "password"; p.placeholder = "Sync passcode (8+ characters)"; p.maxLength = 100; p.autocomplete = "off";
+      bar.append(p, btn("Turn on sync", async () => {
+        if(p.value.length < 8) return say("Use at least 8 characters.");
+        say("Setting up…"); const c = await derive(p.value); p.value = ""; put("pt_sync:" + user, c);
+        if(await sync()) show("sync");
+      }), el("span", null, "Use the same chat name and passcode on every device. A forgotten passcode can't be recovered."));
+    }
+    bar.appendChild(btn("Delete my PureTube data", async () => {
+      if(!confirm("Delete your PureTube history, likes, saved videos and subscriptions" + (cfg() ? " here and in the cloud?" : " on this device?"))) return;
+      const t = now(); D = blank(); D.w = t; D.hc = t; put("pt_lib:" + user, D); cache = null;
+      if(cfg() && !(await sync())) return say("Deleted here, but the cloud couldn't be reached. Press Sync now later.");
+      say("Deleted.");
+    }));
+    const s = el("span", null, status); s.id = "pt-st"; bar.appendChild(s);
+  }
+
+  /* buttons under the player */
+  const acts = el("div", "pt-acts"); document.querySelector("#utview .ut-meta").after(acts);
+  function actions(v){
+    useAccount(); acts.replaceChildren(); if(!v) return;
+    const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on, again = () => { cache = null; actions(v); };
+    acts.append(btn("👍 Like", () => { rate(v, 1); again(); }, r === 1), btn("👎 Dislike", () => { rate(v, -1); again(); }, r === -1),
+      btn(s ? "✓ Saved" : "🔖 Save for later", () => { save(v); again(); }, s));
+    if(v.ch){ const on = D.c[v.ch] && D.c[v.ch].on; acts.appendChild(btn(on ? "✓ Subscribed" : "Subscribe", () => { subscribe(v.ch, v.author); again(); }, on)); }
+  }
+
+  P.hooks = {
+    open: v => { watched(v); actions(v); },
+    details: v => { details(v); actions(v); },
+    back: () => { if(tab !== "trending" && tab !== "sync" && P.mode() !== "search") show(tab); },
+    search: () => { leaveShorts(); tab = "search"; mark(""); bar.replaceChildren(); $$("ut-rf").hidden = false; },
+    refresh: () => show(tab, true),
+    home: () => show("foryou"),
+    visible: () => { const switched = useAccount(); if(cfg() && Date.now() - lastPull > 60000){ lastPull = Date.now(); sync(); } if(switched){ cache = null; reel = []; at = 0; show("foryou"); } },
+  };
 })();
 </script>
 <style id="ai-css">

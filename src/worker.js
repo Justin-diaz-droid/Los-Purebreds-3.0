@@ -349,7 +349,18 @@ async function ytJson(env, path, ms = 7000, log) {
 function ytVid(v) {
   if (!v || typeof v.videoId !== "string" || !YT_ID.test(v.videoId)) return null;
   return { id: v.videoId, title: String(v.title || "").slice(0, 200), author: String(v.author || "").slice(0, 80),
-           len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow };
+           len: +v.lengthSeconds || 0, views: +v.viewCount || 0, live: !!v.liveNow, ch: String(v.authorId || "").slice(0, 30) };
+}
+
+function ytText(s) {
+  return String(s || "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+}
+function ytFeed(xml, ch) {
+  const tag = (e, n) => { const m = e.match(new RegExp("<" + n + ">([^<]*)</" + n + ">")); return m ? ytText(m[1]) : ""; };
+  return xml.split("<entry>").slice(1).map(e => ({
+    id: tag(e, "yt:videoId"), title: tag(e, "title").slice(0, 200), author: tag(e, "name").slice(0, 80),
+    len: 0, views: 0, live: false, ch, at: Date.parse(tag(e, "published")) || 0,
+  })).filter(v => YT_ID.test(v.id));
 }
 
 async function ytApi(request, url, env) {
@@ -380,9 +391,17 @@ async function ytApi(request, url, env) {
       .filter(s => s && (+s.itag === 18 || +s.itag === 22))
       .map(s => ({ itag: +s.itag, label: +s.itag === 22 ? "720p" : "360p" }));
     return ytJsonRes({
-      id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), len: +j.lengthSeconds || 0, live: !!j.liveNow,
+      id, title: String(j.title || "").slice(0, 200), author: String(j.author || "").slice(0, 80), ch: String(j.authorId || "").slice(0, 30), len: +j.lengthSeconds || 0, live: !!j.liveNow,
       streams, related: (Array.isArray(j.recommendedVideos) ? j.recommendedVideos : []).map(ytVid).filter(Boolean).slice(0, 24),
     });
+  }
+  if (op === "channel") {                       // newest videos of one channel, from YouTube's public feed
+    if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    try {
+      const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + id, { signal: AbortSignal.timeout(7000), cf: { cacheTtl: 900, cacheEverything: true } });
+      if (!r.ok) return ytJsonRes({ error: "unavailable", tried: ["youtube feed " + r.status] }, 502);
+      return ytJsonRes({ items: ytFeed(await r.text(), id) }, 200, { "cache-control": "public, max-age=600" });
+    } catch (e) { return ytJsonRes({ error: "unavailable", tried: ["youtube feed: no reply"] }, 502); }
   }
   if (op === "thumb") {
     if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });
