@@ -14766,7 +14766,7 @@ body.in-home #home{display:flex}
 
   /* ---- channel pages ---- */
   chPage = el("div", "pt-ch"); chPage.hidden = true; scroll.querySelector(".ut-wrap").appendChild(chPage);
-  let curCh = null, chTab = "videos", chSort = "Latest";
+  let curCh = null, chTab = "videos", chSort = "Latest", chMoreBtn = null, chMoreFailed = false;
   const pics = get("pt_av", {}), asked = new Map();
   const channelInfo = id => { if(!asked.has(id)) asked.set(id, plainApi("chinfo?id=" + encodeURIComponent(id)).then(j => {
       if(j.avatar){ pics[id] = j.avatar; const keys = Object.keys(pics); if(keys.length > 200) delete pics[keys[0]]; put("pt_av", pics); }
@@ -14781,7 +14781,7 @@ body.in-home #home{display:flex}
   const count = n => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n);
   async function openChannel(id, name){
     useAccount(); if(!curCh || curCh.id !== id){ chTab = "videos"; chSort = "Latest"; }
-    curCh = { id, name: name || (D.c[id] && D.c[id].n) || "Channel" };
+    curCh = { id, name: name || (D.c[id] && D.c[id].n) || "Channel", tok: {}, done: {} }; chMoreBtn = null; chMoreFailed = false;
     const my = P.take("channel"); tab = "channel"; leaveShorts(); resetMore(); mark(""); bar.replaceChildren();
     home.hidden = true; chPage.hidden = false; scroll.scrollTop = 0;
     chPage.replaceChildren(el("div", "ut-msg", "Loading channel…"));
@@ -14810,8 +14810,31 @@ body.in-home #home{display:flex}
     if(chTab === "shorts" && list.length){ const strip = shortsRow(list); strip.classList.add("wrap"); grid.appendChild(strip); }
     else if(list.length) grid.append(...list.map(P.card));
     else grid.appendChild(el("div", "ut-msg", failed ? "This channel couldn't be loaded. Try again later." : "No recent " + chTab + " to show."));
-    chPage.replaceChildren(banner, head, tabsRow, sorts, grid, el("div", "pt-chnote", [items.length && "Shows this channel's recent uploads only.", !info.found && info.why && "Picture and banner unavailable: " + info.why + "."].filter(Boolean).join(" ")));
+    const kind = chTab === "shorts" ? "short" : "long", ch = curCh && curCh.id === id ? curCh : null;
+    chMoreBtn = null;
+    if(ch && !failed && !ch.done[kind]){
+      const b = el("button", "ut-btn pt-more", chMoreFailed ? "Couldn't load more. Try again" : "Load more"); b.type = "button"; chMoreBtn = b;
+      b.onclick = async () => {
+        if(b.disabled) return; b.disabled = true; b.textContent = "Loading…"; chMoreFailed = false;
+        const have = new Set(items.map(v => v.id)); let added = 0;
+        try{
+          for(let n = 0; n < 4 && !ch.done[kind] && added < 12; n++){       // a page can be mostly videos we already have: keep going a little
+            const j = await P.api("channel?id=" + encodeURIComponent(id) + "&kind=" + kind + "&token=" + encodeURIComponent(ch.tok[kind] || ""));
+            if(!curCh || curCh.id !== id) return;
+            (j.items || []).forEach(v => { if(!have.has(v.id)){ have.add(v.id); items.push(Object.assign({ short: kind === "short" }, v)); added++; } });
+            ch.tok[kind] = j.next || ""; if(!j.next) ch.done[kind] = true;
+          }
+        }catch(e){ chMoreFailed = true; }
+        if(curCh && curCh.id === id) drawChannel(id, name, info, items, failed);
+      };
+    }
+    const note = [(!chMoreBtn && items.length) && "That's every " + (kind === "short" ? "Short" : "video") + " we could load for this channel.", !info.found && info.why && "Picture and banner unavailable: " + info.why + "."].filter(Boolean).join(" ");
+    chPage.replaceChildren(banner, head, tabsRow, sorts, grid, ...(chMoreBtn ? [chMoreBtn] : []), el("div", "pt-chnote", note));
   }
+  scroll.addEventListener("scroll", () => {         // channel pages load more by themselves near the bottom (not again after an error)
+    if(chPage.hidden || !chMoreBtn || chMoreBtn.disabled || chMoreFailed || !chMoreBtn.offsetParent) return;
+    if(scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 500) chMoreBtn.click();
+  }, { passive: true });
   /* official pictures on video cards: collect the channels on screen and ask for up to 50 at a time */
   let picTimer = 0; const picAsked = new Set();
   function paintCards(){
@@ -14819,7 +14842,7 @@ body.in-home #home{display:flex}
     view.querySelectorAll(".ut-card[data-ch]").forEach(c => {
       const id = c.dataset.ch, a = c.querySelector(".ut-av"); if(!a || a.dataset.done) return;
       if(pics[id]){ a.dataset.done = 1; const i = el("img"); i.referrerPolicy = "no-referrer"; i.alt = ""; i.onload = () => a.replaceChildren(i); i.src = pics[id]; }
-      else if(!picAsked.has(id) && need.length < 50 && !need.includes(id)) need.push(id);
+      else if(!picAsked.has(id) && need.length < 10 && !need.includes(id)) need.push(id);
     });
     if(!need.length) return;
     need.forEach(id => picAsked.add(id));

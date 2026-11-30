@@ -415,7 +415,7 @@ function ytItem(v) {
   const s = v.snippet || {}, d = String(v.contentDetails?.duration || "").match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/) || [];
   return { id: v.id, title: String(s.title || "").slice(0, 200), author: String(s.channelTitle || "").slice(0, 80),
            len: (+d[1] || 0) * 86400 + (+d[2] || 0) * 3600 + (+d[3] || 0) * 60 + (+d[4] || 0), views: +v.statistics?.viewCount || 0,
-           live: s.liveBroadcastContent === "live", ch: String(s.channelId || "").slice(0, 30) };
+           live: s.liveBroadcastContent === "live", ch: String(s.channelId || "").slice(0, 30), at: Date.parse(s.publishedAt) || 0 };
 }
 const VPARTS = "snippet,contentDetails,statistics";
 // Popular videos of one category. depth 0 is the first 50, depth 1 the next 50, and so on.
@@ -444,6 +444,80 @@ async function ytSearch(env, q, page) {
   return (full.items || []).map(ytItem).filter(Boolean);
 }
 const YT_CATS = ["20", "10", "24", "17", "23", "28", "1", "22", "26", "25", "2", "15"];
+
+// ---- Channel pages without a YT_API_KEY: picture / banner from the public channel page, more videos from YouTube's own browse feed ----
+const ytScraped = new Map();
+const ytDecode = t => String(t || "").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, "&");
+async function ytScrapeChannel(id) {
+  const hit = ytScraped.get(id);
+  if (hit && hit.until > Date.now()) return hit.data;
+  let data = null;
+  try {
+    const r = await fetch("https://www.youtube.com/channel/" + id, { headers: { "user-agent": YT_UA, "accept-language": "en-US,en;q=0.9", cookie: "CONSENT=YES+1; SOCS=CAI" }, signal: AbortSignal.timeout(7000), cf: { cacheTtl: 21600, cacheEverything: true } });
+    if (r.ok) {
+      const h = (await r.text()).slice(0, 2000000);
+      const meta = k => { const m = h.match(new RegExp('<meta property="' + k + '" content="([^"]*)"')); return m ? ytDecode(m[1]) : ""; };
+      let avatar = ytImg(meta("og:image")); if (avatar) avatar = avatar.replace(/=s\d+[^"]*$/, "=s176-c-k-c0x00ffffff-no-rj");
+      const bm = h.match(/"banner":\{"imageBannerViewModel":\{"image":\{"sources":\[\{"url":"([^"]+)"/) || h.match(/"banner":\{"thumbnails":\[\{"url":"([^"]+)"/);
+      let banner = bm ? ytImg(bm[1].replace(/\\u0026/g, "&")) : ""; if (banner && !/=/.test(banner)) banner += "=w1280";
+      const sm = h.match(/([\d.]+)\s*([KMB]?)\s+subscribers/i), hm = h.match(/"canonicalBaseUrl":"\/@([\w.%-]+)"/);
+      const name = meta("og:title");
+      if (avatar || name) data = { found: true, name: name.slice(0, 80), handle: hm ? hm[1].slice(0, 60) : "", subs: sm ? Math.round(parseFloat(sm[1]) * ({ K: 1e3, M: 1e6, B: 1e9 }[sm[2].toUpperCase()] || 1)) : 0,
+        videos: 0, desc: meta("og:description").slice(0, 3000), avatar, banner, items: [] };
+    } else { try { await r.body?.cancel(); } catch (e) {} }
+  } catch (e) {}
+  if (ytScraped.size > 1000) ytScraped.clear();
+  ytScraped.set(id, { until: Date.now() + (data ? 21600000 : 300000), data });
+  return data;
+}
+
+const YT_CTX = { client: { clientName: "WEB", clientVersion: "2.20260105.01.00", hl: "en", gl: "US" } };
+async function ytBrowse(body) {
+  try {
+    const r = await fetch("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", { method: "POST", signal: AbortSignal.timeout(8000),
+      headers: { "content-type": "application/json", "user-agent": YT_UA, "accept-language": "en-US,en;q=0.9", origin: "https://www.youtube.com", "x-youtube-client-name": "1", "x-youtube-client-version": YT_CTX.client.clientVersion, cookie: "CONSENT=YES+1; SOCS=CAI" },
+      body: JSON.stringify({ context: YT_CTX, ...body }) });
+    if (!r.ok) { try { await r.body?.cancel(); } catch (e) {} return null; }
+    return await r.json();
+  } catch (e) { return null; }
+}
+const ytRuns = t => t ? String(t.simpleText || (t.runs || []).map(x => x.text).join("") || "") : "";
+const YT_UNIT = { second: 1e3, minute: 6e4, hour: 36e5, day: 864e5, week: 6048e5, month: 2592e6, year: 31536e6 };
+const ytAgo = (s, now) => { const m = String(s).match(/(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago/i); return m ? now - (+m[1]) * YT_UNIT[m[2].toLowerCase()] : 0; };
+const ytViews = s => { const m = String(s).replace(/,/g, "").match(/([\d.]+)\s*([KMB]?)\s+views?/i); return m ? Math.round(parseFloat(m[1]) * ({ K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase()] || 1)) : 0; };
+function ytPlItems(list, id, short) {
+  const items = [], now = Date.now(); let next = "";
+  for (const x of list || []) {
+    const v = x && x.playlistVideoRenderer;
+    if (v && YT_ID.test(v.videoId || "")) {
+      const info = (v.videoInfo && v.videoInfo.runs || []).map(r => r.text).join("");      // "1.2M views • 3 years ago"
+      items.push({ id: v.videoId, title: ytRuns(v.title).slice(0, 200), author: ytRuns(v.shortBylineText).slice(0, 80), len: +v.lengthSeconds || 0, views: ytViews(info), live: false, ch: id, at: ytAgo(info, now), short });
+    } else if (x && x.continuationItemRenderer) next = x.continuationItemRenderer.continuationEndpoint?.continuationCommand?.token || "";
+  }
+  return { items, next };
+}
+// One page of a channel's videos (kind "long") or Shorts (kind "short"). The token says where the last page ended: "a:" = official API, "i:" = YouTube browse feed.
+async function ytChannelMore(env, id, kind, token) {
+  const short = kind === "short", pl = (short ? "UUSH" : "UULF") + id.slice(2), err = [];
+  if (env.YT_API_KEY && !token.startsWith("i:")) {
+    try {
+      const p = { part: "snippet,contentDetails", playlistId: pl, maxResults: "50" };
+      if (token.startsWith("a:")) p.pageToken = token.slice(2);
+      const j = await ytOfficialGet(env, "playlistItems", p, 600000);
+      const ids = (j.items || []).map(x => x.contentDetails?.videoId).filter(x => YT_ID.test(x || ""));
+      const full = ids.length ? await ytOfficialGet(env, "videos", { part: VPARTS, id: ids.join(",") }, 3600000) : { items: [] };
+      const items = (full.items || []).map(ytItem).filter(Boolean).map(v => ({ ...v, short })), order = new Map(ids.map((x, i) => [x, i]));
+      items.sort((a, b) => order.get(a.id) - order.get(b.id));
+      return { items, next: j.nextPageToken ? "a:" + j.nextPageToken : "" };
+    } catch (e) { err.push(String(e.message)); if (token.startsWith("a:")) return { error: err }; }
+  }
+  const j = token.startsWith("i:") ? await ytBrowse({ continuation: token.slice(2) }) : await ytBrowse({ browseId: "VL" + pl });
+  if (!j) return { error: err.concat("YouTube browse: no reply") };
+  let list = token.startsWith("i:") ? (j.onResponseReceivedActions || []).flatMap(a => a.appendContinuationItemsAction?.continuationItems || [])
+    : j.contents?.twoColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents?.[0]?.playlistVideoListRenderer?.contents;
+  const r = ytPlItems(list, id, short);
+  return { items: r.items, next: r.next ? "i:" + r.next : "" };
+}
 
 async function ytApi(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -504,6 +578,14 @@ async function ytApi(request, url, env) {
       streams, related: (Array.isArray(j.recommendedVideos) ? j.recommendedVideos : []).map(ytVid).filter(Boolean).slice(0, 24),
     });
   }
+  if (op === "channel" && url.searchParams.has("kind")) {      // "Load more" on a channel page: one page of videos or Shorts
+    if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    const token = (url.searchParams.get("token") || "").slice(0, 600);
+    if (token && !/^[ai]:[\w%=.\-]+$/.test(token)) return ytJsonRes({ error: "bad token" }, 400);
+    const r = await ytChannelMore(env, id, url.searchParams.get("kind") === "short" ? "short" : "long", token);
+    if (r.error) return ytJsonRes({ error: "unavailable", tried: r.error }, 502);
+    return ytJsonRes(r, 200, { "cache-control": "public, max-age=300" });
+  }
   if (op === "channel") {                       // newest videos of one channel, from YouTube's public feed
     if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
     // UULF = a channel's regular videos, UUSH = its Shorts (unofficial YouTube feeds), so each one can be labelled
@@ -530,7 +612,9 @@ async function ytApi(request, url, env) {
         problem = "YouTube doesn't list this channel";
       } catch (e) { problem = String(e && e.message || "YouTube API didn't answer"); }
     }
-    const j = await ytJson(env, "/api/v1/channels/" + id, 5000);     // backup: the public video servers
+    const sc = await ytScrapeChannel(id);                              // no key (or it failed): the public channel page
+    if (sc) return ytJsonRes(sc, 200, { "cache-control": "public, max-age=3600" });
+    const j = await ytJson(env, "/api/v1/channels/" + id, 5000);     // last backup: the public video servers
     if (!j) return ytJsonRes({ found: false, why: problem });
     const pic = list => {
       let u = String((Array.isArray(list) && list.length && (list[Math.min(list.length - 1, 3)] || {}).url) || "");
@@ -543,7 +627,12 @@ async function ytApi(request, url, env) {
   }
   if (op === "chpics") {                        // pictures for many channels at once (video cards, subscription list)
     const ids = (url.searchParams.get("ids") || "").split(",").filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 50);
-    if (!env.YT_API_KEY || !ids.length) return ytJsonRes({ pics: {} });
+    if (!ids.length) return ytJsonRes({ pics: {} });
+    if (!env.YT_API_KEY) {                      // no key: public channel pages, a few per request (Workers allow few outgoing requests)
+      const pics = {};
+      await Promise.all(ids.slice(0, 10).map(async k => { const c = await ytScrapeChannel(k); if (c && c.avatar) pics[k] = c.avatar; }));
+      return ytJsonRes({ pics }, 200, { "cache-control": "public, max-age=3600" });
+    }
     try {
       const pics = {};
       for (const [k, c] of await ytOfficial(env, ids)) if (c && c.avatar) pics[k] = c.avatar;
