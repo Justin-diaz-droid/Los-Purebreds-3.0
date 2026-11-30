@@ -373,6 +373,78 @@ function ytFeed(xml, ch) {
   })).filter(v => YT_ID.test(v.id));
 }
 
+// Official channel pictures and banners, from the YouTube Data API. Needs a secret named YT_API_KEY on the Worker.
+// One call covers up to 50 channels and costs 1 quota unit. Answers are remembered for 6 hours in this Worker instance.
+const ytChans = new Map();
+const ytImg = u => /^https:\/\/[\w.-]+\.(ggpht|googleusercontent)\.com\//.test(String(u || "")) ? String(u) : "";
+async function ytOfficial(env, ids) {
+  const now = Date.now(), want = ids.filter(id => !(ytChans.get(id)?.until > now));
+  if (want.length) {
+    const r = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics,brandingSettings&maxResults=50&id=" + want.join(","),
+      { headers: { "x-goog-api-key": String(env.YT_API_KEY).trim() }, signal: AbortSignal.timeout(6000) });
+    if (!r.ok) { try { await r.body?.cancel(); } catch (e) {} throw new Error("YouTube API " + r.status); }
+    const j = await r.json();
+    if (ytChans.size > 2000) ytChans.clear();
+    for (const c of j.items || []) {
+      const s = c.snippet || {}, t = s.thumbnails || {}, banner = ytImg(c.brandingSettings?.image?.bannerExternalUrl);
+      ytChans.set(c.id, { until: now + 21600000, data: {
+        found: true, name: String(s.title || "").slice(0, 80), handle: String(s.customUrl || "").replace(/^@/, "").slice(0, 60),
+        subs: +c.statistics?.subscriberCount || 0, videos: +c.statistics?.videoCount || 0, desc: String(s.description || "").slice(0, 3000),
+        avatar: ytImg((t.medium || t.high || t.default || {}).url), banner: banner ? banner + "=w1280" : "", items: [],
+      } });
+    }
+  }
+  return new Map(ids.map(id => [id, ytChans.get(id)?.data]));
+}
+
+// Videos from the official API, used when the YT_API_KEY secret is set. Lists by id or chart cost 1 quota unit;
+// searches are far more limited, so only searches a person typed use them. Answers are remembered to save quota.
+const ytMem = new Map();
+async function ytOfficialGet(env, what, params, keep = 3600000) {
+  const path = what + "?" + new URLSearchParams(params), hit = ytMem.get(path);
+  if (hit && hit.until > Date.now()) return hit.j;
+  const r = await fetch("https://www.googleapis.com/youtube/v3/" + path, { headers: { "x-goog-api-key": String(env.YT_API_KEY).trim() }, signal: AbortSignal.timeout(6000) });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || !j) throw new Error("YouTube API " + r.status + (j?.error?.errors?.[0]?.reason ? " " + String(j.error.errors[0].reason).slice(0, 40) : ""));
+  if (ytMem.size > 300) ytMem.clear();
+  ytMem.set(path, { j, until: Date.now() + keep });
+  return j;
+}
+function ytItem(v) {
+  if (!v || typeof v.id !== "string" || !YT_ID.test(v.id)) return null;
+  const s = v.snippet || {}, d = String(v.contentDetails?.duration || "").match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/) || [];
+  return { id: v.id, title: String(s.title || "").slice(0, 200), author: String(s.channelTitle || "").slice(0, 80),
+           len: (+d[1] || 0) * 86400 + (+d[2] || 0) * 3600 + (+d[3] || 0) * 60 + (+d[4] || 0), views: +v.statistics?.viewCount || 0,
+           live: s.liveBroadcastContent === "live", ch: String(s.channelId || "").slice(0, 30) };
+}
+const VPARTS = "snippet,contentDetails,statistics";
+// Popular videos of one category. depth 0 is the first 50, depth 1 the next 50, and so on.
+async function ytPopular(env, category, depth = 0) {
+  let token = "";
+  for (let i = 0; i <= depth; i++) {
+    const p = { part: VPARTS, chart: "mostPopular", regionCode: "US", maxResults: "50", videoCategoryId: category };
+    if (token) p.pageToken = token;
+    const j = await ytOfficialGet(env, "videos", p);
+    if (i === depth) return (j.items || []).map(ytItem).filter(Boolean);
+    token = j.nextPageToken; if (!token) return [];
+  }
+  return [];
+}
+async function ytSearch(env, q, page) {
+  let token = "", j;
+  for (let i = 1; i <= page; i++) {
+    const p = { part: "snippet", type: "video", maxResults: "50", regionCode: "US", safeSearch: "strict", q };
+    if (token) p.pageToken = token;
+    j = await ytOfficialGet(env, "search", p, 21600000);
+    token = j.nextPageToken; if (i < page && !token) return [];
+  }
+  const ids = (j.items || []).map(x => x.id?.videoId).filter(x => YT_ID.test(x || ""));
+  if (!ids.length) return [];
+  const full = await ytOfficialGet(env, "videos", { part: VPARTS, id: ids.join(",") }, 21600000);
+  return (full.items || []).map(ytItem).filter(Boolean);
+}
+const YT_CATS = ["20", "10", "24", "17", "23", "28", "1", "22", "26", "25", "2", "15"];
+
 async function ytApi(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "GET" && request.method !== "HEAD") return ytJsonRes({ error: "method" }, 405);
@@ -380,20 +452,46 @@ async function ytApi(request, url, env) {
   const id = url.searchParams.get("id") || "";
 
   if (op === "trending") {
-    const log = [], j = await ytJson(env, "/api/v1/trending?region=US", 7000, log);
+    let why = "YouTube: no YT_API_KEY secret on the Worker";
+    if (env.YT_API_KEY) {
+      try { return ytJsonRes({ items: await ytPopular(env, "0") }, 200, { "cache-control": "public, max-age=300" }); }
+      catch (e) { why = String(e.message); }
+    }
+    const log = [why], j = await ytJson(env, "/api/v1/trending?region=US", 7000, log);
     if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.map(ytVid).filter(Boolean).slice(0, 36) }, 200, { "cache-control": "public, max-age=300" });
+  }
+  if (op === "more") {                          // endless Home and Trending: popular videos, one category per page
+    if (!env.YT_API_KEY) return ytJsonRes({ error: "no key" }, 404);
+    const n = Math.min(60, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1)) - 1;
+    try {
+      let items = [];                           // some categories have no chart: step on to the next one
+      for (let i = 0; i < 3 && !items.length; i++) items = await ytPopular(env, YT_CATS[(n + i) % YT_CATS.length], Math.floor((n + i) / YT_CATS.length)).catch(e => { if (i === 2) throw e; return []; });
+      return ytJsonRes({ items });
+    } catch (e) { return ytJsonRes({ error: "unavailable", tried: [String(e.message)] }, 502); }
   }
   if (op === "search") {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
     if (!q) return ytJsonRes({ items: [] });
     const page = Math.min(20, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1));
-    const log = [], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q) + "&page=" + page, 7000, log);
+    let why = "YouTube: no YT_API_KEY secret on the Worker";
+    if (env.YT_API_KEY) {
+      if (url.searchParams.get("bg")) return ytJsonRes({ items: [] });     // background suggestions don't spend search quota
+      try { return ytJsonRes({ items: await ytSearch(env, q, Math.min(page, 5)) }); }
+      catch (e) { why = String(e.message); }
+    }
+    const log = [why], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q) + "&page=" + page, 7000, log);
     if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
   }
   if (op === "video") {
     if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    if (env.YT_API_KEY) {                       // details from YouTube; the page then plays it in YouTube's own player
+      try {
+        const v = (await ytOfficialGet(env, "videos", { part: VPARTS, id })).items?.[0];
+        if (v) { const i = ytItem(v); return ytJsonRes({ id, description: String(v.snippet?.description || "").slice(0, 5000), title: i.title, author: i.author, ch: i.ch, len: i.len, live: i.live, streams: [], related: [] }); }
+      } catch (e) {}
+    }
     const log = [];
     let j = await ytJson(env, "/api/v1/videos/" + id + "?fields=title,author,lengthSeconds,liveNow,formatStreams,recommendedVideos,description", 5000, log);
     if (!j || typeof j !== "object" || j.error) j = await ytJson(env, "/api/v1/videos/" + id, 5000, log);   // some servers dislike ?fields=
@@ -424,8 +522,16 @@ async function ytApi(request, url, env) {
   }
   if (op === "chinfo") {                        // channel picture, banner and numbers (only the video servers have these)
     if (!/^UC[\w-]{22}$/.test(id)) return ytJsonRes({ error: "bad id" }, 400);
-    const j = await ytJson(env, "/api/v1/channels/" + id, 5000);
-    if (!j) return ytJsonRes({ found: false });
+    let problem = "no YT_API_KEY secret on the Worker";
+    if (env.YT_API_KEY) {
+      try {
+        const c = (await ytOfficial(env, [id])).get(id);
+        if (c) return ytJsonRes(c, 200, { "cache-control": "public, max-age=3600" });
+        problem = "YouTube doesn't list this channel";
+      } catch (e) { problem = String(e && e.message || "YouTube API didn't answer"); }
+    }
+    const j = await ytJson(env, "/api/v1/channels/" + id, 5000);     // backup: the public video servers
+    if (!j) return ytJsonRes({ found: false, why: problem });
     const pic = list => {
       let u = String((Array.isArray(list) && list.length && (list[Math.min(list.length - 1, 3)] || {}).url) || "");
       if (u.startsWith("//")) u = "https:" + u;
@@ -434,6 +540,15 @@ async function ytApi(request, url, env) {
     return ytJsonRes({ found: true, name: String(j.author || "").slice(0, 80), handle: String(j.authorHandle || (j.authorUrl || "").split("/@")[1] || "").replace(/^@/, "").slice(0, 60),
       subs: +j.subCount || 0, desc: String(j.description || "").slice(0, 3000), avatar: pic(j.authorThumbnails), banner: pic(j.authorBanners),
       items: (Array.isArray(j.latestVideos) ? j.latestVideos : []).map(ytVid).filter(Boolean).slice(0, 60) }, 200, { "cache-control": "public, max-age=600" });
+  }
+  if (op === "chpics") {                        // pictures for many channels at once (video cards, subscription list)
+    const ids = (url.searchParams.get("ids") || "").split(",").filter(x => /^UC[\w-]{22}$/.test(x)).slice(0, 50);
+    if (!env.YT_API_KEY || !ids.length) return ytJsonRes({ pics: {} });
+    try {
+      const pics = {};
+      for (const [k, c] of await ytOfficial(env, ids)) if (c && c.avatar) pics[k] = c.avatar;
+      return ytJsonRes({ pics }, 200, { "cache-control": "public, max-age=3600" });
+    } catch (e) { return ytJsonRes({ pics: {} }); }
   }
   if (op === "thumb") {
     if (!YT_ID.test(id)) return new Response("bad id", { status: 400, headers: CORS });

@@ -43,7 +43,30 @@ All of this lives in `<style id="v3-css">` / `<script id="v3-js">` at the end of
 
 ## Loading and sign-in screens
 
-The loading screen (LP circle, progress bar, percent, Cancel) and the rest of the old Pixel-style sign-in screens (Get started, login, errors) now use the same dark look as Welcome back. It is the `.root[data-ld]` block in the `px-flow` script's CSS; 
+The loading screen (LP circle, progress bar, percent, Cancel) and the rest of the old Pixel-style sign-in screens (Get started, login, errors) now use the same dark look as Welcome back.
+
+**One sign-in UI.** Every sign-in screen is now drawn by `<script id="v3-js">` (`window.__pbStart`). The old Pixel screens in `<script id="px-flow">` (Get started with the clock, Enter room code, username/password, "Welcome to Los Purebreds") are no longer shown; px-flow only draws the loading bar and hands everything else to `__pbStart`. Which screen appears:
+
+| Device state | Screen |
+| --- | --- |
+| No room code / no name / setup requested | First-run setup (3 steps) |
+| Room code + name + saved password | Welcome back card |
+| Room code + name, **no** saved password | Plain "Sign in" form (this case used to fall through to the old Get started screen) |
+| Join failed (wrong password, kicked, lost connection) | Welcome back card or Sign in form **with the error shown**, plus "Continue without chat (view only)" for connection errors |
+
+The old px-flow screens remain in the file only as a fallback if v3-js fails to load (`__pbStartReady` is never set).
+
+## Chromebook mode (Lenovo 500e Chromebook 2nd / 3rd gen and similar)
+
+Automatic on ChromeOS (screen up to 1600 px). Settings → Advanced → **Chromebook mode** can set Auto / On / Off, and `?cb=1` / `?cb=0` on the address does the same (remembered as `pb_cb`). Code: `<script id="cb-detect">` (head), `<style id="cb-css">` / `<script id="cb-js">` (end of body), plus the font loader in the head. It sets `<html class="cb">`.
+
+Target hardware: 11.6" 1366x768 touchscreen, 360-degree hinge (laptop / tablet / tent / stand), pen, Celeron N4100-class (Gen 2) or N4500 / N5100 (Gen 3), 4-8 GB RAM, eMMC storage.
+
+- **Lighter to run:** no backdrop blur anywhere; only the three UI font families load at start (the ~100 decorative fonts wait 25 s of idle time, Noto Color Emoji is skipped because ChromeOS has it); pictures decode off the main thread.
+- **Touch / tablet mode:** no tap delay, bigger tap targets, no swipe-back or pull-to-refresh by accident, and the viewport meta has `interactive-widget=resizes-content` so the on-screen keyboard resizes the page and the focused field is scrolled into view.
+- **Pen:** on the Drawing Board a resting palm or extra finger is ignored while the pen is touching or hovering.
+- **Small screen:** the start screens compact themselves when the window is 820 px tall or less (a 1366x768 Chromebook has about 650 px under the shelf and tab strip).
+ It is the `.root[data-ld]` block in the `px-flow` script's CSS; 
 
 
 ## Canvas Account picture
@@ -210,3 +233,11 @@ Code: `<style id="ptlib-css">` / `<script id="ptlib-js">` in `source/index.html`
 - **Shorts:** searches for videos up to 3 minutes tagged `#shorts` (some may not be vertical). Swipe, scroll, arrow keys or the buttons change video.
 - **Layout:** brand header and side menu. The header font (Oswald) loads from Google Fonts, with a narrow system font as backup.
 - **Feed:** videos of 60 seconds or less (or up to 3 minutes tagged `#shorts`) are kept out of the video grid and shown in a Shorts row after the first 6 videos, then every 12.
+
+## Official channel pictures and banners
+
+PureTube gets these from the YouTube Data API. In Google Cloud, enable **YouTube Data API v3** and create an API key restricted to that API.
+In Cloudflare, open the Worker, then **Settings → Variables and Secrets**, and add a **Secret** named `YT_API_KEY`. Never commit the key to this repo.
+
+The same key also loads Home, Trending, Load more, search and video descriptions. Without it PureTube relies on public Invidious servers, which often refuse requests.
+Searches have a small daily limit on a free key, so only searches you type use it. With the key, videos play in YouTube's own embedded player.

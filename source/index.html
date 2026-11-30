@@ -21,7 +21,20 @@ html.autoload.al-out #autoload{opacity:0;pointer-events:none}
 if(L.getItem("pb_sb_optin")!=="1"){L.setItem("pb_sb_optin","1");L.setItem("hide_sb","1");}
 if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getItem("pb_pwh")&&(L.getItem("chat_usr")||"User")!=="User")d.classList.add("autoload");}catch(e){}})();</script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<script id="cb-detect">
+/* Chromebook mode: automatic on ChromeOS (Lenovo 500e Chromebook 2nd / 3rd gen: 11.6" 1366x768 touch, 360-degree hinge, pen, Celeron, 4-8 GB RAM, eMMC).
+   Settings > Advanced > Chromebook mode can force it On / Off; ?cb=1 or ?cb=0 in the address does the same. */
+(function(){try{
+  var q=location.search,m="";try{m=localStorage.getItem("pb_cb")||""}catch(e){}
+  if(/[?&]cb=1\b/.test(q))m="1";else if(/[?&]cb=0\b/.test(q))m="0";
+  try{if(/[?&]cb=[01]\b/.test(q))localStorage.setItem("pb_cb",m)}catch(e){}
+  var cros=/\bCrOS\b/.test(navigator.userAgent)&&Math.max(screen.width,screen.height)<=1600;
+  var on=m==="1"||(m!=="0"&&cros);
+  window.__CB=on;
+  if(on)document.documentElement.classList.add("cb");
+}catch(e){}})();
+</script>
 <script id="watch-dbg-js">
 (function(){
   try{
@@ -82,9 +95,16 @@ if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getIt
     "https://fonts.googleapis.com/css2?family=PT+Serif&family=EB+Garamond&family=Libre+Baskerville&family=Crimson+Text&family=Spectral&family=Cormorant+Garamond&family=Zilla+Slab&family=Alfa+Slab+One&family=Source+Code+Pro&family=Fira+Code&family=Space+Mono&family=Courier+Prime&display=swap",
     "https://fonts.googleapis.com/css2?family=Amatic+SC&family=Pangolin&family=Handlee&family=Gochi+Hand&family=Sacramento&family=Great+Vibes&family=Courgette&family=Cookie&display=swap"
   ];
+  function sheets(list){ list.forEach(function(h){ var l = document.createElement("link"); l.rel = "stylesheet"; l.href = h; document.head.appendChild(l); }); }
   function go(){
     var sc = document.createElement("script"); sc.async = true; sc.src = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"; document.head.appendChild(sc);
-    FONTS.forEach(function(h){ var l = document.createElement("link"); l.rel = "stylesheet"; l.href = h; document.head.appendChild(l); });
+    if(!window.__CB){ sheets(FONTS); return; }
+    /* Chromebook (4 GB RAM, eMMC): skip Noto Color Emoji (ChromeOS already has it), load Roboto Flex, Google Sans Flex and the Inter group now, the rest after 25 s */
+    sheets([FONTS[9], FONTS[10], FONTS[12]]);
+    setTimeout(function(){
+      var rest = function(){ sheets(FONTS.filter(function(h, i){ return i > 0 && i !== 9 && i !== 10 && i !== 12; })); };
+      if(window.requestIdleCallback) requestIdleCallback(rest, { timeout: 10000 }); else rest();
+    }, 25000);
   }
   var later = function(){ setTimeout(go, 1500); };   // wait a moment after load so a slow device paints the page first
   if(document.readyState === "complete") later(); else window.addEventListener("load", later);
@@ -9676,7 +9696,9 @@ setInterval(function(){if(!document.hidden)tbtick()},1000);tbtick();
 function scr(icon,title,body,left,right){app.innerHTML='<div class="screen">'+icon+'<h1>'+title+'</h1>'+body+'</div><div class="bar">'+(left||"<span></span>")+(right||"")+'</div>'}
 function savedName(){var n=ls("chat_usr");return n&&n!=="User"?n:""}
 function gateOpen(){return gate.style.display==="none"||gate.classList.contains("leaving")}
-function showOv(){shown=true;H.classList.add("px-on");host.style.display="block";root.style.opacity=1}
+function showOv(){shown=true;H.classList.add("px-on");host.style.display="block";root.style.opacity=1;root.style.background=""}
+/* keeps the old gate hidden and shows a plain dark page; the new start screens (v3-js) sit on top of it */
+function blank(){clearInterval(tm);shown=true;H.classList.add("px-on");host.style.display="block";root.style.opacity=1;root.style.background="#0e0e10";app.innerHTML=""}
 function hideOv(){shown=false;H.classList.remove("px-on");root.style.opacity=0;setTimeout(function(){if(!shown)host.style.display="none"},320)}
 function go(n){clearInterval(tm);({welcome:welcome,code:codeS,intro:intro,user:userS,passIntro:passIntro,pass:passS,done:done,login:login})[n]()}
 
@@ -9763,6 +9785,7 @@ function passS(){
 }
 function done(){scr(ic.ok,"You’re all set","<p>Welcome to Los Purebreds.</p>","",'<button class="pill" id="n">Continue</button>');$("#n").onclick=function(){go("login")}}
 function login(){
+ if(window.__pbStart){var e0=S.err;S.err="";blank();window.__pbStart({err:e0});return}   /* one login UI: the new one. The old screen below is only a fallback if v3-js failed to load. */
  var saved=!!ls("pb_pwh")&&!S.pass,err=S.err;S.err="";
  scr(ic.hi,"Welcome to Los Purebreds",'<p class="dim">'+(saved?"Your password is saved on this device. Just press continue.":"Your username and password are filled in. Just press continue.")+'</p><input class="f" id="u" maxlength="12" autocomplete="username" placeholder="Username" value="'+esc(S.user)+'"><input class="f" id="p" type="password" autocomplete="current-password" placeholder="'+(saved?"Saved on this device":"Password")+'" value="'+esc(S.pass)+'"><div class="err" id="e">'+esc(err)+'</div>','<button class="link" id="b">Back</button>','<button class="pill" id="n">Continue</button>');
  if(err&&CONN_RE.test(err))addOfflineBtn();
@@ -9802,7 +9825,9 @@ new MutationObserver(function(){
  if(!shown&&!gateOpen()&&!window.__entering){var m=(G("gerr").textContent||"").trim();S.err=(m&&m!=="Connecting…")?m:"";S.fresh=false;S.pass="";S.user=savedName()||S.user;showOv();login()}
 }).observe(gate,{attributes:true,attributeFilter:["style","class"]});
 /* start: returning members who are auto-signing-in go straight to the loading bar */
-skin();if(H.classList.contains("autoload"))loadScr(true);else welcome();
+skin();
+if(H.classList.contains("autoload"))loadScr(true);
+else{blank();window.addEventListener("load",function(){setTimeout(function(){if(!window.__pbStartReady&&!D.getElementById("pbs-host"))welcome()},1500)})}   /* old Get started screen only if the new start screens never appeared */
 })();
 </script>
 <!-- =====================  RESPONSIVE FIX: no clipping on small windows, emoji-only tabs, phone-friendly header  ===================== -->
@@ -14000,7 +14025,7 @@ body.in-home #home{display:flex}
   }
   function why(e){
     if(e && e.kind === "noworker") return "This site's Worker doesn't have the PureTube routes yet. Deploy the new src/worker.js (npx wrangler deploy), then reload.";
-    if(e && e.kind === "upstream") return "The Worker is running, but no Invidious server gave it any data" + (e.tried && e.tried.length ? " (" + e.tried.join(", ") + ")" : "") + ". Public servers often block or limit this; the README explains how to use your own.";
+    if(e && e.kind === "upstream") return "The Worker is running, but no video source gave it any data" + (e.tried && e.tried.length ? " (" + e.tried.join(", ") + ")" : "") + ". Adding a YouTube API key to the Worker (see the README) fixes this.";
     return "Couldn't reach the Worker. Check your connection and try again.";
   }
 
@@ -14034,6 +14059,7 @@ body.in-home #home{display:flex}
     const th = el("div", "ut-th"), im = el("img"); im.loading = "lazy"; im.alt = ""; im.src = API + "thumb?id=" + encodeURIComponent(v.id); im.onerror = () => { im.onerror = null; im.src = "https://i.ytimg.com/vi/" + encodeURIComponent(v.id) + "/mqdefault.jpg"; }; th.appendChild(im);
     if(v.live) th.appendChild(el("span", "ut-dur live", "LIVE")); else if(v.len) th.appendChild(el("span", "ut-dur", fmtLen(v.len)));
     const tx = el("div", "ut-tx"), info2 = el("div", "ut-info"); tx.append(el("div", "ut-ti", v.title), el("div", "ut-ch", v.author || ""), el("div", "ut-ch", fmtViews(v.views))); info2.append(el("span", "ut-av", (v.author || "?").trim().charAt(0).toUpperCase()), tx); c.append(th, info2);
+    if(v.ch) c.dataset.ch = v.ch;
     if(v.ch) info2.querySelectorAll(".ut-av, .ut-ch:first-of-type, .ut-ti + .ut-ch").forEach(x => { x.classList.add("pt-link"); x.onclick = e => { if(!hook.channel) return; e.stopPropagation(); hook.channel(v.ch, v.author); }; });
     const go = () => open(v.id, v);
     c.onclick = go; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } };
@@ -14161,6 +14187,8 @@ body.in-home #home{display:flex}
 #utview .pt-rm{margin:2px 0 0}
 #utview .pt-more{display:block;margin:22px auto 0}
 #utview .pt-more[hidden]{display:none}
+#utview .ut-av{overflow:hidden}
+#utview .ut-av img{width:100%;height:100%;object-fit:cover}
 /* channel pages and subscription list */
 #utview .pt-link{cursor:pointer}
 #utview .pt-link:hover{text-decoration:underline}
@@ -14424,7 +14452,7 @@ body.in-home #home{display:flex}
     const seeds = shuffle(liked().slice(0, 6).concat(history().slice(0, 6)).map(e => e.v)).slice(0, 3);
     const topics = Array.from(T.wd).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
     const jobs = seeds.map(v => P.api("video?id=" + v.id).then(j => j.related || []));
-    shuffle(topics).slice(0, 2).forEach(t => jobs.push(P.api("search?q=" + encodeURIComponent(t)).then(j => j.items || [])));
+    shuffle(topics).slice(0, 2).forEach(t => jobs.push(P.api("search?q=" + encodeURIComponent(t) + "&bg=1").then(j => j.items || [])));
     if(subs().length) jobs.push(subVideos(10).then(r => r.items));
     jobs.push(P.api("trending").then(j => (j.items || []).slice(0, seeds.length || subs().length ? 8 : 36)));
     const arrived = [], all = Promise.allSettled(jobs.map(j => j.then(items => { arrived.push(...items); return items; })));
@@ -14461,9 +14489,16 @@ body.in-home #home{display:flex}
     return loading = loading || (async () => {
       const T = taste(), mine = Array.from(T.wd).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
       const q = shuffle(mine).slice(0, 2).concat(shuffle(TOPICS.slice()).slice(0, 2));
-      const got = await Promise.allSettled(q.map(t => P.api("search?q=" + encodeURIComponent(t + " #shorts")).then(j => j.items || [])));
       const have = new Set(reel.map(v => v.id));
-      const add = rank(got.flatMap(g => g.status === "fulfilled" ? g.value : []).filter(v => v.len > 0 && v.len <= 180 && !have.has(v.id)));
+      const popular = await P.api("trending").then(j => j.items || []).catch(() => []);
+      const chans = shuffle(Array.from(new Set(subs().map(c => c.id).concat(popular.map(v => v.ch)).filter(Boolean)))).slice(0, 8);
+      let got = await Promise.allSettled(chans.map(c => P.api("channel?id=" + encodeURIComponent(c)).then(j => (j.items || []).filter(v => v.short).slice(0, 6))));
+      let found = got.flatMap(g => g.status === "fulfilled" ? g.value : []).filter(v => !have.has(v.id));
+      if(!found.length){
+        got = await Promise.allSettled(q.map(t => P.api("search?q=" + encodeURIComponent(t + " #shorts") + "&bg=1").then(j => j.items || [])));
+        found = got.flatMap(g => g.status === "fulfilled" ? g.value : []).filter(v => v.len > 0 && v.len <= 180 && !have.has(v.id));
+      }
+      const add = rank(found);
       reel.push(...add);
       if(!add.length){ const bad = got.find(g => g.status === "rejected"); if(bad) throw bad.reason; }
     })().finally(() => loading = null);
@@ -14633,8 +14668,8 @@ body.in-home #home{display:flex}
 
   /* ---- endless scrolling for Home, Trending and search: more search pages are added under what is already there ---- */
   const more = el("button", "ut-btn pt-more", "Load more"); more.type = "button"; $$("ut-home").appendChild(more);
-  let query = "", page = 0, gen = 0, busy = false, dry = 0, queue = [];
-  function resetMore(){ pool = []; used = new Set(); nextRow = FIRST; gen++; page = 0; dry = 0; busy = false; queue = []; more.textContent = "Load more"; more.disabled = false; }
+  let chart = 0, query = "", page = 0, gen = 0, busy = false, dry = 0, queue = [];
+  function resetMore(){ pool = []; used = new Set(); nextRow = FIRST; gen++; chart = 0; page = 0; dry = 0; busy = false; queue = []; more.textContent = "Load more"; more.disabled = false; }
   const endless = () => { const m = P.mode(); return m === "foryou" || m === "trending" || m === "search"; };
   function nextQuery(){
     if(P.mode() === "search") return { q: query, page: ++page + 1 };
@@ -14649,7 +14684,13 @@ body.in-home #home{display:flex}
     if(busy || !endless() || home.hidden || !P.grid.querySelector(".ut-card")) return;
     const my = gen; busy = true; more.disabled = true; more.textContent = "Loading…";
     try{
-      const n = nextQuery(), j = await P.api("search?q=" + encodeURIComponent(n.q) + "&page=" + n.page);
+      const n = nextQuery();
+      const search = () => P.api("search?q=" + encodeURIComponent(n.q) + "&page=" + n.page);
+      let j;
+      if(P.mode() === "search") j = await search();
+      else{                                                   // popular videos first; without an API key, search pages as before
+        try{ j = await P.api("more?page=" + (++chart)); }catch(e){ j = await search(); }
+      }
       if(my !== gen) return;
       const have = new Set(Array.from(P.grid.querySelectorAll(".ut-card"), c => c.dataset.id));
       let add = (j.items || []).filter(v => !have.has(v.id) && !(D.r[v.id] && D.r[v.id].r === -1));
@@ -14705,7 +14746,7 @@ body.in-home #home{display:flex}
     relList.replaceChildren(); relChips.replaceChildren(); addRelated(v.id, local); if(!rel.length) drawRelated();
     const q = words(v.title).slice(0, 5).join(" ");
     const jobs = [];
-    if(q) jobs.push(P.api("search?q=" + encodeURIComponent(q)).then(j => addRelated(v.id, j.items)));
+    if(q) jobs.push(P.api("search?q=" + encodeURIComponent(q) + "&bg=1").then(j => addRelated(v.id, j.items)));
     if(v.ch) jobs.push(P.api("channel?id=" + encodeURIComponent(v.ch)).then(j => {
       addRelated(v.id, j.items);
       const same = (j.items || []).find(x => x.id === v.id);
@@ -14769,8 +14810,25 @@ body.in-home #home{display:flex}
     if(chTab === "shorts" && list.length){ const strip = shortsRow(list); strip.classList.add("wrap"); grid.appendChild(strip); }
     else if(list.length) grid.append(...list.map(P.card));
     else grid.appendChild(el("div", "ut-msg", failed ? "This channel couldn't be loaded. Try again later." : "No recent " + chTab + " to show."));
-    chPage.replaceChildren(banner, head, tabsRow, sorts, grid, el("div", "pt-chnote", items.length ? "Shows this channel's recent uploads only." : ""));
+    chPage.replaceChildren(banner, head, tabsRow, sorts, grid, el("div", "pt-chnote", [items.length && "Shows this channel's recent uploads only.", !info.found && info.why && "Picture and banner unavailable: " + info.why + "."].filter(Boolean).join(" ")));
   }
+  /* official pictures on video cards: collect the channels on screen and ask for up to 50 at a time */
+  let picTimer = 0; const picAsked = new Set();
+  function paintCards(){
+    const need = [];
+    view.querySelectorAll(".ut-card[data-ch]").forEach(c => {
+      const id = c.dataset.ch, a = c.querySelector(".ut-av"); if(!a || a.dataset.done) return;
+      if(pics[id]){ a.dataset.done = 1; const i = el("img"); i.referrerPolicy = "no-referrer"; i.alt = ""; i.onload = () => a.replaceChildren(i); i.src = pics[id]; }
+      else if(!picAsked.has(id) && need.length < 50 && !need.includes(id)) need.push(id);
+    });
+    if(!need.length) return;
+    need.forEach(id => picAsked.add(id));
+    plainApi("chpics?ids=" + need.join(",")).then(j => {
+      Object.assign(pics, j.pics || {}); const keys = Object.keys(pics); keys.slice(0, Math.max(0, keys.length - 300)).forEach(k => delete pics[k]);
+      put("pt_av", pics); paintCards();
+    }).catch(() => need.forEach(id => picAsked.delete(id)));
+  }
+  new MutationObserver(() => { clearTimeout(picTimer); picTimer = setTimeout(paintCards, 150); }).observe($$("ut-scroll"), { childList: true, subtree: true });
   /* subscriptions listed in the side menu (wide screens) and across the top of the Subscriptions page */
   const side2 = el("div", "pt-subs"); tabs.appendChild(side2);
   let allSubs = false;
@@ -22312,13 +22370,24 @@ html body #stg.sx .sx-ic{display:none}
   }
 
   /* ================= START SCREENS ================= */
-  var name=ls("chat_usr"),hasName=name&&name!=="User",hasCode=ls("pb_code")===RC;
-  if(H.classList.contains("autoload"))return start(false);
-  var wiz=ls("pb_wizard")==="1"||!hasCode||!hasName,back=hasCode&&hasName&&!!ls("pb_pwh")&&!wiz;
-  start(wiz?"wiz":back?"back":false);
-  function start(mode){
-    if(D.readyState==="loading")D.addEventListener("DOMContentLoaded",settings);else settings();
+  var name,hasName,hasCode,setDone=false,CONN=/couldn.t (connect|join)|can.t reach|isn.t responding|not responding|disconnected from the room|went offline/i;
+  function read(){name=ls("chat_usr");hasName=!!name&&name!=="User";hasCode=ls("pb_code")===RC}
+  /* wiz = first-run setup, back = Welcome back card, in = plain sign-in (name is known but no saved password, or the saved one was refused) */
+  function pickMode(err){
+    read();
+    if(ls("pb_wizard")==="1"||!hasCode||!hasName)return "wiz";
+    if(!ls("pb_pwh"))return "in";
+    return (err&&!CONN.test(err))?"in":"back";
+  }
+  /* The old Pixel sign-in screens (px-flow) hand every sign-in screen to this, so there is only ONE login UI. */
+  window.__pbStart=function(o){o=o||{};var old=D.getElementById("pbs-host");if(old)old.remove();start(pickMode(o.err||""),o.err||"")};
+  window.__pbStartReady=true;
+  if(H.classList.contains("autoload"))start(false);
+  else start(pickMode(""),"");
+  function start(mode,err){
+    if(!setDone){setDone=true;if(D.readyState==="loading")D.addEventListener("DOMContentLoaded",settings);else settings()}
     if(!mode)return;
+    read();
     var host=D.createElement("div");host.id="pbs-host";var sh=host.attachShadow({mode:"open"});
     sh.innerHTML="<style>*{box-sizing:border-box}:host{all:initial}.r{position:absolute;inset:0;overflow:auto;color:#f2f2f4;font-family:Inter,-apple-system,'Segoe UI',Roboto,sans-serif;background:radial-gradient(120% 60% at 50% 0,#16213a,#0e0e10 60%) #0e0e10;display:flex;flex-direction:column;align-items:center;padding:clamp(24px,8vh,110px) 20px 28px}"+
     ".lg{flex:none;width:128px;height:128px;border-radius:50%;background:#1f6feb;display:grid;place-items:center;font-size:48px;font-weight:700;margin-bottom:28px}h1{margin:0;font-size:clamp(34px,6vw,52px)}.sub{color:#9a9aa3;font-size:18px;margin:10px 0 40px;text-align:center}"+
@@ -22332,23 +22401,26 @@ html body #stg.sx .sx-ic{display:none}
     ".th div{flex:1;padding:24px;display:flex;flex-direction:column;gap:14px}.th b{display:block;height:24px;border-radius:12px;width:60%}.th b.m{background:#1f6feb;width:64%;align-self:flex-end}.th span{padding:20px 24px;background:#1b1b1d;color:#f2f2f4}"+
     ".sg{display:flex;padding:8px;border:2px solid #2c2c30;border-radius:28px;background:#151517;width:min(1140px,100%)}.sg button{flex:1;border:0;background:none;color:#d8d8de;font:600 26px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:22px;border-radius:20px;cursor:pointer}.sg button.on{background:#1f6feb;color:#fff}"+
     ".ft{display:flex;justify-content:space-between;margin-top:44px}.bk{border:2px solid #34343a;background:none;color:#fff;font:700 24px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:26px 36px;border-radius:20px;cursor:pointer}.ft .btn{width:360px}h3{font-size:22px;color:#c9c9d0;margin:0 0 14px}"+
-    "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg button{font-size:17px;padding:16px 6px}}</style><div class=\"r\" id=\"r\"></div>";
+    "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg button{font-size:17px;padding:16px 6px}}"+
+    "@media(min-width:701px) and (max-height:820px){.r{padding-top:18px}.lg{width:84px;height:84px;font-size:32px;margin-bottom:14px}.sub{margin:6px 0 20px}.cd{padding:34px;gap:14px}.av{width:96px;height:96px;font-size:36px}.w h1{margin:18px 0 6px}.g{margin:20px 0}.ft{margin-top:22px}.btn{padding:22px}.bk{padding:20px 30px}.th{height:220px}}.btn,.chip,.bk,.lk,.sg button,.th{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style><div class=\"r\" id=\"r\"></div>";
     var r=sh.getElementById("r");D.body.appendChild(host);
     function $(s){return sh.querySelector(s)}
     function close(){host.remove()}
     function chips(cur){return LAYS.map(function(l){return "<button type=\"button\" class=\"chip"+(cur===l[0]?" on":"")+"\" data-v=\""+l[0]+"\">"+(l[0]==="lp"?"Purebred":l[1])+" Layout</button>"}).join("")}
     if(mode==="back"){
       var lay=curLayout(),on=ls("pb_last_online");
-      r.innerHTML="<div class=\"lg\">LP</div><h1>Los Purebreds</h1><div class=\"sub\">Room code remembered on this device</div><div class=\"cd\"><div class=\"av\"></div><h2></h2><div class=\"mu\">"+(on?on+" online last time":"Ready when you are")+"</div><button class=\"btn\" id=\"go\">Continue</button><label class=\"ck\"><input type=\"checkbox\" id=\"au\">Sign me in automatically</label><button class=\"lk\" id=\"sw\">Not you? Switch account</button></div><div class=\"ch\" id=\"ch\">"+chips(lay)+"</div><div class=\"ver\">Version 3.0</div>";
+      r.innerHTML="<div class=\"lg\">LP</div><h1>Los Purebreds</h1><div class=\"sub\">Room code remembered on this device</div><div class=\"cd\"><div class=\"av\"></div><h2></h2><div class=\"mu\">"+(on?on+" online last time":"Ready when you are")+"</div>"+(err?"<div class=\"er\" id=\"er\"></div>":"")+"<button class=\"btn\" id=\"go\">Continue</button><label class=\"ck\"><input type=\"checkbox\" id=\"au\">Sign me in automatically</label><button class=\"lk\" id=\"sw\">Not you? Switch account</button>"+(err&&CONN.test(err)?"<button class=\"lk\" id=\"of\" style=\"font-size:18px;margin:0\">Continue without chat (view only)</button>":"")+"</div><div class=\"ch\" id=\"ch\">"+chips(lay)+"</div><div class=\"ver\">Version 3.0</div>";
       $(".av").textContent=name.charAt(0).toUpperCase();$("h2").textContent="Welcome back, "+name;$("#au").checked=ls("pb_autologin")==="1";
       $("#au").onchange=function(){st("pb_autologin",this.checked?"1":"0")};
       $("#ch").onclick=function(e){var b=e.target.closest("[data-v]");if(!b)return;applyLayout(b.dataset.v);[].forEach.call($("#ch").children,function(c){c.classList.toggle("on",c===b)})};
       $("#go").onclick=function(){close();if(window.__pbSignIn)window.__pbSignIn()};
+      if(err)$("#er").textContent=err;
+      if($("#of"))$("#of").onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};
       $("#sw").onclick=function(){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload()};
       return;
     }
     /* first run: 1 room code, 2 account, 3 pick a look */
-    var S={step:hasCode?2:1,user:hasName?name:"",pass:"",have:false,theme:"imessage",lay:curLayout()};
+    var S={step:hasCode?2:1,user:hasName?name:"",pass:"",have:mode==="in",signin:mode==="in",err:err||"",theme:"imessage",lay:curLayout()};
     function bar(n){return "<div class=\"st\"><i class=\""+(n>=1?"on":"")+"\"></i><i class=\""+(n>=2?"on":"")+"\"></i><i class=\""+(n>=3?"on":"")+"\"></i>Step "+n+" of 3</div>"}
     function show(){
       var n=S.step;
@@ -22357,10 +22429,12 @@ html body #stg.sx .sx-ic{display:none}
         var go=function(){if($("#a").value.trim().toLowerCase()!==RC.toLowerCase()){$("#e").textContent="That room code isn\u2019t right. Check it and try again.";return}st("pb_code",RC);S.step=2;show()};
         $("#n").onclick=go;$("#a").onkeydown=function(e){if(e.key==="Enter")go()};setTimeout(function(){$("#a").focus()},50);
       }else if(n===2){
-        r.innerHTML="<div class=\"w\">"+bar(2)+"<h1>"+(S.have?"Sign in":"Create your account")+"</h1><div class=\"mu\">"+(S.have?"Use the name and password you already have.":"Others will see this name in the chat. The password protects it.")+"</div><input class=\"f\" id=\"u\" maxlength=\"12\" placeholder=\"Username\" autocomplete=\"username\"><input class=\"f\" id=\"p\" type=\"password\" placeholder=\"Password\" autocomplete=\""+(S.have?"current":"new")+"-password\">"+(S.have?"":"<input class=\"f\" id=\"p2\" type=\"password\" placeholder=\"Confirm password\" autocomplete=\"new-password\">")+"<div class=\"er\" id=\"e\"></div><button class=\"lk\" id=\"h\" style=\"font-size:18px;margin:0\">"+(S.have?"I need a new account":"I already have an account")+"</button><div class=\"ft\"><button class=\"bk\" id=\"b\">Back</button><button class=\"btn\" id=\"n\">Continue</button></div></div>";
+        r.innerHTML="<div class=\"w\">"+(S.signin?"":bar(2))+"<h1>"+(S.have?"Sign in":"Create your account")+"</h1><div class=\"mu\">"+(S.have?"Use the name and password you already have.":"Others will see this name in the chat. The password protects it.")+"</div><input class=\"f\" id=\"u\" maxlength=\"12\" placeholder=\"Username\" autocomplete=\"username\"><input class=\"f\" id=\"p\" type=\"password\" placeholder=\"Password\" autocomplete=\""+(S.have?"current":"new")+"-password\">"+(S.have?"":"<input class=\"f\" id=\"p2\" type=\"password\" placeholder=\"Confirm password\" autocomplete=\"new-password\">")+"<div class=\"er\" id=\"e\"></div><button class=\"lk\" id=\"h\" style=\"font-size:18px;margin:0\">"+(S.have?"I need a new account":"I already have an account")+"</button><div class=\"ft\"><button class=\"bk\" id=\"b\">"+(S.signin?"Switch account":"Back")+"</button><button class=\"btn\" id=\"n\">"+(S.signin?"Sign in":"Continue")+"</button></div></div>";
         $("#u").value=S.user;var save2=function(){S.user=$("#u").value.trim();S.pass=$("#p").value};
-        $("#h").onclick=function(){save2();S.have=!S.have;show()};$("#b").onclick=function(){save2();S.step=1;show()};
-        var go2=function(){save2();var e=$("#e");if(S.user.length<2)return e.textContent="Use at least 2 characters for the username.";if(S.pass.length<4)return e.textContent="Use at least 4 characters for the password.";if(!S.have&&S.pass!==$("#p2").value)return e.textContent="Passwords don\u2019t match. Try again.";S.step=3;show()};
+        $("#h").onclick=function(){save2();S.have=!S.have;S.signin=false;show()};
+        $("#b").onclick=function(){save2();if(S.signin){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload();return}S.step=1;show()};
+        if(S.err){$("#e").textContent=S.err;if(CONN.test(S.err)){var ob=D.createElement("button");ob.className="lk";ob.style.cssText="font-size:18px;margin:0";ob.textContent="Continue without chat (view only)";ob.onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};$("#e").after(ob)}S.err=""}
+        var go2=function(){save2();var e=$("#e");if(S.user.length<2)return e.textContent="Use at least 2 characters for the username.";if(S.pass.length<4)return e.textContent="Use at least 4 characters for the password.";if(!S.have&&S.pass!==$("#p2").value)return e.textContent="Passwords don\u2019t match. Try again.";if(S.signin){S.signin=false;close();if(window.__pbJoin)window.__pbJoin(S.user,S.pass);return}S.step=3;show()};
         $("#n").onclick=go2;r.onkeydown=function(e){if(e.key==="Enter")go2()};setTimeout(function(){$(S.user?"#p":"#u").focus()},50);
       }else{
         r.onkeydown=null;
@@ -23042,6 +23116,103 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   var sel = D.getElementById("layoutsel"); if(sel) sel.addEventListener("change", function(){ setTimeout(refresh, 30); });
   setInterval(function(){ if(!D.hidden) refresh(); }, 700);
   refresh();
+})();
+</script>
+<style id="cb-css">
+/* ===== Chromebook mode (html.cb) ===== */
+/* slow GPU: nothing blurs what is behind it */
+html.cb *,html.cb *::before,html.cb *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.cb{-webkit-tap-highlight-color:transparent;scroll-behavior:auto}
+/* tablet mode: a stray swipe must not go Back or pull-to-refresh the chat */
+html.cb body{overscroll-behavior:none}
+html.cb .stg-scroll,html.cb #stg,html.cb #pbs-host{overscroll-behavior:contain}
+/* touch: no 300 ms tap delay / double-tap zoom, and finger-sized targets where the page shrank them */
+html.cb button,html.cb [role="button"],html.cb a,html.cb select,html.cb summary,html.cb label,html.cb input[type="checkbox"],html.cb input[type="range"],html.cb .row-ch,html.cb .stg-btn{touch-action:manipulation}
+@media (pointer:coarse){
+  html.cb .act button{min-width:36px;min-height:36px}
+  html.cb .stg-btn,html.cb .row-ch{min-height:44px}
+  html.cb input[type="checkbox"],html.cb input[type="radio"]{min-width:22px;min-height:22px}
+  html.cb input[type="range"]{min-height:28px}
+}
+/* 1366x768 with the ChromeOS shelf and tab strip leaves about 650 px of height: keep popups inside it */
+@media (max-height:700px){
+  html.cb #stg .stg-wrap,html.cb #cl-pop,html.cb .modal,html.cb [role="dialog"]{max-height:96vh}
+}
+/* standard-density screen: crisper text, cheaper to paint */
+html.cb body{-webkit-font-smoothing:auto;text-rendering:optimizeSpeed}
+/* Settings > Advanced > Chromebook mode */
+#cb-card select{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid #34343a;background:#151517;color:#f2f2f4}
+</style>
+<script id="cb-js">
+(function(){
+  "use strict";
+  var D = document, ls = function(k){ try{ return localStorage.getItem(k) || ""; }catch(e){ return ""; } };
+
+  /* ---- Settings > Advanced > Chromebook mode (Auto / On / Off); shown on every device so it can also be turned on elsewhere ---- */
+  function card(){
+    var sc = D.querySelector(".stg-scroll");
+    if(!sc || D.getElementById("cb-card")) return;
+    var c = D.createElement("div"); c.className = "stg-card"; c.id = "cb-card"; c.dataset.pbcat = "advanced"; c.dataset.sx = "1";
+    var m = ls("pb_cb");
+    c.innerHTML = '<h3>Chromebook mode</h3><div class="sx-group"><div class="v3r"><div class="v3l">Chromebook mode<span class="pbd y">This device only</span>' +
+      '<small>Tuned for 11-inch Chromebooks like the Lenovo 500e: lighter effects, touch and pen friendly, small-screen layout. Auto turns it on by itself on a Chromebook.</small></div>' +
+      '<div class="v3c"><select id="cb-sel"><option value="">Auto</option><option value="1">On</option><option value="0">Off</option></select></div></div></div>';
+    sc.appendChild(c);
+    var sel = D.getElementById("cb-sel"); sel.value = (m === "1" || m === "0") ? m : "";
+    sel.onchange = function(){ try{ if(sel.value) localStorage.setItem("pb_cb", sel.value); else localStorage.removeItem("pb_cb"); }catch(e){} location.reload(); };
+  }
+  if(D.readyState === "loading") D.addEventListener("DOMContentLoaded", card); else card();
+
+  if(!window.__CB) return;
+
+  /* ---- pictures decode off the main thread (the Celeron has two cores) ---- */
+  var pend = [], sched = 0;
+  function fixImgs(){
+    sched = 0; var n = pend; pend = [];
+    for(var i = 0; i < n.length; i++){
+      var el = n[i];
+      if(el.tagName === "IMG"){ if(!el.hasAttribute("decoding")) el.decoding = "async"; continue; }
+      var l = el.querySelectorAll ? el.querySelectorAll("img:not([decoding])") : [];
+      for(var j = 0; j < l.length && j < 200; j++) l[j].decoding = "async";
+    }
+  }
+  function queue(el){ pend.push(el); if(!sched) sched = (window.requestIdleCallback ? requestIdleCallback(fixImgs, { timeout: 800 }) : setTimeout(fixImgs, 200)); }
+  try{
+    new MutationObserver(function(ms){
+      for(var i = 0; i < ms.length; i++) for(var j = 0; j < ms[i].addedNodes.length; j++){ var n = ms[i].addedNodes[j]; if(n.nodeType === 1) queue(n); }
+    }).observe(D.body || D.documentElement, { childList: true, subtree: true });
+  }catch(e){}
+
+  /* ---- tablet mode: when the on-screen keyboard opens, keep the field you tapped in view ---- */
+  D.addEventListener("focusin", function(e){
+    var t = e.target;
+    if(!t || !(t.matches && t.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),textarea,[contenteditable="true"]'))) return;
+    setTimeout(function(){ try{ if(D.activeElement === t) t.scrollIntoView({ block: "center", inline: "nearest" }); }catch(x){} }, 320);
+  });
+
+  /* ---- pen: while the pen is touching or hovering, a resting palm or extra finger must not draw on the Drawing Board ---- */
+  function palm(){
+    var c = D.getElementById("dcv");
+    if(!c) return false;
+    if(c.dataset.palm) return true; c.dataset.palm = "1";
+    var penAt = 0, down = {};
+    function pen(){ return Date.now() - penAt < 1500; }
+    function any(){ for(var k in down) return true; return false; }
+    c.addEventListener("pointerdown", function(e){
+      if(e.pointerType === "pen"){ penAt = Date.now(); return; }
+      if(e.pointerType !== "touch") return;
+      if(pen() || any()){ e.stopImmediatePropagation(); e.preventDefault(); return; }
+      down[e.pointerId] = 1;
+    }, true);
+    c.addEventListener("pointermove", function(e){
+      if(e.pointerType === "pen") penAt = Date.now();
+      else if(e.pointerType === "touch" && pen()) e.stopImmediatePropagation();
+    }, true);
+    var up = function(e){ delete down[e.pointerId]; };
+    c.addEventListener("pointerup", up, true); c.addEventListener("pointercancel", up, true);
+    return true;
+  }
+  var tries = 0, iv = setInterval(function(){ if(palm() || ++tries > 40) clearInterval(iv); }, 500);
 })();
 </script>
 </body>
