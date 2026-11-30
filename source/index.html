@@ -14016,12 +14016,11 @@ body.in-home #home{display:flex}
           '<label class="ut-q">Quality <select id="ut-qs" aria-label="Quality"><option value="auto">Auto</option><option value="embed">Embed fallback</option></select></label></div>' +
         '<div class="ut-player" id="ut-pl"></div><div class="ut-note" id="ut-nt" hidden></div>' +
         '<div class="ut-meta"><h3 id="ut-title"></h3><p id="ut-by"></p></div>' +
-        '<div class="ut-sh"><h3>Related</h3></div><div class="ut-grid" id="ut-rel"></div>' +
-      '</div>' +
+              '</div>' +
     '</div></div>';
   gv.appendChild(view);
 
-  const grid = $$("ut-grid"), rel = $$("ut-rel"), home = $$("ut-home"), watch = $$("ut-watch"), pl = $$("ut-pl"), qs = $$("ut-qs"), nt = $$("ut-nt"), qIn = $$("ut-q");
+  const grid = $$("ut-grid"), home = $$("ut-home"), watch = $$("ut-watch"), pl = $$("ut-pl"), qs = $$("ut-qs"), nt = $$("ut-nt"), qIn = $$("ut-q");
   let hook = {}, mode = "trending", lastQ = "", info = null, curId = "", need = false, trend = null, trendAt = 0, tok = 0;
 
   function card(v){
@@ -14089,21 +14088,16 @@ body.in-home #home{display:flex}
     const picked = Object.assign({ title: "", author: "" }, meta, { id }); if(hook.open) hook.open(picked);
     curId = id; info = null; home.hidden = true; watch.hidden = false; need = false;
     $$("ut-title").textContent = (meta && meta.title) || ""; $$("ut-by").textContent = (meta && meta.author) || ""; $$("ut-wt").textContent = "Video";
-    rel.replaceChildren(); setQualities([]); $$("ut-scroll").scrollTop = 0;
+    setQualities([]); $$("ut-scroll").scrollTop = 0;
     render();                                    // start right away with the best guess; refine when the details arrive
-    const my = ++tok;
+    const my = ++tok, mine = () => my === tok && curId === id;
     try{
-      const j = await api("video?id=" + encodeURIComponent(id)); if(my !== tok || curId !== id) return;
+      const j = await api("video?id=" + encodeURIComponent(id)); if(!mine()) return;
       info = j; if(hook.details) hook.details({ id, title: j.title || picked.title, author: j.author || picked.author, ch: j.ch || picked.ch || "", len: j.len || picked.len || 0 });
       $$("ut-title").textContent = j.title || $$("ut-title").textContent; $$("ut-by").textContent = j.author || $$("ut-by").textContent;
-      $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams); fill(rel, j.related, "No related videos.");
+      $$("ut-wt").textContent = j.title || "Video"; setQualities(j.streams);
       if(!j.streams.length && qs.value === "auto") render();
-    }catch(e){
-      if(my !== tok || curId !== id) return;
-      const t = ($$("ut-title").textContent || "").trim();             // no details for this video: fill Related with a search on its title instead
-      if(t){ try{ const sj = await api("search?q=" + encodeURIComponent(t.slice(0, 80))); if(my === tok && curId === id){ fill(rel, (sj.items || []).filter(x => x.id !== id).slice(0, 24), "No related videos."); return; } }catch(e2){} }
-      msg(rel, why(e));
-    }
+    }catch(e){}   // no details for this video: the player still works
   }
   function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; if(hook.back) hook.back(); }
 
@@ -14155,6 +14149,18 @@ body.in-home #home{display:flex}
 #utview .pt-rm{margin:2px 0 0}
 #utview .pt-more{display:block;margin:22px auto 0}
 #utview .pt-more[hidden]{display:none}
+/* short laptop and Chromebook screens: tighter header, menu and cards so more video fits */
+@media(max-height:760px) and (min-width:701px){
+  #utview .pt-head{padding:4px 14px}
+  #utview .pt-brand img{width:26px;height:28px}
+  #utview .pt-brand{font-size:19px}
+  #utview .pt-tabs{padding:4px;gap:0}
+  #utview .pt-tabs .ut-btn{padding:6px 2px;gap:2px;flex:none}
+  #utview .pt-tabs .ut-btn::before{font-size:15px}
+  #utview .ut-scroll{padding-top:8px}
+  #utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px 12px}
+  #utview .ut-player{max-width:calc((100vh - 260px) * 16 / 9);min-width:min(100%,480px)}
+}
 /* feed: big thumbnails, channel circle, pill search, topic chips, icon rail */
 #utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));grid-auto-flow:row dense;align-items:start}
 #utview .ut-info{display:flex;gap:11px;padding-top:11px}
