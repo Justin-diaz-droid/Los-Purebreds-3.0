@@ -3596,8 +3596,9 @@ label.plus.open{transform:rotate(45deg)}
     return (o.length||Object.keys(p).length)?{o,p}:null;
   }
   function cleanReg(r){
-    const o={acc:{},bans:[],mutes:[],mods:[],adms:[],hid:[],tg:{},mto:false,mao:false,tn:{},hm:null,tt:null,ce:{},rm:[],cls:0,clr:0,clg:0,clp:0,muteAll:false,v:0}; if(!r||typeof r!=="object") return o;
+    const o={acc:{},aid:{},bans:[],mutes:[],mods:[],adms:[],hid:[],tg:{},mto:false,mao:false,tn:{},hm:null,tt:null,ce:{},rm:[],cls:0,clr:0,clg:0,clp:0,muteAll:false,v:0}; if(!r||typeof r!=="object") return o;
     if(r.acc&&typeof r.acc==="object") Object.keys(r.acc).slice(0,500).forEach(k=>{ if(k&&k.length<=12&&k!=="__proto__"&&HEX.test(String(r.acc[k]))) o.acc[k]=r.acc[k]; });
+    if(r.aid&&typeof r.aid==="object") Object.keys(r.aid).slice(0,500).forEach(k=>{ if(k&&k.length<=12&&k!=="__proto__"&&HEX.test(String(r.aid[k]))) o.aid[k]=r.aid[k]; });
     if(Array.isArray(r.bans)) o.bans=[...new Set(r.bans.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,500);
     if(Array.isArray(r.mutes)) o.mutes=[...new Set(r.mutes.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,500);
     if(Array.isArray(r.mods)) o.mods=[...new Set(r.mods.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,50);
@@ -3743,20 +3744,48 @@ label.plus.open{transform:rotate(45deg)}
     if(gone.length){ try{ from.send({t:"BLK",i:newId(),ids:gone.slice(0,50),x:first.slice(0,2000)}); }catch(e){} }   // take them off the sender's screen and give back what they typed
     return !d.e.length;
   }
-  const areg=()=>({t:"A",i:newId(),acc:reg.acc,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
+  const areg=()=>({t:"A",i:newId(),acc:reg.acc,aid:reg.aid,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
   function adminNames(){ const a=conns.filter(c=>c.ok2&&c.admin&&c.userName).map(c=>low(c.userName)); if(adminMode&&usr) a.push(low(usr)); return [...new Set(a)]; }
   reg.muteAll=false;
   let myPwH="", adminMode=false, pendW=null;
   const low=n=>String(n||"").trim().slice(0,12).toLowerCase();
   const amMod=()=>!adminMode&&reg.mods.includes(low(usr));        // approved by an owner as a moderator
+  /* =============== Account ID: every account gets its own random ID. Logging in takes the name + password + this ID =============== */
+  // The room stores only a hash of each ID (like passwords). An account that has no ID yet (made before this existed, or a brand-new one)
+  // is given one the next time it logs in with the right password; from then on the ID is required, so a stolen or guessed password alone
+  // no longer opens the account on another device. This browser remembers the ID after the first login. Owners can reset one.
+  const AID_AL="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const normAid=x=>{ let s=String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,""); if(s.length>12&&s.slice(0,2)==="PB") s=s.slice(2); return s.slice(0,12); };
+  const fmtAid=n=>"PB-"+String(n).replace(/(.{4})(?=.)/g,"$1-");
+  const newAid=()=>{ const a=new Uint8Array(12); crypto.getRandomValues(a); let s=""; for(let i=0;i<12;i++) s+=AID_AL[a[i]&31]; return s; };
+  const aidHash=n=>hVer("id:"+n);
+  const aidMap=()=>{ try{ const m=JSON.parse(load("pb_aids","{}")); return m&&typeof m==="object"?m:{}; }catch(e){ return {}; } };
+  let myAidTyped="";
+  const aidNow=()=>myAidTyped||aidMap()[low(usr)]||aidMap()["*"]||"";
+  function aidKeep(n){ n=normAid(n); if(!n) return; const m=aidMap(); m[low(usr)]=n; m["*"]=n; save("pb_aids",JSON.stringify(m)); }
+  function aidShow(n){
+    const old=$("aidov"); if(old) old.remove();
+    const o=document.createElement("div"); o.id="aidov"; o.style.cssText="position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px";
+    const c=document.createElement("div"); c.style.cssText="width:min(380px,100%);background:var(--side,#222);color:var(--text,#fff);border:1px solid var(--line,#444);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font:14px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
+    const t=document.createElement("b"); t.textContent="🆔 Your Account ID"; t.style.fontSize="17px";
+    const p=document.createElement("div"); p.textContent="Logging in on a new device needs your name, your password and this ID. Save it somewhere private. It won't be shown to anyone else.";
+    const id=document.createElement("div"); id.textContent=fmtAid(n); id.style.cssText="font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:12px;border-radius:10px;background:var(--input,#111);user-select:all";
+    const cp=document.createElement("button"), ok=document.createElement("button");
+    cp.type=ok.type="button"; cp.textContent="Copy ID"; ok.textContent="I've saved it";
+    [cp,ok].forEach(b=>b.style.cssText="padding:10px;border:0;border-radius:10px;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:700;cursor:pointer");
+    cp.onclick=()=>{ try{ navigator.clipboard.writeText(fmtAid(n)); cp.textContent="Copied ✓"; }catch(e){ cp.textContent="Press and hold the ID to copy"; } };
+    ok.onclick=()=>o.remove(); c.append(t,p,id,cp,ok); o.appendChild(c); document.body.appendChild(o);
+  }
+  function gotAid(n){ n=normAid(n); if(!n) return; aidKeep(n); aidShow(n); try{ refreshAidUI(); }catch(e){} }
+  let refreshAidUI=()=>{};
   /* =============== account log: when each account was created. Only owners + mods ever receive or see it =============== */
   const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&+e.ts>0;
-  let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),ts:+e.ts})).slice(-2000); }catch(e){}
+  let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts})).slice(-2000); }catch(e){}
   const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
   function pushAccLog(only){ if(!isHost) return; const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
-  function logAcc(name){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,ts:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
+  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
   window.__pbMuted=(n,conn)=>{ if(conn?conn.admin:adminMode) return false; return reg.muteAll||reg.mutes.includes(low(n)); };   // lets the drawing board respect owner mutes
 
   const clT=l=>isRoomCh(l.ch)?0:l.ch==="gal"?reg.clg:l.ch==="shame"?reg.cls:l.ch==="polls"?reg.clp:reg.clr, clMin=()=>Math.min(reg.clr,reg.clg,reg.cls,reg.clp);
@@ -3774,9 +3803,27 @@ label.plus.open{transform:rotate(45deg)}
   const _addConn=addConn;
   addConn=function(c){
     const os=c.send.bind(c);
-    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; if(adminMode) d.k=ADMIN_KEY; } return os(d); };
+    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); if(adminMode) d.k=ADMIN_KEY; } return os(d); };
     _addConn(c);
   };
+
+  /* =============== registry recovery: a host with an out-of-date registry must not erase mods / accounts =============== */
+  // Anybody can become the host (whoever reconnects first), using the registry saved in THEIR browser. If that copy is older
+  // than the one the rest of the room has, mods added since would vanish (and the next change the host made would spread
+  // that loss to everyone). So a client that sees an older registry from the host hands its newer copy back, and the host
+  // adopts it when it can trust it: an owner sent it, or the host's own registry is empty, or two different people sent
+  // the same version, or nobody else is connected to confirm.
+  let rgSeen={}, rgLast=0;
+  function procRG(d,from){
+    if(!isHost||!d||typeof d!=="object") return;
+    const n=cleanReg(d); if(!(n.v>reg.v)) return;
+    const empty=!Object.keys(reg.acc).length&&!reg.mods.length&&!reg.bans.length;
+    let ok=!!from.admin||empty||conns.filter(c=>c.ok2).length<=1;
+    if(!ok){ const k=String(n.v), s=rgSeen[k]||(rgSeen[k]=new Set()); s.add(from.uid||from.userName||"?"); ok=s.size>=2; if(Object.keys(rgSeen).length>20) rgSeen={}; }
+    if(!ok) return;
+    if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm;
+    n.muteAll=reg.muteAll; reg=n; rgSeen={}; commit(); applyClear();
+  }
 
   /* =============== host-side rules =============== */
   function deny(conn,why){
@@ -3791,8 +3838,11 @@ label.plus.open{transform:rotate(45deg)}
     const v=own(reg.acc,l); if(v&&hVer(String(hh||""))!==v) return "password";
     if(!v){                                     // no password on this name yet: they must create one now
       if(!HEX.test(String(hh||""))) return "setpw";
-      reg.acc[l]=hVer(String(hh)); logAcc(l); commit();
+      reg.acc[l]=hVer(String(hh)); logAcc(l,nm); commit();
     }
+    const av=own(reg.aid,l);
+    if(av){ if(aidHash(normAid(conn.xid))!==av) return "aid"; }       // this account has an ID: it must be sent too
+    else { const id=newAid(); reg.aid[l]=aidHash(id); conn.newAid=id; commit(); }   // first login since IDs exist: hand one out
     return "";
   }
   function kickConn(conn,why){ deny(conn,why); }
@@ -3812,7 +3862,7 @@ label.plus.open{transform:rotate(45deg)}
     if(cur && !f.admin && hVer(String(m.a||""))!==cur) return reply(false,"Wrong current password.");
     if(!f.admin && reg.bans.includes(l)) return reply(false,"That name is banned.");
     if(m.v===""){ return reply(false,"Every name needs a password — set a new one instead of removing it."); }
-    else if(HEX.test(String(m.v||""))){ if(!cur) logAcc(l); reg.acc[l]=m.v; }
+    else if(HEX.test(String(m.v||""))){ if(!cur) logAcc(l,m.n); reg.acc[l]=m.v; }
     else return reply(false,"Invalid password.");
     commit(); reply(true,m.v===""?"Password removed.":"Password saved.");
   }
@@ -3861,6 +3911,11 @@ label.plus.open{transform:rotate(45deg)}
       if(c0&&ol!==nl){ if(own(reg.acc,nl)) return say("That name already belongs to someone with a password."); delete reg.acc[ol]; reg.acc[nl]=c0; moveName(ol,nl); commit(); }
       if(m.u===uid) applyRename(nn); else { const c=conn(m.u); c.allow=nl; c.send({t:"Z",i:newId(),n:nn}); }
       say(old+" is now "+nn+".");
+    }
+    else if(m.a==="resetaid"){
+      const l=low(m.name); if(!l) return say("Type a name first.");
+      if(!own(reg.aid,l)) return say('"'+l+'" has no Account ID yet. They get one the next time they log in.');
+      delete reg.aid[l]; commit(); say('Reset the Account ID for "'+l+'". They get a new one the next time they log in with their password.');
     }
     else if(m.a==="addmod"){
       const l=low(m.name); if(!l) return say("Type a name first.");
@@ -4030,6 +4085,7 @@ label.plus.open{transform:rotate(45deg)}
     if(!ol||!nl||ol===nl) return;
     const mv=a=>{ if(!a.includes(ol)) return a; const r=a.filter(x=>x!==ol); if(!r.includes(nl)) r.push(nl); return r; };
     reg.mods=mv(reg.mods); reg.hid=mv(reg.hid);
+    if(reg.aid&&reg.aid[ol]){ if(!reg.aid[nl]) reg.aid[nl]=reg.aid[ol]; delete reg.aid[ol]; }     // the Account ID follows a rename
     if(reg.tg&&reg.tg[ol]){ if(!reg.tg[nl]) reg.tg[nl]=reg.tg[ol]; delete reg.tg[ol]; }
     Object.keys(reg.ce||{}).forEach(k=>{ if(reg.ce[k]&&reg.ce[k].by===ol) reg.ce[k].by=nl; });
     if(prefsDB[ol]&&!prefsDB[nl]){ prefsDB[nl]=prefsDB[ol]; delete prefsDB[ol]; try{ persistPrefs(); }catch(e){} }
@@ -4201,7 +4257,10 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(usr), v=own(reg.acc,l);
       if(v){ if(hVer(myPwH)!==v){ leaveRoom("That name is protected — enter its password."); return; } }
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
-      else { reg.acc[l]=hVer(myPwH); logAcc(l); commit(); }
+      else { reg.acc[l]=hVer(myPwH); logAcc(l,usr); commit(); }
+      const av=own(reg.aid,l);
+      if(av){ if(aidHash(normAid(aidNow()))!==av){ leaveRoom("This account needs its Account ID. Type it in the Account ID box and join again."); return; } }
+      else { const id=newAid(); reg.aid[l]=aidHash(id); commit(); setTimeout(()=>gotAid(id),400); }
     }
     _reveal();
   };
@@ -4229,8 +4288,9 @@ label.plus.open{transform:rotate(45deg)}
         const nm=String(d.u||"").slice(0,12), first=!from.ok2;
         const changed=first||(from.userName&&low(nm)!==low(from.userName));
         if(d.k===ADMIN_KEY) from.admin=true;
+        if(d.x!==undefined) from.xid=normAid(d.x);
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.joinAt=Date.now(); from.pwh=String(d.h||""); from.send(areg()); if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
       }
       else if(!from.ok2) return;
       else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
@@ -4254,19 +4314,25 @@ label.plus.open{transform:rotate(45deg)}
       else if(d.t==="TG"){ setUserTag(from,d); return; }
       else if(d.t==="TH"){ const l=low(from.userName); if(l&&(from.admin||reg.mods.includes(l))) setHidden(l,!!d.h); return; }
       else if(d.t==="MD"){ procMod(d,{conn:from,reply:r=>{try{from.send(r);}catch(e){}}}); return; }
+      else if(d.t==="RG"){ procRG(d,from); return; }
       else if(d.t==="SS"){ send(d,from); return; }
     }
     else {
       if(d.t==="A"){
-        const n=cleanReg(d); if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm;
+        const n=cleanReg(d); if(myAidTyped) aidKeep(myAidTyped); if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm;
         if(window.revealChat) window.revealChat();       // the host accepted us: now show the chat
-        if(reg.v&&n.v&&n.v<reg.v){ console.warn("[reg] ignored an older registry from the host"); return; }   // a host with stale data must not demote mods / drop accounts
+        if(reg.v&&(!n.v||n.v<reg.v)){           // a host with stale data must not demote mods / drop accounts: keep mine and give the host my newer copy
+          console.warn("[reg] ignored an older registry from the host");
+          if(Date.now()-rgLast>20000){ rgLast=Date.now(); try{ send(Object.assign(areg(),{t:"RG",i:newId()})); }catch(e){} }
+          return;
+        }
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
-      if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),ts:+e.ts})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
+      if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
+      if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
-        const why=d.why; if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
-        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
+        const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
+        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
       }
       if(d.t==="Z"){ if(typeof d.n==="string") applyRename(d.n); return; }
       if(d.t==="E"){ note(String(d.msg||"").slice(0,200)); sys(String(d.msg||"").slice(0,200)); return; }
@@ -4296,7 +4362,7 @@ label.plus.open{transform:rotate(45deg)}
         return;
       }
     }
-    if(d.t==="AR"||d.t==="AL"||d.t==="A"||d.t==="X"||d.t==="Z"||d.t==="E"||d.t==="WA"||d.t==="W"||d.t==="M"||d.t==="SS"||d.t==="JS"||d.t==="AN"||d.t==="MD"||d.t==="TH"||d.t==="TG"||d.t==="TR"||d.t==="TC"||d.t==="PS"||d.t==="TT"||d.t==="PV"||d.t==="UD") return;
+    if(d.t==="AR"||d.t==="AL"||d.t==="AID"||d.t==="RG"||d.t==="A"||d.t==="X"||d.t==="Z"||d.t==="E"||d.t==="WA"||d.t==="W"||d.t==="M"||d.t==="SS"||d.t==="JS"||d.t==="AN"||d.t==="MD"||d.t==="TH"||d.t==="TG"||d.t==="TR"||d.t==="TC"||d.t==="PS"||d.t==="TT"||d.t==="PV"||d.t==="UD") return;
     delBy=(isHost&&from&&from.userName)?from.userName:null;   // the host knows who sent a delete; keepCopy files it with the copy
     try{ _handle(d,from); } finally { delBy=null; }
   };
@@ -4360,6 +4426,10 @@ label.plus.open{transform:rotate(45deg)}
   const lab=document.createElement("label"); lab.className="fld";
   lab.innerHTML='<span>Password <i style="text-transform:none;font-weight:400;opacity:.7">(required — a new name uses it to create its password)</i></span><input id="g-pw" type="password" autocomplete="current-password" placeholder="At least 4 characters">';
   $("gerr").before(lab);
+  const lab2=document.createElement("label"); lab2.className="fld";
+  lab2.innerHTML='<span>Account ID <i style="text-transform:none;font-weight:400;opacity:.7">(only on a new device. You get it the first time you log in)</i></span><input id="g-aid" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PB-XXXX-XXXX-XXXX">';
+  $("gerr").before(lab2);
+  $("g-aid").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
   $("g-pw").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
 
   /* owner access: press Ctrl + I, type the password, and owner mode stays on for good on this device */
@@ -4423,7 +4493,7 @@ label.plus.open{transform:rotate(45deg)}
   // so nothing of theirs is uploaded to (or shown on) the new account.
   function resetLocalAccount(){
     ["chat_pfp","chat_bc","chat_bi","chat_bv","chat_font","chat_theme","chat_tc","wall_kind","wall_color","wall_dim","wall_img","wall_img_col",
-     "hide_hdr","hide_sb","pb_pts","pb_pwh","chat_pwh"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+     "hide_hdr","hide_sb","pb_pts","pb_pwh","chat_pwh","pb_aids"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
     try{ wallBigClear(); }catch(e){}
     uid="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,10); save("chat_uid",uid);
     myFont=""; myAvatar=""; myBc=""; myBi=""; myPwH=""; pts=0; lastJSON=null; window.__pbResync=false;
@@ -4441,6 +4511,7 @@ label.plus.open{transform:rotate(45deg)}
     if(typed&&typed.length<4&&!adminMode){ $("gerr").textContent="Password must be at least 4 characters."; return; }
     myPwH=typed?hCred(typed):(load("pb_pwh","")||"");   // what you type, otherwise the password remembered on this device
     save("chat_pwh","");
+    myAidTyped=normAid($("g-aid")&&$("g-aid").value); if($("g-aid")) $("g-aid").value="";
     $("g-pw").value=""; leaving=false;
     origGo();
     $("admbtn").style.display=adminMode?"":"none";
@@ -4451,6 +4522,13 @@ label.plus.open{transform:rotate(45deg)}
   card.innerHTML='<h3>🔑 Password</h3><div class="stg-note" id="pwst"></div><label>New password (at least 4 characters)</label><input type="password" id="pwnew" autocomplete="new-password"><div class="stg-row"><button id="pwset" type="button" class="btn">Set password</button><button id="pwrm" type="button" class="btn alt">Remove password</button></div><div class="stg-note">Protects your name so nobody else can use it. If you forget it, an owner can reset it.</div>';
   document.querySelector(".stg-scroll").appendChild(card);
   $("pwrm").style.display="none";
+  { const w=document.createElement("div"); w.style.cssText="margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#444)";
+    const h=document.createElement("b"); h.textContent="🆔 Account ID"; const nt=document.createElement("div"); nt.className="stg-note"; nt.id="aidst";
+    const row=document.createElement("div"); row.className="stg-row"; const sb=document.createElement("button"), cb=document.createElement("button");
+    sb.type=cb.type="button"; sb.className=cb.className="btn"; sb.textContent="Show"; cb.textContent="Copy"; let shown=false;
+    refreshAidUI=()=>{ const n=normAid((aidMap()[low(usr)])||aidMap()["*"]||""); nt.textContent=n?(shown?fmtAid(n):"PB-••••-••••-••••")+" · needed, with your password, to log in on a new device.":"No Account ID saved on this device yet. You get one the next time you log in with your password."; sb.style.display=cb.style.display=n?"":"none"; sb.textContent=shown?"Hide":"Show"; };
+    sb.onclick=()=>{ shown=!shown; refreshAidUI(); }; cb.onclick=()=>{ const n=normAid((aidMap()[low(usr)])||aidMap()["*"]||""); if(n){ try{ navigator.clipboard.writeText(fmtAid(n)); cb.textContent="Copied ✓"; setTimeout(()=>cb.textContent="Copy",1500); }catch(e){} } };
+    row.append(sb,cb); w.append(h,nt,row); card.appendChild(w); refreshAidUI(); setInterval(()=>{ try{ refreshAidUI(); }catch(e){} },3000); }
   const DURS=[[5,"5 seconds"],[10,"10 seconds"],[30,"30 seconds"],[60,"1 minute"],[300,"5 minutes"],[900,"15 minutes"],[3600,"1 hour"],[0,"Until dismissed"]];
   function annUI(){
     [["amant","amdur","amanb"],["mmant","mmdur","mmanb"]].forEach(([ta,id,btn])=>{
@@ -4812,7 +4890,7 @@ label.plus.open{transform:rotate(45deg)}
       +"#alog h5{margin:12px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.65}"
       +"#alog .alp{display:flex;align-items:flex-end;gap:3px;height:70px}#alog .alp i{flex:1;min-height:2px;background:var(--accent,#4ea1ff);border-radius:3px 3px 0 0;position:relative}"
       +"#alog .alx{display:flex;gap:3px;font-size:9.5px;opacity:.6;margin-top:2px}#alog .alx span{flex:1;text-align:center}"
-      +"#alog .alr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}#alog .alr span:last-child{opacity:.65;font-size:12.5px;white-space:nowrap}"
+      +"#alog .alr{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}#alog .alr span:first-child{font-weight:700;font-size:14px}#alog .alr small{font-weight:400;opacity:.6}#alog .alr span:last-child{opacity:.7;font-size:12.5px}"
       +"#alog .aln{opacity:.65;font-size:12.5px;padding:6px 0}";
     document.head.appendChild(css);
     const ov=document.createElement("div"); ov.id="alog"; ov.innerHTML='<div class="alc" role="dialog" aria-label="Account log"><div class="alh"><b>👥 Account log</b><button type="button" id="alx" title="Close">✕</button></div><div class="alb" id="alb"></div></div>';
@@ -4820,7 +4898,7 @@ label.plus.open{transform:rotate(45deg)}
     const close=()=>ov.classList.remove("open");
     $("alx").onclick=close; ov.addEventListener("mousedown",e=>{ if(e.target===ov) close(); });
     const day0=t=>{ const d=new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
-    const fmt=t=>{ const d=new Date(t); return d.toLocaleDateString(undefined,{month:"short",day:"numeric"})+", "+d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
+    const fmt=t=>{ const d=new Date(t); return d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"})+" · "+d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
     function paint(){
       const b=$("alb"); if(!b||!ov.classList.contains("open")) return;
       if(!staffNow()){ close(); return; }
@@ -4834,8 +4912,8 @@ label.plus.open{transform:rotate(45deg)}
       days.forEach(x=>{ const i=mk("i"); i.style.height=Math.max(3,Math.round(x.n/mx*100))+"%"; i.title=new Date(x.s).toLocaleDateString()+": "+x.n; plot.appendChild(i); xs.appendChild(mk("span","",x.n?String(x.n):"")); });
       const kids=[g,mk("h5","","New accounts, last 14 days"),plot,xs,
         mk("div","aln",log.length?("Logging began "+fmt(log[log.length-1].ts)+". "+(before?before+" account"+(before===1?"":"s")+" existed before that (no dates).":"")):"Nothing logged yet. New accounts from now on will show up here"+(total?" ("+total+" already existed, no dates).":".")),
-        mk("h5","","Recent sign-ups")];
-      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); r.append(mk("span","",e.n+(own(reg.acc,e.n)?"":" (account gone)")),mk("span","",fmt(e.ts))); kids.push(r); });
+        mk("h5","","Account name and date created")];
+      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); const nm=mk("span","",e.d||e.n); if(!own(reg.acc,e.n)) nm.appendChild(mk("small","","  (account gone)")); r.append(nm,mk("span","",fmt(e.ts))); kids.push(r); });
       if(!log.length) kids.push(mk("div","aln","—"));
       b.replaceChildren(...kids);
     }
@@ -4845,6 +4923,8 @@ label.plus.open{transform:rotate(45deg)}
       if(!panelBody) return; const w=mk("div"); w.append(mk("h4","","👥 Account log")); const bt=mk("button","abtn","📈 See how many accounts were created"); bt.type="button"; bt.onclick=open; w.appendChild(bt); panelBody.insertBefore(w,panelBody.firstChild);
     }
     addBtn($("amb")); addBtn($("mmb"));
+    { const ow=$("amb")&&$("amb").firstChild; if(ow){ const rb=mk("button","abtn","🔁 Reset an account's ID"); rb.type="button"; rb.style.marginTop="6px"; rb.title="For someone who lost their Account ID";
+        rb.onclick=()=>{ const n=prompt("Whose Account ID should be reset? Type the account name.\nThey get a new ID the next time they log in with their password."); if(n&&n.trim()) adminDo({a:"resetaid",name:n.trim()}); }; ow.appendChild(rb); } }
   })();
 
   /* =============== OWNER / MOD tags (+ hide in settings) =============== */
@@ -8711,7 +8791,7 @@ body.sb-switch #main,body.sb-switch #sb{animation:slideUp .3s cubic-bezier(.2,.9
   document.getElementById("logoutbtn").onclick = () => {
     if(!confirm("Log out and go back to the sign-in screen?")) return;
     try { myPwH = ""; } catch(e){}
-    ["pb_pwh", "chat_pwh", "pb_admin"].forEach(k => { try { save(k, ""); } catch(e){} });   // forget the saved password (and owner unlock) so nothing signs you straight back in
+    ["pb_pwh", "chat_pwh", "pb_admin", "pb_aids"].forEach(k => { try { save(k, ""); } catch(e){} });   // forget the saved password (and owner unlock) so nothing signs you straight back in
     try { window.__entering = false; } catch(e){}
     location.reload();                                                                         // fresh sign-in screen, connection fully closed
   };
