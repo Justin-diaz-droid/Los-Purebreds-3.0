@@ -908,7 +908,7 @@ const isMember = gid => !!(groups[gid] && groups[gid].m.includes(uid));
 // conversation key: "d:<uid>" for a private chat, "g:<id>" for a group (empty if it isn't ours)
 const dmKey = l => {
   if(l.del) return "";
-  if(l.to) return l.c === uid ? "d:" + l.to : l.to === uid ? "d:" + l.c : "";
+  if(l.to) return canonU(l.c) === uid ? "d:" + canonU(l.to) : canonU(l.to) === uid ? "d:" + canonU(l.c) : "";
   if(l.g) return isMember(l.g) ? "g:" + l.g : "";
   return "";
 };
@@ -926,6 +926,16 @@ function save(k, v){ try { localStorage.setItem(k, v); } catch(e){ console.warn(
 /* permanent per-browser identity + bubble styles */
 let uid = load("chat_uid", "");
 if(!uid){ uid = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); save("chat_uid", uid); }
+/* When the host maps this device onto the id this name already had, the old id is remembered here so private chats made under it still show up (and still belong to this person). */
+let uidAlias = {}; try{ uidAlias = JSON.parse(load("pb_uid_alias", "{}")) || {}; }catch(e){ uidAlias = {}; }
+const canonU = u => { for(let n = 0; n < 6 && typeof u === "string" && Object.prototype.hasOwnProperty.call(uidAlias, u); n++) u = uidAlias[u]; return u; };
+function noteUidChange(o, n){
+  if(!o || !n || o === n) return;
+  uidAlias[o] = n; Object.keys(uidAlias).forEach(k => { if(uidAlias[k] === o) uidAlias[k] = n; });
+  const ks = Object.keys(uidAlias); if(ks.length > 200) ks.slice(0, ks.length - 200).forEach(k => delete uidAlias[k]);
+  save("pb_uid_alias", JSON.stringify(uidAlias));
+}
+window.__canonU = canonU;
 const bstyle = {}; let myBc = "", myBi = "";
 const okUid = c => typeof c === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(c) && c !== "__proto__";
 const okBc = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : "";
@@ -1646,7 +1656,7 @@ function sendEntry(o, from){
   }
   if(!o.to){ send(d, from); return; }
   if(!isHost){ send(d); return; }
-  const other = from ? (from.uid === o.c ? o.to : o.c) : (o.c === uid ? o.to : o.c);
+  const other = from ? (from.uid === canonU(o.c) ? canonU(o.to) : canonU(o.c)) : (canonU(o.c) === uid ? canonU(o.to) : canonU(o.c));
   conns.forEach(x => { if(x !== from && x.open && x.uid === other) x.send(d); });   // only the other person
 }
 
@@ -1662,7 +1672,7 @@ function handle(d, from){
       if(!from.sentS && from.uid){
         from.sentS = 1;
         Object.values(groups).forEach(g => { if(g.m.includes(from.uid)) from.send({ t: "G", i: newId(), g }); });
-        const mine = logs.filter(l => (l.to && (l.to === from.uid || l.c === from.uid)) || (l.g && groups[l.g] && groups[l.g].m.includes(from.uid)));
+        const mine = logs.filter(l => (l.to && (canonU(l.to) === from.uid || canonU(l.c) === from.uid)) || (l.g && groups[l.g] && groups[l.g].m.includes(from.uid)));
         if(mine.length) from.send({ t: "S", i: newId(), s: mine.map(l => [l.i, l.v || 0, rxv(l)]) });   // private/group sync, only for that person
       }
       pushRoster();
@@ -1868,8 +1878,10 @@ function answerSummary(d, from){
   if(from.open) from.send({ t: "Y", i: newId(), e: [], bs: bstyle });
   let batch = [], size = 0;
   const flush = () => { if(batch.length && from.open) from.send({ t: "Y", i: newId(), e: batch }); batch = []; size = 0; };
-  const canSee = l => (!l.to && !l.g) || !isHost || (from.uid && ((l.to && (l.to === from.uid || l.c === from.uid)) || (l.g && groups[l.g] && groups[l.g].m.includes(from.uid))));
-  logs.filter(l => canSee(l) && (!theirs.has(l.i) || (l.v || 0) > theirs.get(l.i)[0] || rxv(l) > theirs.get(l.i)[1])).slice(-80).forEach(l => {
+  const canSee = l => (!l.to && !l.g) || !isHost || (from.uid && ((l.to && (canonU(l.to) === from.uid || canonU(l.c) === from.uid)) || (l.g && groups[l.g] && groups[l.g].m.includes(from.uid))));
+  const need = logs.filter(l => canSee(l) && (!theirs.has(l.i) || (l.v || 0) > theirs.get(l.i)[0] || rxv(l) > theirs.get(l.i)[1]));
+  const priv = need.filter(l => l.to || l.g).slice(-600), pub = need.filter(l => !l.to && !l.g).slice(-80);   // private chats are never cut down to the last 80 messages
+  priv.concat(pub).sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(l => {
     const s = (l.b || "").length + 200;
     if(batch.length && (size + s > 400000 || batch.length >= 50)) flush();
     batch.push(l); size += s;
@@ -2067,7 +2079,7 @@ let lastTyped = 0, lastTypeKey = "";
 function typeCtx(){ return curCh === "dm" && dmWith ? (dmWith[0] === "g" ? { ch: "grp", g: dmWith.slice(2) } : { ch: "dm", to: dmWith.slice(2) }) : { ch: curCh }; }
 function routeTyping(m, from){
   if(!isHost){ send(m); return; }
-  if(m.ch === "dm") conns.forEach(x => { if(x !== from && x.open && x.uid === m.to) x.send(m); });
+  if(m.ch === "dm") conns.forEach(x => { if(x !== from && x.open && x.uid === canonU(m.to)) x.send(m); });
   else if(m.ch === "grp"){ const gr = groups[m.g]; if(gr) conns.forEach(x => { if(x !== from && x.open && x.uid && gr.m.includes(x.uid)) x.send(m); }); }
   else send(m, from);
 }
@@ -2334,7 +2346,7 @@ function persist(){
       if(s.length > HIST_CAP && logs.length > 1) throw new Error("over cap");
       localStorage.setItem("chat_history", s); return;
     }
-    catch(e){ if(logs.length <= 1) return; const k = logs.findIndex(x => !x.pn); logs.splice(k < 0 ? 0 : k, 1); }   // pinned messages are the last to go
+    catch(e){ if(logs.length <= 1) return; let k = logs.findIndex(x => !x.pn && !x.to && !x.g); if(k < 0) k = logs.findIndex(x => !x.pn); logs.splice(k < 0 ? 0 : k, 1); }   // public history goes first, then private chats; pinned messages are the last to go
   }
 }
 /* other features save through this: if the browser says "full", trim old chat history to make room, then try again */
@@ -2350,7 +2362,7 @@ function colorFor(name){
   return "hsl(" + h + ",55%,50%)";
 }
 
-const isMine = m => (m.to || m.g) ? m.c === uid : ((m.c && m.c === uid) || m.u === usr);
+const isMine = m => (m.to || m.g) ? canonU(m.c) === uid : ((m.c && m.c === uid) || m.u === usr);
 
 const ICON_EDIT = '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
 const ICON_DEL = '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
@@ -2421,7 +2433,7 @@ function viewMatch(m){                                   // does this message be
   const ch = m.ch || "";
   return curCh === "dm" ? ((ch === "dm" || ch === "grp") && dmKey(m) === dmWith) : isRoomCh(curCh) ? ch === curCh : curCh === "gal" ? ch === "gal" : curCh === "polls" ? ch === "polls" : curCh === "shame" ? ch === "shame" : !ch;
 }
-const canSeeMsg = m => !m.del && !(m.to && m.to !== uid && m.c !== uid) && !m.g;
+const canSeeMsg = m => !m.del && !(m.to && canonU(m.to) !== uid && canonU(m.c) !== uid) && !m.g;
 function viewLogs(){ return logs.filter(m => m && canSeeMsg(m) && !m.pn && viewMatch(m)).sort((a, b) => (a.ts || 0) - (b.ts || 0)); }
 function resetWin(){ const v = viewLogs(); winLo = v.length > WIN_INIT ? (v[v.length - WIN_INIT].ts || 0) : 0; winHi = Infinity; winTopDone = false; }
 function winOK(m){ if(!viewMatch(m)) return false; if(m.pn) return true; const t = m.ts || 0; return t >= winLo && t <= winHi; }
@@ -3971,14 +3983,14 @@ label.plus.open{transform:rotate(45deg)}
   window.__pbCanonUid=function(from,name){
     const l=low(name); if(!l||!from||!from.ok2||!from.uid) return;
     const c=uidMap[l];
-    if(c&&okUid(c)){ if(c!==from.uid){ from.uid=c; try{ from.send({t:"UD",i:newId(),u:c}); }catch(e){} } }
+    if(c&&okUid(c)){ if(c!==from.uid){ noteUidChange(from.uid,c); from.uid=c; try{ from.send({t:"UD",i:newId(),u:c}); }catch(e){} } }
     else{ uidMap[l]=from.uid; saveUidMap(); }
   };
   setInterval(()=>{                            // the host's own device follows the same rule
     if(document.hidden||!isHost||!peer||!usr||$("gate").style.display!=="none") return;
     const l=low(usr), c=uidMap[l];
     if(!c){ uidMap[l]=uid; saveUidMap(); }
-    else if(c!==uid&&okUid(c)){ uid=c; save("chat_uid",uid); rerender(); }
+    else if(c!==uid&&okUid(c)){ noteUidChange(uid,c); uid=c; save("chat_uid",uid); rerender(); }
   },5000);
 
   let prefsDB={}; try{ prefsDB=JSON.parse(load("pb_prefs","{}"))||{}; }catch(e){ prefsDB={}; }
@@ -4206,7 +4218,7 @@ label.plus.open{transform:rotate(45deg)}
       if(d.t==="CR"){ crashScreen(); return; }
       if(d.t==="AN"){ showAnnounce(d.n,d.msg,annDur(d.dur),annCol(d.col)); return; }
       if(d.t==="PV"){ applyPrefs(d); return; }
-      if(d.t==="UD"){ if(okUid(d.u)&&d.u!==uid){ uid=d.u; save("chat_uid",uid); rerender(); announce(); } return; }
+      if(d.t==="UD"){ if(okUid(d.u)&&d.u!==uid){ noteUidChange(uid,d.u); uid=d.u; save("chat_uid",uid); rerender(); announce(); } return; }
       if(d.t==="TR"){ runFx(d.k,d.s); return; }
       if(d.t==="TC"){ trCd=Date.now()+Math.min(60,Math.max(0,+d.s||0))*1000; return; }
       if(d.t==="SS") return;
@@ -8446,7 +8458,7 @@ body.sb-switch #main,body.sb-switch #sb{animation:slideUp .3s cubic-bezier(.2,.9
   const when = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   const CH = { gal: "Gallery", shame: "Hall of shame", polls: "Polls" };
   const lastT = l => { const h = l.eh; return (h && h.length && h[h.length - 1].t) || l.v || 0; };
-  const visible = l => !!l && !l.del && ((l.to || l.g) ? (l.c === uid || l.to === uid) : true);   // other people's hidden replies stay private
+  const visible = l => !!l && !l.del && ((l.to || l.g) ? (canonU(l.c) === uid || canonU(l.to) === uid) : true);   // other people's hidden replies stay private
   function el(tag, cls, txt){ const d = document.createElement(tag); if(cls) d.className = cls; if(txt != null) d.textContent = txt; return d; }
   function item(parent, label, text, cur){
     const d = el("div", "eit" + (cur ? " cur" : "")); d.append(el("small", "", label), el("div", "", text)); parent.appendChild(d);
@@ -23023,6 +23035,10 @@ html[data-lay="ios"] #ios-nav{display:contents}
 html[data-lay="ios"] .ios-btn{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:0}
 html[data-lay="ios"] .ios-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 html[data-lay="ios"] .ios-btn.sp{visibility:hidden}
+html[data-lay="ios"] .ios-btn.chats{display:none;margin-left:auto}
+html[data-lay="ios"] body:is([data-ios-app="main"],[data-ios-app="dm"],[data-ios-app="room"]) .ios-btn.chats{display:flex}
+html[data-lay="ios"] body:is([data-ios-app="main"],[data-ios-app="dm"],[data-ios-app="room"]) .ios-ttl{cursor:pointer}
+html[data-lay="ios"] body:is([data-ios-app="dm"],[data-ios-app="room"]) .ios-ttl b{font-size:17px}
 html[data-lay="ios"] .ios-ttl{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;text-align:center}
 html[data-lay="ios"] .ios-ttl .av{width:40px;height:40px;border-radius:50%;background:var(--lp-icon) center/80% no-repeat,linear-gradient(#a6aab6,#7b7f8b);display:none}
 html[data-lay="ios"] body[data-ios-app="main"] .ios-ttl .av{display:block}
@@ -23052,6 +23068,7 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
     draw:'<svg viewBox="0 0 24 24"><path d="M3 16c3-9 5-9 6-4s3 5 6-3 3-3 6 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
     gear:'<svg viewBox="0 0 24 24"><path fill="#fff" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
     back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+    chats:'<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>',
     more:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
     search:'<svg viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M10.5 18a7.5 7.5 0 1 1 5.3-2.2L21 21" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'
   };
@@ -23080,10 +23097,10 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   var ind = el("div"); ind.id = "ios-indicator"; ind.title = "Home"; B.appendChild(ind);
 
   /* ---- navigation bar inside an app ---- */
-  var nav = el("div", "", '<button type="button" class="ios-btn back" title="Home" aria-label="Home">' + SVG.back + '</button><div class="ios-ttl"><div class="av"></div><b></b></div><button type="button" class="ios-btn more" title="Settings" aria-label="Settings">' + SVG.more + '</button>'); nav.id = "ios-nav";
+  var nav = el("div", "", '<button type="button" class="ios-btn back" title="Home" aria-label="Home">' + SVG.back + '</button><div class="ios-ttl"><div class="av"></div><b></b></div><button type="button" class="ios-btn chats" title="Chats and private messages" aria-label="Chats and private messages">' + SVG.chats + '</button><button type="button" class="ios-btn more" title="Settings" aria-label="Settings">' + SVG.more + '</button>'); nav.id = "ios-nav";
   HDR.insertBefore(nav, HDR.firstChild);
 
-  var lastIcon = null, closeT = 0;
+  var lastIcon = null, closeT = 0, lastCh = "main";
   function openApp(key, node, btn){
     if(btn) btn.click();
     var r = node.getBoundingClientRect();
@@ -23100,6 +23117,9 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   }
   ind.onclick = goHome; nav.querySelector(".back").onclick = goHome;
   nav.querySelector(".more").onclick = function(){ var s = D.getElementById("stg-toggle"); if(s) s.click(); };
+  function chatList(){ try{ if(window.__inbox) window.__inbox.openSheet(); }catch(e){} }   // rooms + private messages (the iOS layout has no sidebar)
+  nav.querySelector(".chats").onclick = chatList;
+  nav.querySelector(".ios-ttl").onclick = function(){ if(/^(main|dm|room)$/.test(B.dataset.iosApp || "")) chatList(); };
 
   /* ---- build the apps from the tabs ---- */
   var sig = "";
@@ -23148,7 +23168,11 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
     var dl = [].slice.call(av, 0, 4).map(function(a){ return "<i>" + esc((a.textContent || "").trim().charAt(0).toUpperCase()) + "</i>"; }).join("");
     if(dots.innerHTML !== dl) dots.innerHTML = dl;
     var cur = D.querySelector("#chtabs button.on"), key = cur ? cur.dataset.ch : "main", name = cur ? (NAMES[key] || label(cur.textContent)) : "Messages";
-    try{ if(typeof curCh !== "undefined" && curCh === "dm"){ key = "dm"; name = (typeof dmNm !== "undefined" && dmNm) ? dmNm : "Message"; } }catch(e){}
+    try{
+      if(typeof curCh !== "undefined" && curCh === "dm"){ key = "dm"; name = (typeof dmNm !== "undefined" && dmNm) ? dmNm : "Message"; }
+      else if(typeof curCh !== "undefined" && /^r[a-z0-9]{3,30}$/.test(curCh)){ var rr = (window.__pbRooms ? window.__pbRooms() : []).filter(function(x){ return x.id === curCh; })[0]; key = "room"; name = rr ? ((rr.e ? rr.e + " " : "# ") + rr.n) : "Room"; }
+      if(typeof curCh !== "undefined" && curCh !== lastCh){ lastCh = curCh; if((key === "dm" || key === "room") && !B.classList.contains("ios-app")){ B.classList.remove("ios-closing"); B.classList.add("ios-app"); } }   // e.g. a notification opened a private chat
+    }catch(e){}
     if(B.dataset.iosApp !== key) B.dataset.iosApp = key;
     var b = nav.querySelector("b"), ttl = key === "main" ? "Los Purebreds" : name;
     if(b.textContent !== ttl) b.textContent = ttl;
@@ -23287,6 +23311,35 @@ html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size
 #inbox .ib-dot{width:12px;height:12px;border-radius:50%;background:#ff6b6b}
 #inbox .ib-dot.on{background:#2ecc71}
 #inbox .ib-none{padding:6px 22px;color:#8a8a96;font-size:14px}
+#inbox .ib-ed{font-size:16px;color:#a6a6b2;padding:2px 6px;border-radius:8px;cursor:pointer;line-height:1}
+#inbox .ib-ed:hover,.ib-sheet .ib-ed:hover{background:#2a2a34;color:#fff}
+.ib-md .ib-go.ib-del{background:#c0392b}
+.ib-md .ib-go.ib-alt{background:#2a2a34}
+.ib-md .ib-none{padding:4px 0 2px;color:#c7c7d1;font-size:15px}
+.ib-sh{align-items:flex-end;z-index:2147483200}
+.ib-sheet{width:min(520px,100%);max-height:86vh;padding:18px 0 calc(14px + env(safe-area-inset-bottom,0px));border-radius:26px 26px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media(min-width:700px){.ib-sh{align-items:center}.ib-sheet{border-radius:26px;padding-bottom:16px}}
+.ib-sheet h3{margin:0 0 10px;padding:0 22px;font-size:22px}
+.ib-sheet .ib-x{right:16px;top:14px}
+.ib-sheet .ib-search{position:relative;margin:4px 18px 8px}
+.ib-sheet .ib-search input{width:100%;box-sizing:border-box;height:42px;border-radius:999px;border:0;background:#26262e;color:#f2f2f5;padding:0 42px 0 18px;font:inherit;font-size:16px;outline:none}
+.ib-sheet .ib-search svg{position:absolute;right:14px;top:11px;width:20px;height:20px;stroke:#a6a6b2;fill:none;stroke-width:2;stroke-linecap:round}
+.ib-sheet .ib-sec{display:flex;align-items:center;justify-content:space-between;padding:12px 22px 6px;font-size:13px;letter-spacing:.1em;color:#9a9aa6;text-transform:uppercase}
+.ib-sheet .ib-sec button{background:none;border:0;color:#f2f2f5;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
+.ib-sheet .ib-row{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;padding:10px 20px;border:0;border-left:4px solid transparent;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ib-sheet .ib-row:hover,.ib-sheet .ib-row.active{background:#22222b}
+.ib-sheet .ib-row.active,.ib-sheet .ib-row.unread{border-left-color:#ff6b6b}
+.ib-sheet .ib-av{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff;overflow:hidden}
+.ib-sheet .ib-av.sq{border-radius:16px;background:#5b5bd6}
+.ib-sheet .ib-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ib-sheet .ib-t b{font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-sheet .ib-t span{font-size:14px;color:#a6a6b2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-sheet .ib-row.unread .ib-t span{color:#f2f2f5;font-weight:600}
+.ib-sheet .ib-m{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:34px}
+.ib-sheet .ib-m em{font-style:normal;font-size:13px;color:#a6a6b2}
+.ib-sheet .ib-dot{width:11px;height:11px;border-radius:50%;background:#ff6b6b}
+.ib-sheet .ib-dot.on{background:#2ecc71}
+.ib-sheet .ib-none{padding:6px 22px;color:#8a8a96;font-size:14px}
 #ib-head{align-items:center;justify-content:space-between;padding:18px 24px 6px;position:relative;color:#f2f2f5}
 html[data-lay="lp"] body.ib:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #ib-head{display:flex}
 #ib-head button{background:none;border:0;color:inherit;cursor:pointer;padding:6px;display:flex}
@@ -23374,11 +23427,12 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     (window.__pbRooms?window.__pbRooms():[]).forEach(function(r){ a.push({k:r.id,n:r.n,e:r.e||"#"}); });
     return a;
   }
+  var cu=function(x){ return window.__canonU?window.__canonU(x):x; };   // an old id of the same person counts as them
   function dmList(){
     var map={};
     logs.forEach(function(m){
-      if(!m||m.del||!m.to||(m.c!==uid&&m.to!==uid)) return;
-      var o=m.c===uid?m.to:m.c, nm=m.c===uid?(m.tn||""):(m.u||""), e=map[o]||(map[o]={id:o,n:"",ts:0,last:null});
+      if(!m||m.del||!m.to||(cu(m.c)!==uid&&cu(m.to)!==uid)) return;
+      var mine=cu(m.c)===uid, o=mine?cu(m.to):cu(m.c), nm=mine?(m.tn||""):(m.u||""), e=map[o]||(map[o]={id:o,n:"",ts:0,last:null});
       if(nm&&(!e.n||(m.ts||0)>=e.ts)) e.n=nm;
       if((m.ts||0)>=e.ts){ e.ts=m.ts||0; e.last=m; }
     });
@@ -23392,6 +23446,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     var av=el("div","ib-av"+(o.sq?" sq":"")); if(o.paint) paintAv(av,o.paint); else av.textContent=o.e;
     var t=el("div","ib-t"); t.append(el("b",null,o.n),el("span",null,o.sub||""));
     var m=el("div","ib-m"); if(o.dot){ m.appendChild(el("i","ib-dot "+o.dot)); } m.appendChild(el("em",null,o.time||""));
+    if(o.edit){ var ed=el("span","ib-ed","✎"); ed.setAttribute("role","button"); ed.setAttribute("aria-label","Edit room"); ed.title="Edit room"; ed.onclick=function(ev){ ev.stopPropagation(); o.edit(); }; m.appendChild(ed); }
     r.append(av,t,m); r.onclick=o.go; return r;
   }
   function section(title,onPlus,plusTitle){
@@ -23412,30 +23467,50 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     var h=host.querySelector(".hdr-sb"); if(h) h.textContent="los purebreds chat";
     qEl.oninput=function(){ q=qEl.value.trim().toLowerCase(); render(); };
     var head=el("div"); head.id="ib-head"; var b=$("box"); if(b&&b.parentNode) b.parentNode.insertBefore(head,b);
-    D.addEventListener("click",function(e){ if(menuOpen&&!e.target.closest("#ib-head .ib-menu")&&!e.target.closest("#ib-head .ib-more")){ menuOpen=false; header(); } });
+    D.addEventListener("click",function(e){   // click away closes the ⋮ menu. The header is rebuilt on every click, so the target may already be detached: ignore those clicks
+      var t=e.target; if(!menuOpen||!t||!t.isConnected||!t.closest) return;
+      if(!t.closest(".ib-menu")&&!t.closest(".ib-more")){ menuOpen=false; header(); } });
     return true;
   }
   function match(n,sub){ return !q||(n+" "+(sub||"")).toLowerCase().indexOf(q)>=0; }
-  function sidebar(){
-    list.replaceChildren();
-    list.appendChild(section("Rooms",owner()?newRoom:null,"New room (owners)"));
+  function fill(target,onGo){
+    var after=function(f){ return function(){ if(onGo) onGo(); f(); }; };
+    target.replaceChildren();
+    target.appendChild(section("Rooms",owner()?after(newRoom):null,"New room (owners)"));
     var any=false;
     roomList().forEach(function(r){
       var last=lastIn(function(m){ return !m.to&&!m.g&&(r.k==="main"?!m.ch:m.ch===r.k); });
       var sub=last?((last.u?last.u+": ":"")+preview(last)):"No messages yet";
       if(!match(r.n,sub)) return; any=true;
-      list.appendChild(row({e:r.e,sq:1,n:r.n,sub:sub,time:last?age(last.ts||0):"",dot:r.k==="main"?"on":null,active:curCh===r.k,go:function(){ setChannel(r.k); }}));
+      target.appendChild(row({e:r.e,sq:1,n:r.n,sub:sub,time:last?age(last.ts||0):"",dot:r.k==="main"?"on":null,active:curCh===r.k,go:after(function(){ setChannel(r.k); }),
+        edit:(owner()&&r.k!=="main")?after(function(){ editRoom(r); }):null}));
     });
-    if(!any) list.appendChild(el("div","ib-none","No rooms match."));
-    list.appendChild(section("Private messages",pickPerson,"New private message"));
+    if(!any) target.appendChild(el("div","ib-none","No rooms match."));
+    target.appendChild(section("Private messages",after(pickPerson),"New private message"));
     var ds=dmList().filter(function(e){ return match(e.n,preview(e.last)); });
     ds.forEach(function(e){
       var key="d:"+e.id, active=curCh==="dm"&&dmWith===key;
-      var un=!!(e.last&&e.last.c!==uid&&(e.last.ts||0)>(read[key]||0))&&!active;
-      list.appendChild(row({paint:e.n||"?",n:e.n||"Unknown",sub:e.last?preview(e.last):"Say hi 👋",time:e.last?age(e.ts):"",dot:e.on?"on":"off",active:active,unread:un,go:function(){ openDm(e.id,e.n); }}));
+      var un=!!(e.last&&cu(e.last.c)!==uid&&(e.last.ts||0)>(read[key]||0))&&!active;
+      target.appendChild(row({paint:e.n||"?",n:e.n||"Unknown",sub:e.last?preview(e.last):"Say hi 👋",time:e.last?age(e.ts):"",dot:e.on?"on":"off",active:active,unread:un,go:after(function(){ openDm(e.id,e.n); })}));
     });
-    if(!ds.length) list.appendChild(el("div","ib-none",q?"No chats match.":"No private chats yet. Tap + to start one."));
+    if(!ds.length) target.appendChild(el("div","ib-none",q?"No chats match.":"No private chats yet. Tap + to start one."));
   }
+  function sidebar(){ fill(list); }
+
+  /* ---- the same list as a sheet: used by layouts that have no sidebar (iOS) ---- */
+  var sheet=null, sheetList=null;
+  function closeSheet(){ if(sheet){ sheet.remove(); } sheet=null; sheetList=null; }
+  function openSheet(){
+    closeSheet();
+    var o=el("div","ib-ov ib-sh"), c=el("div","ib-md ib-sheet"), x=el("button","ib-x","✕"); x.type="button"; x.setAttribute("aria-label","Close");
+    x.onclick=closeSheet; o.onclick=function(e){ if(e.target===o) closeSheet(); };
+    var s2=el("div","ib-search"), qi=el("input"); qi.type="search"; qi.placeholder="Search"; qi.autocomplete="off"; qi.setAttribute("aria-label","Search chats"); qi.value=q;
+    s2.appendChild(qi); s2.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>');
+    sheetList=el("div","ib-list"); c.append(el("h3",null,"Messages"),x,s2,sheetList); o.appendChild(c); D.body.appendChild(o); sheet=o;
+    qi.oninput=function(){ q=qi.value.trim().toLowerCase(); if(qEl) qEl.value=qi.value; fillSheet(); };
+    fillSheet();
+  }
+  function fillSheet(){ if(sheet&&sheetList) fill(sheetList,closeSheet); }
 
   /* ---- chat header ---- */
   function header(){
@@ -23450,8 +23525,8 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     } else if(rm){
       var r=roomList().find(function(x){return x.k===curCh;}); name=(r?(r.e&&r.e!=="#"?r.e+" ":"# ")+r.n:"Room"); sub="Room · everyone can see this";
       if(owner()&&r){
-        items.push(["Rename room",function(){ var n=prompt("Rename room (max 24 characters):",r.n); if(n&&n.trim()) window.__pbRoomOp({op:"ren",id:r.k,n:n.trim().slice(0,24)}); }]);
-        items.push(["Delete room",function(){ if(confirm("Delete “"+r.n+"” for everyone? Its messages stop showing.")) window.__pbRoomOp({op:"del",id:r.k}); }]);
+        items.push(["Edit room",function(){ editRoom(r); }]);
+        items.push(["Delete room",function(){ delRoom(r); }]);
       }
     } else { name="# Los chat-room"; sub=lastRoster.length+" online"; }
     var s=el("button"); s.type="button"; s.title="Search chats"; s.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
@@ -23484,6 +23559,26 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       c.appendChild(b); setTimeout(function(){ n.focus(); },30);
     });
   }
+  function editRoom(r){
+    if(!owner()) return;
+    modal("Edit room",function(c,close){
+      var n=field(c,"Room name",24), e=field(c,"Icon (an emoji, optional)",8), b=el("button","ib-go","Save"), d=el("button","ib-go ib-del","Delete room"); b.type=d.type="button";
+      n.value=r.n; e.value=(r.e&&r.e!=="#")?r.e:"";
+      var go=function(){ var name=n.value.trim(); if(!name){ n.focus(); return; } window.__pbRoomOp({op:"ren",id:r.k,n:name.slice(0,24),e:e.value.trim()}); close(); setTimeout(render,500); };
+      b.onclick=go; n.onkeydown=e.onkeydown=function(ev){ if(ev.key==="Enter") go(); };
+      d.onclick=function(){ close(); delRoom(r); };
+      c.append(b,d); setTimeout(function(){ n.focus(); },30);
+    });
+  }
+  function delRoom(r){
+    if(!owner()) return;
+    modal("Delete room?",function(c,close){
+      c.appendChild(el("div","ib-none","“"+r.n+"” will be deleted for everyone and its messages stop showing."));
+      var y=el("button","ib-go ib-del","Delete room"), no=el("button","ib-go ib-alt","Cancel"); y.type=no.type="button";
+      y.onclick=function(){ window.__pbRoomOp({op:"del",id:r.k}); close(); if(curCh===r.k) setChannel("main"); setTimeout(render,500); };
+      no.onclick=close; c.append(y,no);
+    });
+  }
   function pickPerson(){
     modal("New private message",function(c,close){
       var seen={}, n=0;
@@ -23498,6 +23593,8 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
 
   function render(){
     var on=LAY(); D.body.classList.toggle("ib",on&&(curCh==="main"||curCh==="dm"||isRoom(curCh))); D.body.classList.toggle("in-room",isRoom(curCh));
+    var hs=D.querySelector("#sb .hdr-sb"); if(hs&&box){ var want=on?"los purebreds chat":"Messages"; if(hs.textContent!==want) hs.textContent=want; }   // other layouts keep their own sidebar title
+    if(sheet) fillSheet();
     if(!on||!mount()) return;
     if(pending&&roomList().some(function(r){return r.k===pending;})){ var k=pending; pending=""; setChannel(k); return; }
     if(isRoom(curCh)&&!roomList().some(function(r){return r.k===curCh;})){ setChannel("main"); return; }   // the room was deleted
@@ -23507,8 +23604,9 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     sidebar(); header();
     if(curCh==="dm"||isRoom(curCh)||curCh==="main") $("inp").placeholder="Type here";
   }
-  function dmKeyOf(m){ return m.c===uid?"d:"+m.to:m.to===uid?"d:"+m.c:""; }
-  window.__inbox={render:render,openDm:openDm};
+  function dmKeyOf(m){ return cu(m.c)===uid?"d:"+cu(m.to):cu(m.to)===uid?"d:"+cu(m.c):""; }
+  window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet};
+  try{ new MutationObserver(function(){ render(); }).observe(D.documentElement,{attributes:true,attributeFilter:["data-lay"]}); }catch(e){}
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
   if(D.readyState==="loading") D.addEventListener("DOMContentLoaded",render); else render();
 })();
