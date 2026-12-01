@@ -14689,7 +14689,7 @@ body.in-home #home{display:flex}
       let j;
       if(P.mode() === "search") j = await search();
       else{                                                   // popular videos first; without an API key, search pages as before
-        try{ j = await P.api("more?page=" + (++chart)); }catch(e){ j = await search(); }
+        try{ j = await P.api("more?page=" + (++chart)); }catch(e){ j = await P.api("search?q=" + encodeURIComponent(n.q) + "&page=" + n.page + "&fb=1"); }   // fb=1: the Worker skips the 100-unit YouTube search here
       }
       if(my !== gen) return;
       const have = new Set(Array.from(P.grid.querySelectorAll(".ut-card"), c => c.dataset.id));

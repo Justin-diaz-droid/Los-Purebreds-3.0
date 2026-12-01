@@ -548,8 +548,9 @@ async function ytApi(request, url, env) {
     const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
     if (!q) return ytJsonRes({ items: [] });
     const page = Math.min(20, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1));
-    let why = "YouTube: no YT_API_KEY secret on the Worker";
-    if (env.YT_API_KEY) {
+    const free = !!url.searchParams.get("fb");     // a fallback for "load more": never spend the 100-unit YouTube search on it
+    let why = free && env.YT_API_KEY ? "YouTube search skipped to save quota" : "YouTube: no YT_API_KEY secret on the Worker";
+    if (env.YT_API_KEY && !free) {
       if (url.searchParams.get("bg")) return ytJsonRes({ items: [] });     // background suggestions don't spend search quota
       try { return ytJsonRes({ items: await ytSearch(env, q, Math.min(page, 5)) }); }
       catch (e) { why = String(e.message); }
