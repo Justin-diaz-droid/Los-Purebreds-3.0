@@ -23256,6 +23256,7 @@ html.cb body{-webkit-font-smoothing:auto;text-rendering:optimizeSpeed}
 /* ===== Inbox: rooms + private messages (Los Purebreds layout). Sidebar is the Inbox; chat is bubbles. ===== */
 #ib-head,#inbox{display:none}
 html[data-lay="lp"] body:not(.sb-bottom) #sb #inbox{display:block}
+html[data-lay="lp"] body:is(.in-home,.in-ctab,.in-draw,.in-games,.in-polls,.in-gal,.in-shame,.in-tier) #sb{display:none !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .row-ch,html[data-lay="lp"] body:not(.sb-bottom) #sb #sbroster{display:none !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb{background:#0f0f14;border-right:1px solid #1d1d25}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size:18px;font-weight:700;letter-spacing:.2em;padding:18px 0 6px;color:#f2f2f5}
@@ -23281,7 +23282,7 @@ html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size
 #inbox .ib-dot.on{background:#2ecc71}
 #inbox .ib-none{padding:6px 22px;color:#8a8a96;font-size:14px}
 #ib-head{align-items:center;justify-content:space-between;padding:18px 24px 6px;position:relative;color:#f2f2f5}
-html[data-lay="lp"] body.ib #ib-head{display:flex}
+html[data-lay="lp"] body.ib:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #ib-head{display:flex}
 #ib-head button{background:none;border:0;color:inherit;cursor:pointer;padding:6px;display:flex}
 #ib-head svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
 #ib-head .ib-hc{text-align:center;min-width:0}
@@ -23343,8 +23344,7 @@ html[data-lay="lp"] body.ib.in-dm .lbl{display:none !important}
   function lastIn(pred){ var best=null; for(var i=0;i<logs.length;i++){ var m=logs[i]; if(!m||m.del||m.b==null||!pred(m)) continue; if(!best||(m.ts||0)>=(best.ts||0)) best=m; } return best; }
 
   function roomList(){
-    var a=[{k:"main",n:"Los chat-room",e:"#"},{k:"gal",n:"Image Gallery",e:"🖼️"},{k:"polls",n:"Polls",e:"📊"}];
-    var sh=$("ch-shame"); if(sh&&!sh.hidden&&sh.style.display!=="none") a.push({k:"shame",n:"Hall of Shame",e:"🚨"});
+    var a=[{k:"main",n:"Los chat-room",e:"#"}];   // Gallery, Polls etc. are their own top tabs
     (window.__pbRooms?window.__pbRooms():[]).forEach(function(r){ a.push({k:r.id,n:r.n,e:r.e||"#"}); });
     return a;
   }
