@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
 <rect width="1600" height="1000" fill="#05070d"/>
 <style>
-g{animation:a 18s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
-.f1{animation-name:b;animation-duration:22s}.f2{animation-name:c;animation-duration:26s}.f3{animation-name:d;animation-duration:20s}
-@keyframes a{to{transform:translate(18px,24px) rotate(5deg)}}
-@keyframes b{to{transform:translate(-22px,14px) rotate(-6deg)}}
-@keyframes c{to{transform:translate(14px,-20px) scale(1.04)}}
-@keyframes d{to{transform:translate(-16px,-18px) rotate(8deg)}}
+g{animation:a 8s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+.f1{animation-name:b;animation-duration:10s}.f2{animation-name:c;animation-duration:11s}.f3{animation-name:d;animation-duration:9s}
+@keyframes a{to{transform:translate(60px,75px) rotate(14deg)}}
+@keyframes b{to{transform:translate(-70px,45px) rotate(-16deg)}}
+@keyframes c{to{transform:translate(50px,-65px) scale(1.12)}}
+@keyframes d{to{transform:translate(-55px,-60px) rotate(20deg)}}
 @media (prefers-reduced-motion:reduce){g{animation:none}}
 </style>
 <g class="f0" style="animation-delay:-0.0s"><path d="M0 380C90 450 150 560 300 575S560 600 590 760 500 1000 420 1000H0Z" fill="#0d1c3d"/></g>
