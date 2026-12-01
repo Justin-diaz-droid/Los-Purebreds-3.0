@@ -787,6 +787,8 @@ html.watch #watch-note.on{display:block}
         <input type="hidden" id="theme" value="imessage">
         <label>Wallpaper &amp; accent color (also tints top bar, message bar &amp; left bar)</label><input type="color" id="wcol" value="#000000">
         <label class="chk"><input type="checkbox" id="wmotion" checked>Wallpaper motion (applies right away, this device only)</label>
+        <label for="wspeed">Wallpaper motion speed (applies right away, this device only)</label>
+        <select id="wspeed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option><option value="turbo">Very fast</option></select>
         <label>Wallpaper image (syncs to your other devices)</label>
         <div class="stg-row"><button id="wimg" type="button" class="btn">Choose image</button><button id="wreset" type="button" class="btn alt">Reset wallpaper</button><input type="file" id="wfile" accept="image/*" style="display:none"></div>
         <label>Image dimming</label><input type="range" id="wdim" min="0" max="80" value="30">
@@ -23514,7 +23516,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
 <style id="m3-css">
 /* ===== Material 3 Expressive-style skin, blue + black (Los Purebreds layout) ===== */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--bg:#05070d !important;--side:#0a0e19 !important;--row:#141b2d !important;--input:#141b2d !important;--line:#1c2438 !important;--text:#e4e9f7 !important;--muted:#9aa6c4 !important;--accent:#a8c7ff !important;--me:#a8c7ff !important;--peer:#18213a !important;--bar:#0a0e19 !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=2") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-deco{display:none}
 /* top bar: pill indicators */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:#0a0e19 !important;border:0 !important;padding-top:6px;padding-bottom:6px}
@@ -23549,19 +23551,31 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg .av{
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:#141b2d !important;border:0 !important;border-radius:28px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:#141b2d !important;border:0 !important;border-radius:999px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:#a8c7ff !important;color:#06285f !important;border:0 !important;border-radius:16px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=2") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:#a8c7ff !important;box-shadow:none !important;border-radius:20px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]),html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]) *{color:#06285f !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inp{border:0 !important;background:transparent !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{font-size:19px !important;padding-left:8px !important;padding-right:8px !important;white-space:nowrap}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3.svg") center/cover no-repeat !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3.svg") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
 </style>
 <script id="wallmotion-js">
 (function(){
   var c=document.getElementById("wmotion"), on=true;
   try{ on=localStorage.getItem("pb_wallmotion")!=="0"; }catch(e){}
   function apply(){ document.documentElement.classList.toggle("nowallmotion",!on); if(c) c.checked=on; }
+  var sp=document.getElementById("wspeed"), speed="normal";
+  try{ speed=localStorage.getItem("pb_wallspeed")||"normal"; }catch(e){}
+  if(!/^(slow|normal|fast|turbo)$/.test(speed)) speed="normal";
+  function applySpeed(){ ["slow","fast","turbo"].forEach(function(k){ document.documentElement.classList.toggle("wm-"+k,speed===k); }); if(sp) sp.value=speed; }
+  if(sp) sp.onchange=function(){ speed=sp.value; try{ localStorage.setItem("pb_wallspeed",speed); }catch(e){} applySpeed(); };
+  applySpeed();
   if(c) c.onchange=function(){ on=c.checked; try{ localStorage.setItem("pb_wallmotion",on?"1":"0"); }catch(e){} apply(); };
   apply();
 })();
