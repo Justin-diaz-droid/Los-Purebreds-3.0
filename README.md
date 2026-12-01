@@ -243,3 +243,12 @@ In Cloudflare, open the Worker, then **Settings → Variables and Secrets**, and
 
 The same key also loads Home, Trending, Load more, search and video descriptions. Without it PureTube relies on public Invidious servers, which often refuse requests.
 Searches have a small daily limit on a free key, so only searches you type use it. With the key, videos play in YouTube's own embedded player.
+
+## Inbox: rooms and private messages
+
+The Los Purebreds layout's sidebar is now an **Inbox** (search, **Rooms**, **Private messages**) and the chat is drawn as bubbles (your messages right in indigo, theirs left, tinted with the sender's colour) with a centred chat header. Code: `<style id="inbox-css">` / `<script id="inbox-js">` at the end of `source/index.html`. The sidebar is on by default (one-time `pb_inbox_optin`); Settings → Layout can still hide it.
+
+- **Private messages (1-on-1 DMs are back).** Tap **+** next to *Private messages*, pick someone who is online, and chat. Messages are log entries with `to` (`ch: "dm"`); the host sends them only to the two people. The list shows the last message, its age, an online dot and an accent bar when something is unread. ⋮ → *Hide this chat* removes it from your list until a newer message arrives (this device only). Hidden replies were removed. Group chats are still removed.
+- **Rooms (owners).** In owner mode a **+** appears next to *Rooms*: give the room a name and an optional emoji and everyone gets it. Owners can **Rename** or **Delete** a room from the ⋮ menu in its header. Rooms live in the owner registry as `reg.rm` (`[{id, n, e}]`, max 30, synced like homepage icons); their messages carry `ch` = the room id (`r` + 3-30 lowercase letters/digits). The host drops messages sent to a room that doesn't exist. Owner "Clear chat" does not touch rooms. Typing indicators are not sent in rooms.
+- **Where it's wired.** `cleanEntry` (accepts plain DMs and room ids), `viewMatch` / `visibleHere` / the row filter (room-aware), `procM` action `room` (add / ren / del), `window.__pbRooms` / `__pbRoomOp`, and `renderDMList()` → `window.__inbox.render()`.
+- **Limits.** The Inbox only draws in the Los Purebreds layout (other layouts keep their own sidebars, so DMs and rooms have no list there). You can only start a DM with someone who is online or already in your list. DMs are relayed by the room's host browser, like everything else here, so they are private from other members, not from the host device.
