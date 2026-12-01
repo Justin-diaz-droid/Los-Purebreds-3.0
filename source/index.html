@@ -3697,12 +3697,66 @@ label.plus.open{transform:rotate(45deg)}
     if(gone.length){ try{ from.send({t:"BLK",i:newId(),ids:gone.slice(0,50),x:first.slice(0,2000)}); }catch(e){} }
     return !d.e.length;
   }
+
+  /* ---- 🛡 anti-spam (runs on the host, so an edited page can't skip it; owners are exempt) ----
+     Only NEW messages count (edits, reactions and poll votes reuse an old id). Rules per name, kept across reconnects:
+       fast  = more than SP.max new messages in SP.win ms
+       dup   = the same message SP.dupMax+1 times within SP.dupWin ms
+       junk  = a wall of one repeated character, or SP.links+ links in one message
+     Each dropped message is a strike; SP.strikes strikes within SP.strikeWin ms start a cooldown (30 s, then 2 min, then 10 min). */
+  const SP={ win:8000, max:6, dupWin:30000, dupMax:3, strikeWin:60000, strikes:3, cool:[30000,120000,600000], run:25, links:4 };
+  const spamDB=new Map();
+  function spamState(from){
+    const k=low(from.userName)||from.uid||"?"; let st=spamDB.get(k);
+    if(!st){ st={ t:[], dup:new Map(), strikes:[], until:0, level:0, last:0, warn:0 }; spamDB.set(k,st); if(spamDB.size>300) spamDB.delete(spamDB.keys().next().value); }
+    return st;
+  }
+  const spamKey=e=>e.img?"img:"+(e.gif?String(e.b):String(e.b||"").length+":"+String(e.b||"").slice(-40)):e.aud?"aud":e.fl?"fl:"+String(e.fn||""):typeof e.b==="string"?e.b.toLowerCase().replace(/\s+/g," ").trim():"";
+  function spamFilter(d,from){
+    const st=spamState(from), now=Date.now(), gone=[]; let msg="", first="", newCool=false;
+    if(now-st.last>1800000) st.level=0;                                   // behaved for 30 minutes: forgiven
+    d.e=d.e.filter(e=>{
+      if(!e||typeof e!=="object"||e.del||logs.some(l=>l.i===e.i)) return true;
+      if(now-(from.joinAt||0)<30000&&(+e.ts||0)<now-60000) return true;   // history a client re-sends right after joining (e.g. a new host) is not spam
+      let bad="";
+      if(now<st.until) bad="cool";
+      else{
+        st.t=st.t.filter(x=>now-x<SP.win);
+        const key=spamKey(e), dd=st.dup.get(key), live=!!(dd&&now-dd.t<SP.dupWin), n=live?dd.n:0;
+        const txt=!e.img&&!e.aud&&!e.fl&&!e.poll&&typeof e.b==="string"?e.b:"";
+        if(st.t.length>=SP.max) bad="fast";
+        else if(n>=SP.dupMax) bad="dup";
+        else if(txt&&(new RegExp("(.)\\1{"+(SP.run-1)+",}","s").test(txt)||(txt.match(/https?:\/\/|www\./gi)||[]).length>=SP.links)) bad="junk";
+        if(!bad){ st.t.push(now); st.dup.set(key,{ n:n+1, t:live?dd.t:now }); if(st.dup.size>60) st.dup.delete(st.dup.keys().next().value); }
+      }
+      if(!bad) return true;
+      gone.push(e.i); if(!first&&typeof e.b==="string"&&!e.img&&!e.aud&&!e.fl) first=e.b;
+      if(bad!=="cool"){
+        st.strikes=st.strikes.filter(x=>now-x<SP.strikeWin); st.strikes.push(now);
+        if(st.strikes.length>=SP.strikes){ const c=SP.cool[Math.min(st.level,SP.cool.length-1)]; st.until=now+c; st.level++; st.last=now; st.strikes=[]; newCool=true; msg="🛑 Too much spam — you're on a "+(c>=60000?Math.round(c/60000)+" minute":Math.round(c/1000)+" second")+" cooldown."; }
+        else if(!msg) msg=bad==="fast"?"🛑 Slow down — you're sending messages too fast.":bad==="dup"?"🛑 Please don't repeat the same message.":"🛑 That looks like spam (a wall of repeated characters or too many links).";
+      }
+      else if(!msg) msg="🛑 Cooldown — you can send again in "+Math.ceil((st.until-now)/1000)+"s.";
+      return false;
+    });
+    if(msg&&(newCool||now-st.warn>1500)){ st.warn=now; try{ from.send({t:"E",i:newId(),msg}); }catch(e){} }   // the "you're on a cooldown" notice is never held back
+    if(gone.length){ try{ from.send({t:"BLK",i:newId(),ids:gone.slice(0,50),x:first.slice(0,2000)}); }catch(e){} }   // take them off the sender's screen and give back what they typed
+    return !d.e.length;
+  }
   const areg=()=>({t:"A",i:newId(),acc:reg.acc,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
   function adminNames(){ const a=conns.filter(c=>c.ok2&&c.admin&&c.userName).map(c=>low(c.userName)); if(adminMode&&usr) a.push(low(usr)); return [...new Set(a)]; }
   reg.muteAll=false;
   let myPwH="", adminMode=false, pendW=null;
   const low=n=>String(n||"").trim().slice(0,12).toLowerCase();
   const amMod=()=>!adminMode&&reg.mods.includes(low(usr));        // approved by an owner as a moderator
+  /* =============== account log: when each account was created. Only owners + mods ever receive or see it =============== */
+  const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&+e.ts>0;
+  let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),ts:+e.ts})).slice(-2000); }catch(e){}
+  const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
+  const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
+  const staffNow=()=>adminMode||amMod();
+  function pushAccLog(only){ if(!isHost) return; const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
+  function logAcc(name){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,ts:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
   window.__pbMuted=(n,conn)=>{ if(conn?conn.admin:adminMode) return false; return reg.muteAll||reg.mutes.includes(low(n)); };   // lets the drawing board respect owner mutes
 
   const clT=l=>isRoomCh(l.ch)?0:l.ch==="gal"?reg.clg:l.ch==="shame"?reg.cls:l.ch==="polls"?reg.clp:reg.clr, clMin=()=>Math.min(reg.clr,reg.clg,reg.cls,reg.clp);
@@ -3737,7 +3791,7 @@ label.plus.open{transform:rotate(45deg)}
     const v=own(reg.acc,l); if(v&&hVer(String(hh||""))!==v) return "password";
     if(!v){                                     // no password on this name yet: they must create one now
       if(!HEX.test(String(hh||""))) return "setpw";
-      reg.acc[l]=hVer(String(hh)); commit();
+      reg.acc[l]=hVer(String(hh)); logAcc(l); commit();
     }
     return "";
   }
@@ -3758,7 +3812,7 @@ label.plus.open{transform:rotate(45deg)}
     if(cur && !f.admin && hVer(String(m.a||""))!==cur) return reply(false,"Wrong current password.");
     if(!f.admin && reg.bans.includes(l)) return reply(false,"That name is banned.");
     if(m.v===""){ return reply(false,"Every name needs a password — set a new one instead of removing it."); }
-    else if(HEX.test(String(m.v||""))){ reg.acc[l]=m.v; }
+    else if(HEX.test(String(m.v||""))){ if(!cur) logAcc(l); reg.acc[l]=m.v; }
     else return reply(false,"Invalid password.");
     commit(); reply(true,m.v===""?"Password removed.":"Password saved.");
   }
@@ -3812,6 +3866,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!reg.mods.includes(l)){ if(reg.mods.length>=50) return say("That's the maximum number of mods (50)."); reg.mods.push(l); }
       commit();
+      conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>pushAccLog(c));
       conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ try{ c.send({t:"E",i:newId(),msg:"You're now a moderator. Open ⚙ settings → 🛡 Mod panel."}); }catch(e){} });
       if(!adminMode&&low(usr)===l) sys("You're now a moderator. Open ⚙ settings → 🛡 Mod panel.");
       say('"'+l+'" is now a mod'+(own(reg.acc,l)?".":" (nobody has registered that name yet — whoever registers it first becomes the mod)."));
@@ -4146,7 +4201,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(usr), v=own(reg.acc,l);
       if(v){ if(hVer(myPwH)!==v){ leaveRoom("That name is protected — enter its password."); return; } }
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
-      else { reg.acc[l]=hVer(myPwH); commit(); }
+      else { reg.acc[l]=hVer(myPwH); logAcc(l); commit(); }
     }
     _reveal();
   };
@@ -4175,13 +4230,14 @@ label.plus.open{transform:rotate(45deg)}
         const changed=first||(from.userName&&low(nm)!==low(from.userName));
         if(d.k===ADMIN_KEY) from.admin=true;
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.pwh=String(d.h||""); from.send(areg()); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); from.pwh=String(d.h||""); from.send(areg()); if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
       }
       else if(!from.ok2) return;
       else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
       else if(d.t==="Y"&&!from.admin&&(reg.muteAll||reg.mutes.includes(low(from.userName)))){
         try{ from.send({t:"E",i:newId(),msg:"You're muted by an owner."}); }catch(e){} return;
       }
+      else if(d.t==="Y"&&!from.admin&&Array.isArray(d.e)&&spamFilter(d,from)){ return; }
       else if(d.t==="Y"&&!from.admin&&Array.isArray(d.e)&&blFilter(d,from)){ return; }
       else if(d.t==="N"){
         if(!from.admin&&reg.mutes.includes(low(from.userName))){ const nl=low(String(d.b||"")); if(nl&&!reg.mutes.includes(nl)){ reg.mutes.push(nl); commit(); } }
@@ -4207,6 +4263,7 @@ label.plus.open{transform:rotate(45deg)}
         if(reg.v&&n.v&&n.v<reg.v){ console.warn("[reg] ignored an older registry from the host"); return; }   // a host with stale data must not demote mods / drop accounts
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
+      if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),ts:+e.ts})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
         leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
@@ -4233,27 +4290,56 @@ label.plus.open{transform:rotate(45deg)}
       if(d.t==="AR"){
         if(adminMode&&Array.isArray(d.list)) d.list.slice(0,400).forEach(raw=>{
           const o=_cleanEntry(raw); if(!o||o.to||o.g||o.del||o.b==null) return;
-          archive.set(o.i,o); const l=logs.find(x=>x.i===o.i); if(l&&l.del) ghost(o.i);
+          if(typeof raw.dby==="string"&&raw.dby) o.dby=raw.dby.slice(0,12); if(+raw.dts>0) o.dts=+raw.dts;   // who deleted it + when (stamped by the host)
+          archive.set(o.i,o); logDel(o); const l=logs.find(x=>x.i===o.i); if(l&&l.del) ghost(o.i);
         });
         return;
       }
     }
-    if(d.t==="AR"||d.t==="A"||d.t==="X"||d.t==="Z"||d.t==="E"||d.t==="WA"||d.t==="W"||d.t==="M"||d.t==="SS"||d.t==="JS"||d.t==="AN"||d.t==="MD"||d.t==="TH"||d.t==="TG"||d.t==="TR"||d.t==="TC"||d.t==="PS"||d.t==="TT"||d.t==="PV"||d.t==="UD") return;
-    _handle(d,from);
+    if(d.t==="AR"||d.t==="AL"||d.t==="A"||d.t==="X"||d.t==="Z"||d.t==="E"||d.t==="WA"||d.t==="W"||d.t==="M"||d.t==="SS"||d.t==="JS"||d.t==="AN"||d.t==="MD"||d.t==="TH"||d.t==="TG"||d.t==="TR"||d.t==="TC"||d.t==="PS"||d.t==="TT"||d.t==="PV"||d.t==="UD") return;
+    delBy=(isHost&&from&&from.userName)?from.userName:null;   // the host knows who sent a delete; keepCopy files it with the copy
+    try{ _handle(d,from); } finally { delBy=null; }
   };
 
   /* =============== owner mode: deleted messages stay visible (public channels only) =============== */
   const archive=new Map();
-  function keepCopy(l){
+  let delBy=null;                                  // name of whoever is deleting right now (only known on the host)
+
+  /* ---- deleted message LOG (owners only): kept on this device so it survives reloads; shown in 🛡 Owner panel ---- */
+  const DL_KEY="pb_dellog", DL_CLR="pb_dellog_clr", DL_MAX=300;
+  let dellog=[];
+  try{ const r=JSON.parse(localStorage.getItem(DL_KEY)||"[]"); if(Array.isArray(r)) dellog=r.filter(x=>x&&typeof x.i==="string").slice(-DL_MAX); }catch(e){}
+  function saveDL(){ try{ localStorage.setItem(DL_KEY,JSON.stringify(dellog)); }catch(e){ dellog=dellog.slice(-Math.floor(dellog.length/2)); try{ localStorage.setItem(DL_KEY,JSON.stringify(dellog)); }catch(x){} } }
+  function logDel(a){
+    if(!adminMode||!a||typeof a.i!=="string"||a.to||a.g) return;          // owners only, public channels only (private chats are never logged)
+    const dts=+a.dts||Date.now(); let cl=0; try{ cl=+localStorage.getItem(DL_CLR)||0; }catch(e){}
+    if(dts<=cl) return;                                                    // the owner cleared the log after this happened
+    const media=!!(a.img||a.aud||a.fl);
+    const e={ i:a.i, u:String(a.u||"?").slice(0,12), ch:a.ch||"", ts:+a.ts||0, dts,
+      k:a.stk?"sticker":a.gif?"GIF":a.img?"picture":a.aud?"voice message":a.fl?"file":a.poll?"poll":"",
+      b:media?String(a.tx||"").slice(0,500):String(a.b==null?"":a.b).slice(0,2000) };
+    if(a.gif) e.b="";
+    if(a.dby) e.dby=String(a.dby).slice(0,12);
+    const old=dellog.find(x=>x.i===e.i);
+    if(old){ if(!old.dby&&e.dby) old.dby=e.dby; }                          // same delete reported twice: just fill in who did it
+    else{ dellog.push(e); if(dellog.length>DL_MAX) dellog.splice(0,dellog.length-DL_MAX); }
+    saveDL(); try{ if(window.__pbDelLogUI) window.__pbDelLogUI(); }catch(x){}
+  }
+  window.__pbDelLog={ list:()=>adminMode?dellog.slice():[], clear:()=>{ dellog=[]; try{ localStorage.setItem(DL_CLR,String(Date.now())); }catch(e){} saveDL(); } };
+
+  function keepCopy(l,by){
     if(!l||l.del||l.to||l.g||l.b==null||!(isHost||adminMode)) return;
-    archive.set(l.i,JSON.parse(JSON.stringify(l)));
-    let tot=0; archive.forEach(a=>{ tot+=String(a.b).length; });
+    const a=JSON.parse(JSON.stringify(l)); a.dts=Date.now(); if(by) a.dby=String(by).slice(0,12);
+    archive.set(l.i,a);
+    let tot=0; archive.forEach(x=>{ tot+=String(x.b).length; });
     while(archive.size>1&&(archive.size>400||tot>6e6)){ const k=archive.keys().next().value; tot-=String(archive.get(k).b).length; archive.delete(k); }
+    if(adminMode) logDel(a);
+    if(isHost) conns.forEach(c=>{ if(c&&c.admin&&c.ok2&&c.open){ try{ c.send({t:"AR",i:newId(),list:[a]}); }catch(e){} } });   // tell the owners right away, with who deleted it
   }
   const _mergeEntry=mergeEntry;
-  mergeEntry=function(o){ if(o&&o.del&&!o.to&&!o.g){ const c=logs.find(l=>l.i===o.i); if(c&&!c.del) keepCopy(c); } return _mergeEntry(o); };
+  mergeEntry=function(o){ if(o&&o.del&&!o.to&&!o.g){ const c=logs.find(l=>l.i===o.i); if(c&&!c.del) keepCopy(c,delBy); } return _mergeEntry(o); };
   const _deleteMsg=deleteMsg;
-  deleteMsg=function(id){ const l=logs.find(x=>x.i===id); if(l&&l.ch==="shame"&&!adminMode){ sys("Only owners can delete things from the Hall of Shame."); return; } if(l&&!l.del) keepCopy(l); return _deleteMsg(id); };
+  deleteMsg=function(id){ const l=logs.find(x=>x.i===id); if(l&&l.ch==="shame"&&!adminMode){ sys("Only owners can delete things from the Hall of Shame."); return; } if(l&&!l.del) keepCopy(l,usr); return _deleteMsg(id); };
   function ghost(id){
     if(!adminMode) return; const a=archive.get(id); if(!a) return;
     if((a.ts||0)<=clT(a)) return;
@@ -4304,7 +4390,7 @@ label.plus.open{transform:rotate(45deg)}
     } else { if(++ownBad>=5){ ownBad=0; ownLock=Date.now()+30000; } ownMsg("Wrong password."); $("ownpw").select(); }
   }
   $("ownok").onclick=tryAdmin;
-  $("ownoff").onclick=()=>{ adminMode=false; save("pb_admin",""); ownMsg("Owner mode turned off on this device."); $("ownoff").style.display="none"; if(inRoomNow()) setTimeout(()=>location.reload(),900); };
+  $("ownoff").onclick=()=>{ adminMode=false; save("pb_admin",""); try{ localStorage.removeItem(DL_KEY); }catch(e){}   /* the deleted-message log is owners-only: it leaves this device with owner mode */ ownMsg("Owner mode turned off on this device."); $("ownoff").style.display="none"; if(inRoomNow()) setTimeout(()=>location.reload(),900); };
   $("ownpw").addEventListener("keydown",e=>{ if(e.key==="Enter") tryAdmin(); });
   ownBox.addEventListener("mousedown",e=>{ if(e.target===ownBox) ownHide(); });
   document.addEventListener("keydown",e=>{
@@ -4542,7 +4628,45 @@ label.plus.open{transform:rotate(45deg)}
     blw.forEach(w=>{ const r=mk("div","arow"); r.append(mk("span","an",w)); const b=mk("button","","Remove"); b.onclick=()=>adminDo({a:"bldel",w}); r.appendChild(b); l.appendChild(r); });
     const sm=$("ambl")&&$("ambl").querySelector("summary"); if(sm) sm.textContent="🚫 Word blacklist"+(blw.length?" ("+blw.length+")":"");
   }
-  ab.onclick=()=>{ am.classList.add("open"); note(""); $("amch").value=curCh==="gal"?"gal":curCh==="shame"?"shame":curCh==="draw"?"draw":curCh==="polls"?"polls":curCh==="tier"?"tier":"main"; renderAdminLists(); };
+  /* ---- 🗑 deleted message log: owners only (this whole panel is hidden for everyone else) ---- */
+  { const st=document.createElement("style");
+    st.textContent="#amdl>summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;user-select:none}#amdl[open]>summary{margin-bottom:6px}"
+      +"#amdll{max-height:300px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:8px}"
+      +"#amdll .dlrow{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:var(--input);font-size:13px}"
+      +"#amdll .dlh{font-weight:700}#amdll .dlh i{font-style:normal;font-weight:500;opacity:.65}"
+      +"#amdll .dlm{font-size:11px;opacity:.65;margin:2px 0 4px}#amdll .dlb{white-space:pre-wrap;word-break:break-word}#amdll .dlb.k{opacity:.7;font-style:italic}"
+      +"#amdl .dlnote{font-size:12px;opacity:.7;margin-top:6px}";
+    document.head.appendChild(st);
+    const sec=document.createElement("div");
+    sec.innerHTML='<details id="amdl"><summary>🗑 Deleted messages</summary><div class="aform"><input id="amdlq" type="text" placeholder="Search by name or text…" autocomplete="off"><button class="abtn" type="button" id="amdlcp">Copy</button><button class="abtn red" type="button" id="amdlclr">Clear log</button></div><div id="amdll"></div><div class="dlnote">Only owners see this. It lists public messages that were deleted (who wrote it, what it said, when, and who deleted it) and is saved on this device. Private chats are never logged. Pictures and voice messages show as a label only.</div></details>';
+    $("amb").appendChild(sec);
+    const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"?";
+    const chName=ch=>{ if(!ch) return "Main chat"; if(ch==="gal") return "Image gallery"; if(ch==="shame") return "Hall of Shame"; if(ch==="polls") return "Polls"; if(ch==="tier") return "Tier lists";
+      const r=(reg.rm||[]).find(x=>x.id===ch); return r?(r.e?r.e+" ":"")+r.n:"Room"; };
+    const rows=()=>{ const q=($("amdlq").value||"").trim().toLowerCase(); return (window.__pbDelLog?window.__pbDelLog.list():[]).slice().reverse().filter(e=>!q||(e.u+" "+e.b+" "+(e.dby||"")).toLowerCase().includes(q)); };
+    function renderDL(){
+      const box=$("amdll"); if(!box) return; const all=window.__pbDelLog?window.__pbDelLog.list():[], list=rows();
+      $("amdl").querySelector("summary").textContent="🗑 Deleted messages"+(all.length?" ("+all.length+")":"");
+      box.replaceChildren();
+      if(!list.length){ box.appendChild(mk("div","none",all.length?"Nothing matches your search.":"No deleted messages yet.")); return; }
+      list.forEach(e=>{
+        const r=mk("div","dlrow"), h=mk("div","dlh",e.u+" "); h.appendChild(mk("i","","· "+chName(e.ch)));
+        r.append(h,mk("div","dlm","Sent "+when(e.ts)+" · deleted "+when(e.dts)+" by "+(e.dby||"unknown")));
+        if(e.k) r.appendChild(mk("div","dlb k","["+e.k+"]"+(e.b?" "+e.b:""))); else r.appendChild(mk("div","dlb",e.b));
+        box.appendChild(r);
+      });
+    }
+    window.__pbDelLogUI=renderDL;
+    $("amdlq").addEventListener("input",renderDL);
+    $("amdl").addEventListener("toggle",renderDL);
+    $("amdlcp").onclick=()=>{
+      const txt=rows().map(e=>"["+when(e.dts)+"] "+e.u+" in "+chName(e.ch)+" (sent "+when(e.ts)+", deleted by "+(e.dby||"unknown")+"): "+(e.k?"["+e.k+"] ":"")+e.b).join("\n");
+      if(!txt){ note("Nothing to copy."); return; }
+      (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>note("Copied "+rows().length+" deleted message(s)."),()=>{ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); note("Copied."); }catch(e){ note("Couldn't copy."); } ta.remove(); });
+    };
+    $("amdlclr").onclick=()=>{ if(!window.__pbDelLog||!window.__pbDelLog.list().length) return; if(!confirm("Clear the deleted message log on this device?")) return; window.__pbDelLog.clear(); renderDL(); note("Deleted message log cleared."); };
+  }
+  ab.onclick=()=>{ am.classList.add("open"); note(""); try{ window.__pbDelLogUI(); }catch(e){}; $("amch").value=curCh==="gal"?"gal":curCh==="shame"?"shame":curCh==="draw"?"draw":curCh==="polls"?"polls":curCh==="tier"?"tier":"main"; renderAdminLists(); };
   $("amx").onclick=()=>am.classList.remove("open");
   am.addEventListener("mousedown",e=>{ if(e.target===am) am.classList.remove("open"); });
   $("ambanb").onclick=()=>{ const n=$("amban").value.trim(); if(n){ adminDo({a:"ban",name:n}); $("amban").value=""; } };
@@ -4676,6 +4800,52 @@ label.plus.open{transform:rotate(45deg)}
     mbt.style.display=(inRoom&&amMod())?"":"none";
     if(!amMod()) mm.classList.remove("open");
   },1500);
+
+  /* ---- the viewer: a button in the Owner panel and the Mod panel ---- */
+  (function(){
+    const css=document.createElement("style");
+    css.textContent="#alog{position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px}#alog.open{display:flex}"
+      +"#alog .alc{width:min(460px,100%);max-height:min(640px,90vh);display:flex;flex-direction:column;background:var(--bg,#1c1c1e);color:var(--text,#fff);border:1px solid var(--line,rgba(255,255,255,.14));border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;font:14px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}"
+      +"#alog .alh{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}#alog .alh b{font-size:16px}#alog .alh button{border:0;background:transparent;color:inherit;font-size:18px;cursor:pointer}"
+      +"#alog .alb{overflow-y:auto;padding:0 16px 16px}#alog .alg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:6px 0 12px}"
+      +"#alog .alg div{background:var(--row,rgba(255,255,255,.08));border-radius:10px;padding:9px 11px}#alog .alg b{display:block;font-size:22px;line-height:1.1}#alog .alg span{font-size:11.5px;opacity:.7}"
+      +"#alog h5{margin:12px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;opacity:.65}"
+      +"#alog .alp{display:flex;align-items:flex-end;gap:3px;height:70px}#alog .alp i{flex:1;min-height:2px;background:var(--accent,#4ea1ff);border-radius:3px 3px 0 0;position:relative}"
+      +"#alog .alx{display:flex;gap:3px;font-size:9.5px;opacity:.6;margin-top:2px}#alog .alx span{flex:1;text-align:center}"
+      +"#alog .alr{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}#alog .alr span:last-child{opacity:.65;font-size:12.5px;white-space:nowrap}"
+      +"#alog .aln{opacity:.65;font-size:12.5px;padding:6px 0}";
+    document.head.appendChild(css);
+    const ov=document.createElement("div"); ov.id="alog"; ov.innerHTML='<div class="alc" role="dialog" aria-label="Account log"><div class="alh"><b>👥 Account log</b><button type="button" id="alx" title="Close">✕</button></div><div class="alb" id="alb"></div></div>';
+    document.body.appendChild(ov);
+    const close=()=>ov.classList.remove("open");
+    $("alx").onclick=close; ov.addEventListener("mousedown",e=>{ if(e.target===ov) close(); });
+    const day0=t=>{ const d=new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
+    const fmt=t=>{ const d=new Date(t); return d.toLocaleDateString(undefined,{month:"short",day:"numeric"})+", "+d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}); };
+    function paint(){
+      const b=$("alb"); if(!b||!ov.classList.contains("open")) return;
+      if(!staffNow()){ close(); return; }
+      const now=Date.now(), t0=day0(now), D=86400000, log=accLog.slice().sort((x,y)=>y.ts-x.ts);
+      const total=Object.keys(reg.acc).length, since=n=>log.filter(e=>e.ts>=now-n*D).length, today=log.filter(e=>e.ts>=t0).length;
+      const live=new Set(log.map(e=>e.n).filter(n=>own(reg.acc,n))), before=Math.max(0,total-live.size);
+      const stat=(n,l)=>{ const d=mk("div"); d.append(mk("b","",String(n)),mk("span","",l)); return d; };
+      const g=mk("div","alg"); g.append(stat(total,"accounts right now"),stat(today,"created today"),stat(since(7),"last 7 days"),stat(since(30),"last 30 days"));
+      const days=[]; for(let i=13;i>=0;i--){ const s=t0-i*D; days.push({s,n:log.filter(e=>e.ts>=s&&e.ts<s+D).length}); }
+      const mx=Math.max(1,...days.map(x=>x.n)), plot=mk("div","alp"), xs=mk("div","alx");
+      days.forEach(x=>{ const i=mk("i"); i.style.height=Math.max(3,Math.round(x.n/mx*100))+"%"; i.title=new Date(x.s).toLocaleDateString()+": "+x.n; plot.appendChild(i); xs.appendChild(mk("span","",x.n?String(x.n):"")); });
+      const kids=[g,mk("h5","","New accounts, last 14 days"),plot,xs,
+        mk("div","aln",log.length?("Logging began "+fmt(log[log.length-1].ts)+". "+(before?before+" account"+(before===1?"":"s")+" existed before that (no dates).":"")):"Nothing logged yet. New accounts from now on will show up here"+(total?" ("+total+" already existed, no dates).":".")),
+        mk("h5","","Recent sign-ups")];
+      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); r.append(mk("span","",e.n+(own(reg.acc,e.n)?"":" (account gone)")),mk("span","",fmt(e.ts))); kids.push(r); });
+      if(!log.length) kids.push(mk("div","aln","—"));
+      b.replaceChildren(...kids);
+    }
+    window.__pbAccRefresh=paint;
+    function open(){ if(!staffNow()) return; ov.classList.add("open"); paint(); }
+    function addBtn(panelBody){
+      if(!panelBody) return; const w=mk("div"); w.append(mk("h4","","👥 Account log")); const bt=mk("button","abtn","📈 See how many accounts were created"); bt.type="button"; bt.onclick=open; w.appendChild(bt); panelBody.insertBefore(w,panelBody.firstChild);
+    }
+    addBtn($("amb")); addBtn($("mmb"));
+  })();
 
   /* =============== OWNER / MOD tags (+ hide in settings) =============== */
   (function(){
@@ -5452,7 +5622,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       <span class="dsep"></span>
       <button class="dbtn" id="dundo" type="button" title="Undo (Ctrl+Z)">↩ Undo</button><button class="dbtn" id="dredo" type="button" title="Redo (Ctrl+Y)" disabled>↪ Redo</button>
       <div class="dmw"><button class="dbtn" id="dmorebtn" type="button" title="Save or clear the board" aria-haspopup="true" aria-expanded="false">⋯ More</button>
-        <div class="dmenu dright" id="dmmore"><div class="dgrid one"><button class="dbtn" id="dsave" type="button">💾 Save</button><button class="dbtn red" id="dclr" type="button">🗑 Clear</button></div></div></div>
+        <div class="dmenu dright" id="dmmore"><div class="dgrid one"><button class="dbtn" id="dsend" type="button" title="Send this drawing to a room or private message without saving a file">📤 Send to chat</button><button class="dbtn" id="dsave" type="button">💾 Save</button><button class="dbtn red" id="dclr" type="button">🗑 Clear</button></div></div></div>
       <span id="dwho"></span>
     </div>
     <div id="dinvp"></div>
@@ -6129,6 +6299,12 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   $$("dundo").onclick = undo; $$("dredo").onclick = redo;
   const clearBoard = () => { const t = Date.now(); applyClr(S, t); sendD({ k: "clr", ts: t }); };
   $$("dclr").onclick = () => { if(okSub(S.id) && subOwner(S.id) !== uid) return; if(!confirm(okSub(S.id) ? "Clear this sub-tab for everyone?" : S.id ? "Clear your private board for everyone on it?" : "Clear the whole drawing board for everyone?")) return; clearBoard(); };
+  $$("dsend").onclick = () => {                         // forward the drawing as a photo, no file saved
+    const k = Math.min(1, 1200 / W), c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k);
+    c.getContext("2d").drawImage(cv, 0, 0, c.width, c.height);
+    let u = c.toDataURL("image/png"); if(u.length > 2500000) u = c.toDataURL("image/jpeg", 0.85);
+    if(window.__pbSendPicture) window.__pbSendPicture(u, S.id ? "Private drawing" : "Drawing");
+  };
   $$("dsave").onclick = () => cv.toBlob(b => {
     if(!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = S.id ? "purebred-private-drawing.png" : "purebred-drawing.png";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -7666,16 +7842,50 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
   let profs={};
   try{ const c=JSON.parse(localStorage.getItem(KEY)||"{}"); Object.keys(c).forEach(k=>{ if(okUid(k)) profs[k]=clean(c[k]); }); }catch(e){}
   const keep=()=>{ try{ const o={}; Object.keys(profs).forEach(k=>{ o[k]=Object.assign({},profs[k]); if(o[k].bi&&o[k].bi.length>250000) o[k].bi=""; }); localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){} };
-  function take(c,p){ if(!okUid(c)||!p||typeof p!=="object") return false; p=clean(p); if(profs[c]&&profs[c].v>=p.v) return false; profs[c]=p; keep(); return true; }
+  const pk=id=>{ try{ return canonU(id)||id; }catch(e){ return id; } };      // the same person on another device is the same profile
+  const pendB={};                                                              // a banner picture that arrived before its profile
+  function take(c,p){
+    if(!okUid(c)||!p||typeof p!=="object") return false; c=pk(c); p=clean(p); const cur=profs[c];
+    if(cur&&cur.v>=p.v&&!(cur.v===p.v&&!cur.bi&&p.bi)) return false;           // same version is still taken when it brings the banner we are missing (the saved copy drops big ones)
+    profs[c]=p; const pb=pendB[c]; if(pb){ if(pb.v===p.v&&!p.bi) p.bi=pb.bi; delete pendB[c]; }
+    keep(); return true;
+  }
+
+  /* ---- asking for a profile (opening someone's card always checks with the host, so a missed update can't leave it empty) ----
+     PQ {c: whose, v: version I have, h: I have one, hb: I have its banner picture}. The host answers right away, or asks the person themselves if it doesn't have it. */
+  const waitq={}, asked={}, failed={};
+  function reply(to,c,fp){ try{ const big=fp.bi&&fp.bi.length>INLINE_MAX; to.send({t:"PF",i:newId(),c,p:big?Object.assign({},fp,{bi:""}):fp}); if(big) to.send({t:"PFB",i:newId(),c,v:fp.v,bi:fp.bi}); }catch(e){} }
+  function serve(d,from){                                                      // host side
+    const c=pk(d.c), fp=profs[c];
+    if(c===pk(uid)){ if(from) reply(from,c,fp||clean({})); return; }           // it's the host's own profile
+    if(fp){ if(from&&(!d.h||fp.v>(+d.v||0)||(fp.bi&&!d.hb))) reply(from,c,fp); return; }
+    const own=conns.find(x=>x.open&&x.ok2&&x.uid&&pk(x.uid)===c);
+    if(!own) return;                                                           // they are offline and nobody has it: the asker will see "couldn't load"
+    if(from){ const q=(waitq[c]=waitq[c]||[]).filter(r=>r.x!==from&&Date.now()-r.t<15000); q.push({x:from,t:Date.now()}); waitq[c]=q; }
+    try{ own.send({t:"PQ",i:newId(),c}); }catch(e){}
+  }
+  function flushReq(c){ c=pk(c); const q=waitq[c], fp=profs[c]; if(!q||!fp) return; delete waitq[c]; q.forEach(r=>{ if(r.x&&r.x.open&&Date.now()-r.t<15000) reply(r.x,c,fp); }); }
+  function ask(id,force){                                                      // viewer side
+    id=pk(id); if(!okUid(id)||id===pk(uid)) return; const now=Date.now();
+    if(!force&&now-(asked[id]||0)<8000) return; asked[id]=now; delete failed[id];
+    const h=profs[id], m={t:"PQ",i:newId(),c:id,v:h?h.v:0,h:h?1:0,hb:h&&h.bi?1:0};
+    try{ if(isHost) serve(m,null); else send(m); }catch(e){}
+    clearTimeout(ask.t); ask.t=setTimeout(()=>{ if(!profs[id]&&$p("profmod").classList.contains("on")&&pk(shown)===id){ failed[id]=1; paint(); } },7000);
+  }
 
   /* ---- sync (host is the referee: you can only change your own) ---- */
   const prev=handle;
   handle=function(d,from){
+    if(d&&typeof d==="object"&&d.t==="PQ"&&validId(d.i)&&okUid(d.c)){
+      if(isHost){ if(from&&from.ok2&&!from.denied&&from.uid) serve(d,from); }
+      else if(pk(d.c)===pk(uid)) send({t:"PF",i:newId(),c:uid,p:profs[pk(uid)]||clean({})});   // the host is asking me for my own profile
+      return;
+    }
     if(d&&typeof d==="object"&&(d.t==="PF"||d.t==="PFS")&&validId(d.i)){
       if(isHost&&(!from||!from.ok2||from.denied||!from.uid)) return;
       if(d.t==="PF"){
-        if(isHost){ d.c=from.uid; if(take(d.c,d.p)){ const fp=profs[d.c], big=fp.bi&&fp.bi.length>INLINE_MAX; send({t:"PF",i:newId(),c:d.c,p:big?Object.assign({},fp,{bi:""}):fp},from);
-            if(big) conns.forEach(c2=>{ if(c2!==from&&c2.open&&c2.ok2) queueBig(c2,{t:"PFB",i:newId(),c:d.c,v:fp.v,bi:fp.bi}); }); } }
+        if(isHost){ d.c=from.uid; if(take(d.c,d.p)){ const fp=profs[pk(d.c)], big=fp.bi&&fp.bi.length>INLINE_MAX; send({t:"PF",i:newId(),c:d.c,p:big?Object.assign({},fp,{bi:""}):fp},from);
+            if(big) conns.forEach(c2=>{ if(c2!==from&&c2.open&&c2.ok2) queueBig(c2,{t:"PFB",i:newId(),c:d.c,v:fp.v,bi:fp.bi}); }); } flushReq(d.c); }
         else take(d.c,d.p);
       } else if(!isHost&&d.all&&typeof d.all==="object"){
         Object.keys(d.all).slice(0,200).forEach(k=>take(k,d.all[k]));
@@ -7684,7 +7894,9 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
       return;
     }
     if(!isHost&&d&&typeof d==="object"&&validId(d.i)){
-      if(d.t==="PFB"&&okUid(d.c)){ const q=profs[d.c], b=clean({bi:d.bi}).bi; if(q&&b&&q.v===(+d.v||0)){ q.bi=b; keep(); if($p("profmod").classList.contains("on")&&shown&&shown!==uid) paint(); } return; }
+      if(d.t==="PFB"&&okUid(d.c)){ const c=pk(d.c), q=profs[c], b=clean({bi:d.bi}).bi, v=+d.v||0;
+        if(b){ if(q&&q.v===v){ q.bi=b; keep(); if($p("profmod").classList.contains("on")&&shown&&shown!==uid) paint(); } else if(!q||q.v<v){ pendB[c]={v,bi:b}; const ks=Object.keys(pendB); if(ks.length>12) delete pendB[ks[0]]; } }
+        return; }
       if(d.t==="AVB"&&typeof d.n==="string"&&d.n.length&&d.n.length<=12&&okAv(d.a)){ avatars[d.n]=d.a; cacheAvatars(); refreshAvatars(); return; }
     }
     const r=prev.apply(this,arguments);
@@ -7712,7 +7924,7 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
   let draftT=null;
   function keepDraft(){ const g=id=>$p(id)?$p(id).value:null; draftT={ bio:g("pf-bio"), pr:g("pf-pr"), st:g("pf-st"), bn:g("pf-bn"), t:$p("pf-bn")&&$p("pf-bn").dataset.t }; }
   function paint(){
-    const id=shown, mine=id===uid, p=profs[id]||clean({});
+    const id=shown, mine=id===uid, p=profs[pk(id)]||clean({});
     const name=mine?usr:(card.dataset.nm||"?");
     const bn=p.bn||colorFor(name), av=avatars[name];
     card.textContent="";
@@ -7732,7 +7944,10 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
       if(p.pr) body.appendChild(E("div","ppr",p.pr));
       if(p.st) body.appendChild(E("div","pst","💬 "+p.st));
       const s=E("div","psec"); s.appendChild(E("h4",null,"About me"));
-      s.appendChild(p.bio?E("p",null,p.bio):E("p","pempty",mine?"You haven't written anything yet.":"Nothing here yet."));
+      if(!mine&&!profs[pk(id)]){                                              // not here yet: say so, and offer to try again
+        const bad=failed[pk(id)]; s.appendChild(E("p","pempty",bad?"Couldn't load this profile right now. They may be offline.":"Loading profile…"));
+        if(bad){ const rr=E("div","prow2"), rb=E("button","alt","Try again"); rb.type="button"; rb.onclick=()=>{ ask(id,true); paint(); }; rr.appendChild(rb); s.appendChild(rr); }
+      } else s.appendChild(p.bio?E("p",null,p.bio):E("p","pempty",mine?"You haven't written anything yet.":"Nothing here yet."));
       body.appendChild(s);
       if(mine){ const row=E("div","prow2"); const b=E("button",null,"✏️ Edit profile"); b.type="button"; b.onclick=()=>{ editing=true; dbi=null; draftT=null; paint(); }; row.appendChild(b); body.appendChild(row); }
       try{ if(!mine&&window.__pbTagOf&&window.__pbTagOf(name)&&window.__pbIsMod&&window.__pbIsMod(null)){ const row=E("div","prow2"); const b=E("button","alt","🚫 Remove their custom tag"); b.type="button"; b.onclick=()=>{ window.__pbTagRemove(name); b.disabled=true; b.textContent="Tag removed"; }; row.appendChild(b); body.appendChild(row); } }catch(e){}
@@ -7768,7 +7983,7 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
     card.append(ban,body);
     try{ if(window.__frProf) window.__frProf(body,id,name,mine); }catch(e){}
   }
-  function open(id,name){ if(!id) return; shown=id; editing=false; card.dataset.nm=name||""; $p("profmod").classList.add("on"); paint(); }
+  function open(id,name){ if(!id) return; shown=id; editing=false; card.dataset.nm=name||""; $p("profmod").classList.add("on"); paint(); ask(id); }
   function close(){ $p("profmod").classList.remove("on"); editing=false; }
   $p("profmod").addEventListener("click",e=>{ if(e.target.id==="profmod") close(); });
   document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$p("profmod").classList.contains("on")) close(); });
@@ -10049,7 +10264,7 @@ body:not(.sb-bottom) .row-ch .csub{display:block;overflow:hidden;text-overflow:e
   function chOf(l){ return l.ch || ""; }
   function chatShown(){
     if(document.hidden) return false;
-    return ["", "main", "gal", "polls", "shame", "dm"].indexOf(curCh) >= 0 || curCh === undefined;
+    return ["", "main", "gal", "polls", "shame", "dm"].indexOf(curCh) >= 0 || isRoomCh(curCh) || curCh === undefined;
   }
   function preview(l){
     if(l.sp) return "🙈 Spoiler";
@@ -10065,6 +10280,7 @@ body:not(.sb-bottom) .row-ch .csub{display:block;overflow:hidden;text-overflow:e
     var ch = chOf(l);
     if(l.g && groups[l.g]) return groups[l.g].n || "Group";
     if(l.to) return "Direct message";
+    if(isRoomCh(ch)){ var rm = (window.__pbRooms ? window.__pbRooms() : []).filter(function(x){ return x.id === ch; })[0]; return rm ? rm.n : "Room"; }
     return tabLabel(ch === "" ? "main" : ch);
   }
   function key(l){ return (l.g ? "g" + l.g : l.to ? "d" + l.c : "c" + chOf(l)); }
@@ -10080,7 +10296,8 @@ body:not(.sb-bottom) .row-ch .csub{display:block;overflow:hidden;text-overflow:e
       else if(ch === "gal") setChannel("gal");
       else if(ch === "polls") setChannel("polls");
       else if(ch === "shame") setChannel("shame");
-      else setChannel("");
+      else if(isRoomCh(ch)) setChannel(ch);   // an owner-made room
+      else setChannel("main");
     }catch(e){}
     if(ch !== "gal") setTimeout(function(){ try{ jumpTo(l.i); }catch(e){} }, 220);
   }
@@ -14181,7 +14398,7 @@ body.in-home #home{display:flex}
 
   /* what the library script (ptlib-js) builds on */
   window.__pt = { el, api, card, fill, msg, why, grid, trending: loadTrending, mode: () => mode, take: k => { mode = k; return ++tok; }, live: n => n === tok,
-    search: doSearch, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
+    search: doSearch, open, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
 })();
 </script>
 <style id="ptlib-css">
@@ -14548,7 +14765,7 @@ body.in-home #home{display:flex}
     const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on;
     const b = (icon, label, fn, on) => { const x = btn(icon, fn, on); x.title = label; x.setAttribute("aria-label", label); return x; };
     side.replaceChildren(b("▲", "Previous short", () => step(-1)), b("👍", "Like", () => { rate(v, 1); cache = null; shortButtons(v); }, r === 1),
-      b("👎", "Dislike", () => { rate(v, -1); cache = null; shortButtons(v); }, r === -1), b("🔖", "Save for later", () => { save(v); shortButtons(v); }, s), b("▼", "Next short", () => step(1)));
+      b("👎", "Dislike", () => { rate(v, -1); cache = null; shortButtons(v); }, r === -1), b("🔖", "Save for later", () => { save(v); shortButtons(v); }, s), b("📤", "Share to a chat", () => { if(window.__ptShare) window.__ptShare(v); }), b("▼", "Next short", () => step(1)));
   }
   async function step(n){
     const next = at + n; if(next < 0) return;
@@ -14642,7 +14859,7 @@ body.in-home #home{display:flex}
     useAccount(); acts.replaceChildren(); if(!v) return;
     const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on, again = () => { cache = null; actions(v); };
     acts.append(btn("👍 Like", () => { rate(v, 1); again(); }, r === 1), btn("👎 Dislike", () => { rate(v, -1); again(); }, r === -1),
-      btn(s ? "✓ Saved" : "🔖 Save for later", () => { save(v); again(); }, s));
+      btn(s ? "✓ Saved" : "🔖 Save for later", () => { save(v); again(); }, s), btn("📤 Share", () => { if(window.__ptShare) window.__ptShare(v); }));
     if(v.ch){ const on = D.c[v.ch] && D.c[v.ch].on; acts.appendChild(btn(on ? "✓ Subscribed" : "Subscribe", () => { subscribe(v.ch, v.author); again(); sideSubs(); }, on)); }
   }
 
@@ -19990,114 +20207,6 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
 })();
 </script>
 
-<style id="juan-css">
-/* =====================================================================
-   Juan — secret easter-egg theme (Ctrl+M). Sits on top of whatever theme is picked.
-   ===================================================================== */
-body.juan-on{
-  --bg:#1b1208; --side:#241809; --row:#33220e; --input:#2b1d0c; --line:#6b4a1c;
-  --text:#ffeccc; --muted:#d9ac6a; --accent:#ffb020; --me:#ff8a00; --peer:#4a3014;
-  --t-me:#1b1208; --t-on:#1b1208; --on-accent:#1b1208;
-  color-scheme:dark;
-  font-family:"Comic Sans MS","Comic Neue","Chalkboard SE",cursive,"Noto Color Emoji","Apple Color Emoji";
-  text-shadow:none;
-}
-body.juan-on :is(button,input,select,textarea){font-family:inherit}
-body.juan-on::after{display:none !important}
-/* background: full-brightness little squares of Juan behind everything */
-body.juan-on #main{background:#1b1208 url(assets/juan/juan_tile.jpg) 0 0/72px 72px repeat}
-body.juan-on #box,body.juan-on #home{text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)}
-body.juan-on #box,body.juan-on #home{background-color:transparent}
-body.juan-on .bubble{border-radius:18px}
-body.juan-on .hdr-sb{font-size:0 !important}
-body.juan-on .hdr-sb::before{content:"🤙 JUAN MODE";font-size:15px;font-weight:800;color:var(--accent)}
-body.juan-on #home .hm-mascot{content:url(assets/juan/juan1.jpg);border-radius:50%;object-fit:cover;aspect-ratio:1;border:4px solid var(--accent);animation:juan-wob 2.4s ease-in-out infinite}
-body.juan-on .av-sb.lp{background:url(assets/juan/juan1.jpg) center/cover !important;color:transparent !important;border-radius:50%}
-/* every icon becomes Juan, and so does the mouse cursor */
-body.juan-on #home .hm-ic img,body.juan-on .tabimg,body.juan-on img.hm{content:url(assets/juan/juan_icon.jpg);object-fit:cover}
-body.juan-on #home .hm-ic.emo{background:url(assets/juan/juan_icon.jpg) center/cover;font-size:0}
-body.juan-on,body.juan-on *{cursor:url(assets/juan/juan_cursor.png) 17 17,auto !important}
-/* spinning apple you can smash (inside joke) */
-#juan-apple{position:fixed;left:16px;bottom:16px;width:84px;height:96px;z-index:13;display:none;perspective:500px;-webkit-tap-highlight-color:transparent;user-select:none}
-body.juan-on #juan-apple{display:block}
-#juan-apple img{position:absolute;pointer-events:none;-webkit-user-drag:none}
-#juan-apple .ap{left:0;bottom:0;width:100%;filter:drop-shadow(0 6px 6px rgba(0,0,0,.5));animation:juan-spin 2.2s linear infinite}
-#juan-apple .sm{display:none;left:-22px;bottom:-4px;width:130px;filter:drop-shadow(0 4px 5px rgba(0,0,0,.5))}
-#juan-apple .fist{display:none;left:-6px;bottom:0;width:96px;transform-origin:50% 100%}
-#juan-apple.smashed .ap{display:none}
-#juan-apple.smashed .sm{display:block;animation:juan-splat .25s ease-out}
-#juan-apple.smashing .fist{display:block;animation:juan-punch .5s ease-in forwards}
-#juan-apple.respawn .ap{animation:juan-spin 2.2s linear infinite,juan-drop .5s cubic-bezier(.3,1.5,.5,1)}
-#juan-apple .dur{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);white-space:nowrap;pointer-events:none;opacity:0;
-  background:#fff;color:#1b1208;font:800 16px "Comic Sans MS",cursive,sans-serif;padding:5px 12px;border-radius:14px;border:2px solid #1b1208}
-#juan-apple .dur.go{animation:juan-dur 1.3s ease-out forwards}
-body.juan-on #juan-apple,body.juan-on #juan-apple *{cursor:url(assets/juan/fist_cursor.png) 26 26,pointer !important}
-@keyframes juan-spin{to{transform:rotateY(360deg)}}
-@keyframes juan-punch{0%{transform:translateY(-150px) rotate(-10deg);opacity:1}55%{transform:translateY(-6px) rotate(0)}70%{transform:translateY(-6px);opacity:1}100%{transform:translateY(-6px);opacity:0}}
-@keyframes juan-splat{0%{transform:scale(.5,1.4)}60%{transform:scale(1.15,.8)}100%{transform:scale(1)}}
-@keyframes juan-drop{0%{transform:translateY(-220px) rotateY(0)}100%{transform:translateY(0) rotateY(360deg)}}
-@keyframes juan-dur{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}15%{opacity:1;transform:translate(-50%,-4px) scale(1.1)}30%{transform:translate(-50%,-4px) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-26px)}}
-/* Juan peeking up from the bottom corner */
-#juan-peek{position:fixed;right:14px;bottom:-6px;width:84px;height:84px;border-radius:50% 50% 0 0;z-index:12;pointer-events:none;
-  background:url(assets/juan/juan1.jpg) center 30%/cover;border:3px solid #ffb020;border-bottom:0;display:none;transform:translateY(46%);animation:juan-peek 5s ease-in-out infinite}
-body.juan-on #juan-peek{display:block}
-#juan-toast{position:fixed;top:18px;left:50%;transform:translate(-50%,-140%);z-index:99999;pointer-events:none;
-  background:#ffb020;color:#1b1208;font:800 15px "Comic Sans MS",cursive,sans-serif;padding:10px 16px;border-radius:999px;
-  display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.45);transition:transform .35s cubic-bezier(.2,1.4,.4,1)}
-#juan-toast{opacity:0}
-#juan-toast.show{transform:translate(-50%,0);opacity:1}
-#juan-toast i{width:30px;height:30px;border-radius:50%;background:url(assets/juan/juan1.jpg) center 30%/cover;border:2px solid #1b1208}
-@keyframes juan-peek{0%,100%{transform:translateY(46%)}50%{transform:translateY(8%)}}
-@keyframes juan-wob{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
-</style>
-<div id="juan-peek"></div>
-<div id="juan-apple" title=""><img class="ap" src="assets/juan/apple.png" alt=""><img class="sm" src="assets/juan/apple_smashed.png" alt=""><img class="fist" src="assets/juan/fist.png" alt=""><span class="dur">dur dur</span></div>
-<div id="juan-toast"><i></i><span></span></div>
-<script>
-/* Secret: Ctrl+M toggles the Juan theme (remembered on this device) */
-(function(){
-  var KEY="pb_juan", B=document.body, toast=document.getElementById("juan-toast"), tt;
-  var oldTitle=document.title;
-  function stored(){ try{ return localStorage.getItem(KEY)==="1"; }catch(e){ return false; } }
-  function say(t){ toast.lastChild.textContent=t; toast.classList.add("show"); clearTimeout(tt); tt=setTimeout(function(){ toast.classList.remove("show"); },2200); }
-  function apply(on,announce){
-    B.classList.toggle("juan-on",on);
-    document.title=on?"Juan Purebreds 🤙":oldTitle;
-    var fv=document.getElementById("fav"); if(fv){ if(!fv.dataset.orig) fv.dataset.orig=fv.getAttribute("href"); fv.setAttribute("href",on?"assets/juan/juan_fav.png":fv.dataset.orig); }
-    try{ localStorage.setItem(KEY,on?"1":"0"); }catch(e){}
-    if(announce) say(on?"Juan mode ON 🤙":"Juan mode off");
-  }
-  document.addEventListener("keydown",function(e){
-    if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&(e.key==="m"||e.key==="M")){
-      e.preventDefault(); e.stopPropagation();
-      if(e.repeat) return;
-      apply(!B.classList.contains("juan-on"),true);
-    }
-  },true);
-  if(stored()) apply(true,false);
-})();
-
-/* smash the apple */
-(function(){
-  var el=document.getElementById("juan-apple"), dur=el.querySelector(".dur"), busy=false;
-  var snd=new Audio("assets/juan/splat.mp3"); snd.preload="auto";
-  function splat(){ try{ snd.currentTime=0; var p=snd.play(); if(p&&p.catch) p.catch(function(){}); }catch(e){} }
-  function smash(e){
-    e.preventDefault(); e.stopPropagation();
-    if(busy) return; busy=true;
-    el.classList.add("smashing");
-    setTimeout(function(){
-      el.classList.add("smashed"); splat();
-      dur.classList.remove("go"); void dur.offsetWidth; dur.classList.add("go");
-    },230);
-    setTimeout(function(){
-      el.classList.remove("smashing","smashed"); el.classList.add("respawn");
-      setTimeout(function(){ el.classList.remove("respawn"); busy=false; },520);
-    },2300);
-  }
-  el.addEventListener("click",smash);
-})();
-</script>
 <style id="gdocs-css">
 /* =====================================================================
    Google Docs theme — Docs-style toolbar on top, the tab/outline panel on the left, the chat as a white page.
@@ -20321,9 +20430,9 @@ body[data-theme="gdocs"] #home .hm-ic.emo{font-size:30px}
 <style id="gdocs-noanim">
 /* Google Docs theme: no animations, except what Docs itself animates (collapsing the tabs panel / the top bar) */
 html:has(body[data-theme="gdocs"]){scroll-behavior:auto !important}
-body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(#juan-peek):not(#juan-apple):not(#juan-apple *):not(#juan-toast):not(#juan-toast *):not(.hm-mascot),
-body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(#juan-peek):not(#juan-apple):not(#juan-apple *):not(#juan-toast):not(#juan-toast *):not(.hm-mascot)::before,
-body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(#juan-peek):not(#juan-apple):not(#juan-apple *):not(#juan-toast):not(#juan-toast *):not(.hm-mascot)::after{animation:none !important;transition:none !important}
+body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(.hm-mascot),
+body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(.hm-mascot)::before,
+body[data-theme="gdocs"] *:not(#hdr):not(#hdrwrap):not(#main):not(#hdr-arrow):not(#gd-bar):not(#gd-rail):not(.al-spin):not(.al-card):not(#autoload):not(#gd-bar *):not(#gd-menu):not(#gd-menu *):not(#gd-snack):not(#gd-find):not(#gd-find *):not(.gd-rip):not(.gd-rip *):not(.hm-mascot)::after{animation:none !important;transition:none !important}
 body[data-theme="gdocs"] :is(button,.btn,.stg-btn,.row-ch,.plus,#emo-btn,#sendbtn,.hm-it,.hm-cell,.goback,.chip,a,select,input,label):not(#gd-show):not(#hdr-arrow):is(:hover,:active,:focus-visible){transform:none !important}
 /* Docs-style slide for the top bar + right rail (like hiding the menus in Docs) */
 body[data-theme="gdocs"] #gd-bar{display:block;position:fixed;top:0;left:0;right:0;z-index:50;background:#f9fbfd;transform:translateY(-100%);visibility:hidden;transition:transform .2s ease,visibility 0s .2s}
@@ -21023,15 +21132,6 @@ html body #home .hm-ed{top:8px;right:46px;gap:4px}
 html body #home .hm-ed button{padding:2px 8px;font-size:11px;opacity:.35;box-shadow:none;transition:opacity .15s linear}
 html body #home .hm-ed:hover button,html body #home .hm-ed button:focus-visible,html body #home .hm-ed button.go{opacity:1}
 @media(hover:none){html body #home .hm-ed button{opacity:.5}}
-</style>
-<style id="gdocs-juan">/* Juan mode inside the Docs theme: his wallpaper behind the page, and his animations (apple, peek, toast, wobble) left running */
-html body.juan-on[data-theme="gdocs"] :is(#main,#home){background:#1b1208 url(assets/juan/juan_tile.jpg) 0 0/72px 72px repeat !important}
-html body.juan-on[data-theme="gdocs"] :is(#box,#home){text-shadow:none}
-html body.juan-on[data-theme="gdocs"] #hdr,html body.juan-on[data-theme="gdocs"] #sb{background:#fff7e6 !important}
-html body.juan-on[data-theme="gdocs"] #chtabs button.on,html body.juan-on[data-theme="gdocs"] .row-ch.active{background:#ffd98a;color:#3a2405}
-html body.juan-on[data-theme="gdocs"] #juan-apple,html body.juan-on[data-theme="gdocs"] #juan-peek{z-index:45}
-html body.juan-on[data-theme="gdocs"] #juan-toast{z-index:99999}
-html body.juan-on[data-theme="gdocs"] #home .hm-mascot{animation:juan-wob 2.4s ease-in-out infinite !important}
 </style>
 <style id="gdocs-colorpick">
 .gd-cp,.gd-cd{font-family:"Google Sans",Roboto,Arial,sans-serif;color:#202124;-webkit-user-select:none;user-select:none;box-sizing:border-box}
@@ -22517,7 +22617,6 @@ html body #stg.sx .sx-ic{display:none}
   function apply(){
     try{
       var l=pbLayout();document.documentElement.dataset.lay=l;if(l===last)return;
-      if(/Juan/.test(document.title))return;                      /* Juan mode owns the title */
       last=l;var t=T[l]||T.lp,f=document.getElementById("fav");
       document.title=t[0];
       if(f){var n=f.cloneNode();n.href=t[1];f.replaceWith(n)}      /* replacing the link makes browsers refresh the icon */
@@ -22926,7 +23025,7 @@ html body[data-theme="discord"] #cv-bar{display:none !important}
       try{ paintAv(ua, usr); }catch(e){}
     }
     var title = "Discord | " + (name.charAt(0) === "@" ? name : "#" + name) + " | Los Purebreds";
-    if(title !== lastTitle || (D.title !== title && !/Juan/.test(D.title))){ lastTitle = title; if(!/Juan/.test(D.title)) D.title = title; }
+    if(title !== lastTitle || D.title !== title){ lastTitle = title; D.title = title; }
     stamp();
   }
   try{ new MutationObserver(refresh).observe(B, {attributes:true, attributeFilter:["data-theme"]}); }catch(e){}
@@ -23171,13 +23270,13 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
     try{
       if(typeof curCh !== "undefined" && curCh === "dm"){ key = "dm"; name = (typeof dmNm !== "undefined" && dmNm) ? dmNm : "Message"; }
       else if(typeof curCh !== "undefined" && /^r[a-z0-9]{3,30}$/.test(curCh)){ var rr = (window.__pbRooms ? window.__pbRooms() : []).filter(function(x){ return x.id === curCh; })[0]; key = "room"; name = rr ? ((rr.e ? rr.e + " " : "# ") + rr.n) : "Room"; }
-      if(typeof curCh !== "undefined" && curCh !== lastCh){ lastCh = curCh; if((key === "dm" || key === "room") && !B.classList.contains("ios-app")){ B.classList.remove("ios-closing"); B.classList.add("ios-app"); } }   // e.g. a notification opened a private chat
+      if(typeof curCh !== "undefined" && curCh !== lastCh){ lastCh = curCh; if(key !== "home" && !B.classList.contains("ios-app") && !B.classList.contains("ios-closing")){ B.classList.remove("ios-closing"); B.classList.add("ios-app"); } }   // e.g. a notification opened a private chat
     }catch(e){}
     if(B.dataset.iosApp !== key) B.dataset.iosApp = key;
     var b = nav.querySelector("b"), ttl = key === "main" ? "Los Purebreds" : name;
     if(b.textContent !== ttl) b.textContent = ttl;
-    if(B.classList.contains("ios-app")){ var tt = key === "main" ? "Messages" : name; if(D.title !== tt && !/Juan/.test(D.title)) D.title = tt; }
-    else if(!/Juan/.test(D.title) && D.title !== "Los Purebreds") D.title = "Los Purebreds";
+    if(B.classList.contains("ios-app")){ var tt = key === "main" ? "Messages" : name; if(D.title !== tt) D.title = tt; }
+    else if(D.title !== "Los Purebreds") D.title = "Los Purebreds";
   }
   try{ if(navigator.getBattery) navigator.getBattery().then(function(bt){ var i = st.querySelector(".bat i"), f = function(){ i.style.width = Math.max(8, bt.level * 100) + "%"; }; f(); bt.addEventListener("levelchange", f); }); }catch(e){}
   var sel = D.getElementById("layoutsel"); if(sel) sel.addEventListener("change", function(){ setTimeout(refresh, 30); });
@@ -23287,6 +23386,8 @@ html.cb body{-webkit-font-smoothing:auto;text-rendering:optimizeSpeed}
 #ib-head,#inbox{display:none}
 html[data-lay="lp"] body:not(.sb-bottom) #sb #inbox{display:block}
 html[data-lay="lp"] body:is(.in-home,.in-ctab,.in-draw,.in-games,.in-polls,.in-gal,.in-shame,.in-tier) #sb{display:none !important}
+/* Canvas and Docs already have their own tab navigation (rail / course menu / Document tabs), so the Messages bar only belongs on the chat itself */
+html:is([data-lay="canvas"],[data-lay="docs"]) body:is(.in-home,.in-ctab,.in-draw,.in-games,.in-polls,.in-gal,.in-shame,.in-tier) #sb{display:none !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .row-ch,html[data-lay="lp"] body:not(.sb-bottom) #sb #sbroster{display:none !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb{background:#0f0f14;border-right:1px solid #1d1d25}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size:18px;font-weight:700;letter-spacing:.2em;padding:18px 0 6px;color:#f2f2f5}
@@ -23605,7 +23706,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     if(curCh==="dm"||isRoom(curCh)||curCh==="main") $("inp").placeholder="Type here";
   }
   function dmKeyOf(m){ return cu(m.c)===uid?"d:"+cu(m.to):cu(m.to)===uid?"d:"+cu(m.c):""; }
-  window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet};
+  window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet,rooms:roomList,dms:dmList};
   try{ new MutationObserver(function(){ render(); }).observe(D.documentElement,{attributes:true,attributeFilter:["data-lay"]}); }catch(e){}
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
   if(D.readyState==="loading") D.addEventListener("DOMContentLoaded",render); else render();
@@ -23676,6 +23777,116 @@ html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):n
   applySpeed();
   if(c) c.onchange=function(){ on=c.checked; try{ localStorage.setItem("pb_wallmotion",on?"1":"0"); }catch(e){} apply(); };
   apply();
+})();
+</script>
+<style id="ptshare-css">
+/* ===== Share PureTube videos to a room or a private message ===== */
+#ptsh-ov{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#ptsh{width:min(420px,100%);max-height:min(560px,88vh);display:flex;flex-direction:column;background:var(--bg,#1c1c1e);color:var(--text,#fff);border:1px solid var(--line,rgba(255,255,255,.14));border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.45);overflow:hidden;font:14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#ptsh h3{margin:0;padding:14px 16px 6px;font-size:16px}
+#ptsh .ps-vid{display:flex;gap:10px;align-items:center;padding:6px 16px 10px}
+#ptsh .ps-vid img{width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#000;flex:none}
+#ptsh .ps-vid b{display:block;font-size:13px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#ptsh .ps-vid span{display:block;font-size:12px;opacity:.7;margin-top:2px}
+#ptsh input{margin:0 16px 8px;padding:9px 12px;border-radius:999px;border:1px solid var(--line,rgba(255,255,255,.2));background:var(--input,rgba(255,255,255,.08));color:inherit;font:inherit;outline:0}
+#ptsh .ps-list{overflow-y:auto;padding:0 8px 10px;flex:1;min-height:80px}
+#ptsh .ps-sec{padding:8px 8px 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+#ptsh .ps-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#ptsh .ps-row:hover,#ptsh .ps-row:focus-visible{background:var(--row,rgba(255,255,255,.1));outline:0}
+#ptsh .ps-row i{font-style:normal;width:30px;height:30px;border-radius:8px;background:var(--row,rgba(255,255,255,.1));display:flex;align-items:center;justify-content:center;flex:none;font-weight:700}
+#ptsh .ps-row em{margin-left:auto;font-style:normal;font-size:12px;color:var(--accent,#4ea1ff)}
+#ptsh .ps-none{padding:10px;opacity:.6;font-size:13px}
+#ptsh .ps-x{align-self:flex-end;margin:0 12px 12px;padding:7px 16px;border-radius:999px;border:1px solid var(--line,rgba(255,255,255,.2));background:transparent;color:inherit;font:inherit;cursor:pointer}
+/* the shared video inside a chat bubble */
+.bubble.ptb{padding:0 !important;background:transparent !important;border:0 !important;box-shadow:none !important;max-width:min(300px,78vw)}
+.ptc{display:block;width:100%;text-align:left;padding:0;border:1px solid var(--line,rgba(255,255,255,.16));border-radius:14px;overflow:hidden;background:var(--row,rgba(0,0,0,.25));color:var(--text,inherit);font:inherit;cursor:pointer}
+.ptc:hover{filter:brightness(1.08)}
+.ptc .pc-th{position:relative;aspect-ratio:16/9;background:#000}
+.ptc .pc-th img{width:100%;height:100%;object-fit:cover;display:block}
+.ptc .pc-th::after{content:"▶";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;padding-left:3px;box-sizing:border-box}
+.ptc .pc-b{padding:8px 10px 10px}
+.ptc .pc-b b{display:block;font-size:13px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ptc .pc-b span{display:block;font-size:11.5px;opacity:.7;margin-top:3px}
+</style>
+<script id="ptshare-js">
+/* Share a PureTube video: the Share button on the watch page / in Shorts opens a picker of rooms and private messages.
+   The message is plain text ("▶️ PureTube: title / by author / https://youtu.be/ID"), so it needs no change to the sync format;
+   everybody's chat turns that text into a small clickable video card that opens the video in PureTube. */
+(function(){
+  "use strict";
+  var D = document, $ = function(i){ return D.getElementById(i); };
+  var RE = /^▶️ PureTube: ([^\n]*)\n(?:by ([^\n]*)\n)?https:\/\/youtu\.be\/([A-Za-z0-9_-]{11})$/;
+  function el(t, c, x){ var e = D.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; }
+  function one(s, n){ return String(s || "").replace(/\s+/g, " ").trim().slice(0, n); }
+  function thumb(img, id){ img.alt = ""; img.loading = "lazy"; img.src = "/api/yt/thumb?id=" + encodeURIComponent(id); img.onerror = function(){ img.onerror = null; img.src = "https://i.ytimg.com/vi/" + encodeURIComponent(id) + "/mqdefault.jpg"; }; }
+
+  /* ---- the card inside a message ---- */
+  function openVideo(id, title, author){
+    try{ setChannel("games"); }catch(e){}
+    var b = D.querySelector('#games .gm-sub[data-sub="utube"]'); if(b) b.click();
+    setTimeout(function(){ var P = window.__pt; if(P && P.open) P.open(id, { title: title, author: author || "" }); }, 60);
+  }
+  var base = window.fillBubble;
+  function wrap(bub, text){
+    var m = RE.exec(String(text));
+    if(!m){ bub.classList.remove("ptb"); if(base) base.apply(this, arguments); else bub.textContent = text; return; }
+    var id = m[3], title = m[1], author = m[2] || "";
+    var c = el("button", "ptc"); c.type = "button"; c.title = "Watch in PureTube";
+    var th = el("div", "pc-th"), im = el("img"); thumb(im, id); th.appendChild(im);
+    var tx = el("div", "pc-b"); tx.append(el("b", null, title), el("span", null, (author ? author + " · " : "") + "PureTube"));
+    c.append(th, tx); c.onclick = function(e){ e.stopPropagation(); openVideo(id, title, author); };
+    bub.classList.remove("jumbo"); bub.classList.add("ptb"); bub._lpv = null; bub.replaceChildren(c);
+  }
+  /* keep this wrapper on top even if another script assigns window.fillBubble later: it becomes the new base */
+  Object.defineProperty(window, "fillBubble", { configurable: true, get: function(){ return wrap; }, set: function(f){ base = f; } });
+
+  /* ---- sending to a room / private message without leaving the video ---- */
+  function body(v){
+    var t = one(v.title, 150) || "Video", a = one(v.author, 60);
+    return "▶️ PureTube: " + t + "\n" + (a ? "by " + a + "\n" : "") + "https://youtu.be/" + v.id;
+  }
+  function sendTo(t, v){
+    var now = Date.now(), o = { i: newId(), u: usr, c: uid, b: v.img || body(v), ts: now, v: now, d: myDevice };
+    if(v.img) o.img = 1; else o.f = myFont;
+    if(t.k === "dm"){ o.to = t.id; o.tn = String(t.n || "").slice(0, 12); o.ch = "dm"; }
+    else if(t.k !== "main") o.ch = t.k;      // a room, or "gal" for the image gallery
+    logs.push(o); persist(); sendEntry(o); renderDMList();
+  }
+  function targets(){
+    var I = window.__inbox || {}, out = { rooms: [], dms: [] }, seen = {};
+    try{ out.rooms = (I.rooms ? I.rooms() : [{ k: "main", n: "Los chat-room", e: "#" }]).map(function(r){ return { k: r.k, n: r.n, e: r.e || "#" }; }); }catch(e){}
+    try{ (I.dms ? I.dms() : []).forEach(function(d){ if(d.id && !seen[d.id]){ seen[d.id] = 1; out.dms.push({ k: "dm", id: d.id, n: d.n || "Unknown" }); } }); }catch(e){}
+    try{ (lastRoster || []).forEach(function(p){ if(p && p.c && p.c !== uid && !seen[p.c]){ seen[p.c] = 1; out.dms.push({ k: "dm", id: p.c, n: p.n || "Unknown" }); } }); }catch(e){}
+    return out;
+  }
+  function picker(v){      // v: { title, author, id } for a video, or { img: dataURL, title } for a picture; v.also = extra targets (e.g. the gallery)
+    var old = $("ptsh-ov"); if(old) old.remove();
+    var ov = el("div"); ov.id = "ptsh-ov"; var box = el("div"); box.id = "ptsh"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", v.img ? "Send picture" : "Share video");
+    function close(){ ov.remove(); D.removeEventListener("keydown", esc, true); }
+    function esc(e){ if(e.key === "Escape"){ e.stopPropagation(); close(); } }
+    ov.onclick = function(e){ if(e.target === ov) close(); }; D.addEventListener("keydown", esc, true);
+    var vid = el("div", "ps-vid"), im = el("img"); if(v.img){ im.alt = ""; im.src = v.img; } else thumb(im, v.id); var vt = el("div"); vt.append(el("b", null, one(v.title, 150) || "Video"), el("span", null, one(v.author, 60)));
+    vid.append(im, vt);
+    var q = el("input"); q.type = "search"; q.placeholder = "Search rooms and people"; q.autocomplete = "off";
+    var list = el("div", "ps-list"), T = targets(); if(v.also) T.rooms = v.also.concat(T.rooms);
+    function row(t, icon, name){
+      var b = el("button", "ps-row"); b.type = "button"; var i = el("i", null, icon); b.append(i, el("span", null, name), el("em"));
+      b.onclick = function(){ try{ sendTo(t, v); b.lastChild.textContent = "Sent ✓"; }catch(e){ b.lastChild.textContent = "Couldn't send"; return; } setTimeout(close, 450); };
+      return b;
+    }
+    function draw(){
+      var f = q.value.trim().toLowerCase(); list.replaceChildren();
+      var rs = T.rooms.filter(function(r){ return !f || r.n.toLowerCase().indexOf(f) >= 0; }), ds = T.dms.filter(function(d){ return !f || d.n.toLowerCase().indexOf(f) >= 0; });
+      list.appendChild(el("div", "ps-sec", "Rooms")); rs.forEach(function(r){ list.appendChild(row(r, r.e && r.e !== "#" ? r.e : "#", r.n)); }); if(!rs.length) list.appendChild(el("div", "ps-none", "No rooms match."));
+      list.appendChild(el("div", "ps-sec", "Private messages")); ds.forEach(function(d){ list.appendChild(row(d, (d.n || "?").charAt(0).toUpperCase(), d.n)); });
+      if(!ds.length) list.appendChild(el("div", "ps-none", f ? "Nobody matches." : "No private chats yet. People appear here when they're online."));
+    }
+    q.oninput = draw; draw();
+    var x = el("button", "ps-x", "Cancel"); x.type = "button"; x.onclick = close;
+    box.append(el("h3", null, v.img ? "Send to chat" : "Share video"), vid, q, list, x); ov.appendChild(box); D.body.appendChild(ov); q.focus();
+  }
+  window.__ptShare = function(v){ if(v && /^[A-Za-z0-9_-]{11}$/.test(String(v.id || ""))) picker(v); };
+  window.__pbSendPicture = function(dataUrl, title){ if(typeof dataUrl === "string" && dataUrl.indexOf("data:image/") === 0) picker({ img: dataUrl, title: title || "Drawing", author: "Sent as a photo, no file saved", also: [{ k: "gal", n: "Image Gallery", e: "🖼️" }] }); };
 })();
 </script>
 </body>

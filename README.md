@@ -157,6 +157,8 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 - Public Invidious servers are scarce right now (YouTube keeps blocking them) and several sit behind bot checks that can turn away a Worker. The tab tells you which server failed and why. The built-in list is `YT_INSTANCES` in `src/worker.js` (the official list at docs.invidious.io/instances). The reliable fix is your own server: install Invidious at home or on a small VPS, then set an `INVIDIOUS` variable in the Worker settings to its `https://` address (comma-separated for several).
 - If the Worker is turned away (403s), the page automatically asks the same servers straight from your browser (`DIRECT` in the PureTube script). That only helps when those servers let a normal browser in; some use bot checks that need a person to pass them. If you change `YT_INSTANCES` in `src/worker.js`, change `DIRECT` in `source/index.html` (and `public/index.html`) too.
 - Needs the Worker. On plain static hosting the tab shows a "couldn't reach the video service" message.
+- **Share to chat.** The 📤 Share button (watch page, and the side buttons in Shorts) opens a picker of rooms and private messages and posts the video there without leaving PureTube. The message is plain text (`▶️ PureTube: title`, `by author`, `https://youtu.be/ID`), so nothing changes in the sync format; chats draw it as a thumbnail card, and clicking the card opens the video in PureTube. Code: `<script id="ptshare-js">` at the end of the page.
+- **Send a drawing without saving it.** Drawing Board → ⋯ More → 📤 Send to chat opens the same picker (rooms, private messages, and the Image Gallery) and posts the current board as a photo straight from the canvas, with no file downloaded. The picker lives in the same `ptshare-js` script (`window.__pbSendPicture`).
 - **Channel pages.** Picture, banner, name and subscriber count come from the YouTube Data API when the `YT_API_KEY` secret is set (`npx wrangler secret put YT_API_KEY`, or Workers dashboard > Settings > Variables and Secrets). Without a key the Worker now reads them from the public channel page instead (`ytScrapeChannel`), so the "no YT_API_KEY secret" note no longer shows unless that fails too.
 - **Load more on a channel.** The Videos / Shorts tabs show a **Load more** button (and load by themselves near the bottom). `GET /api/yt/channel?id=UC…&kind=long|short&token=…` returns one page and a `next` token. With a key it pages the channel's uploads playlist (2 quota units a page, tokens start `a:`); without one it uses YouTube's browse feed (`ytBrowse`, tokens start `i:`). The browse feed is unofficial: if YouTube changes it, paging stops until `ytPlItems` is updated, and setting the key is the dependable fix.
 
@@ -199,6 +201,39 @@ Custom tabs, the games list, media and the public chat history are stored by the
 ## Polls where people type their answer
 
 In **Create a poll**, tick **Let people type their own answer (no choices)**. The poll card then shows a text box instead of buttons, and lists everyone's answers underneath (identical answers are counted together, with who said what). Answers and votes can be changed until the poll closes, unless whoever made the poll turned on **Votes are final**. Typed answers are stored with each person's vote, so they sync like normal votes. Older copies of the page that haven't refreshed can't show these polls.
+
+## Deleted message log (owners only)
+
+Owner panel (🛡) → **🗑 Deleted messages**. Lists every public message that gets deleted: who wrote it, which channel or room, what it said, when it was sent, when it was deleted and who deleted it. It has a search box, **Copy** and **Clear log**. Code: the "deleted message LOG" block next to `keepCopy` in `<script id="addon-js">` and the "🗑 deleted message log" block in the owner panel code, both in `source/index.html`.
+
+- **Owners only.** The panel is hidden unless owner mode is on, and the log is only written on owner devices. Turning owner mode off on a device erases that device's log.
+- **Saved on the owner's device** (`pb_dellog`, last 300), so it survives reloads. Each owner has their own copy, and Clear log only clears yours.
+- **Who deleted it** is known by the host, which tells every connected owner as it happens. When an owner joins, the host also sends what it has kept since it started (up to 400), so deletes made while you were away show up too, unless the host's page was reloaded in between.
+- **Not logged:** private chats and group chats, "Clear chat" / "Clear channel", and the text of pictures and voice messages (they show as a label, voice messages with their transcript if there is one).
+- `public/index.html` is currently a plain copy of `source/index.html`. Run `node tools/build.mjs` (after `npm i esbuild`) to shrink it again.
+
+## Anti-spam
+
+Runs on the host (next to the word blacklist in `<script id="addon-js">`, `spamFilter`), so editing the page doesn't get around it. **Owners are exempt.** Only new messages count; edits, reactions and poll votes don't. Rules per name (kept across reconnects), tuned by the `SP` table:
+
+| Rule | Default |
+| --- | --- |
+| Too fast | more than 6 new messages in 8 seconds |
+| Repeats | the same message a 4th time within 30 seconds |
+| Junk | 25+ of the same character in a row, or 4+ links in one message |
+| Cooldown | 3 dropped messages within 60 seconds start a cooldown: 30 seconds, then 2 minutes, then 10 minutes (resets after 30 quiet minutes) |
+
+A dropped message is taken off the sender's screen, the text goes back in their box, and they get a short notice. History a device re-sends in its first 30 seconds after joining (for example after a new host takes over) is not counted. The old per-device check (5 identical messages in a row means a 10 second cooldown) is still there as well.
+
+## Profile cards not loading (fix)
+
+Profiles (bio, status, banner) are relayed by the host, and before this fix they were only pushed once, so a missed message left a card empty ("Nothing here yet") or without its banner. Now (`<script id="prof-js">`):
+
+- **Opening a card asks for it.** Clicking a name or picture sends the host a request (`PQ`). The host answers straight away, or asks the person themselves if it doesn't have their profile (for example after a new host takes over). It only sends back what is newer or missing, so it stays cheap.
+- **Loading and retry.** While waiting, the card says "Loading profile…". After 7 seconds it says it couldn't load (the person may be offline) with a **Try again** button, instead of looking like an empty profile.
+- **Big banners.** They used to follow 8+ seconds after the rest, one at a time. Requested ones are now sent right away.
+- **Missing banners are refilled.** The saved copy on a device drops banners over about 250 KB, and a same-version update used to be ignored, so those banners never came back. Same-version updates are now accepted when they bring a missing banner. A banner that arrives before its profile is kept instead of thrown away.
+- **Same person, other device.** Profiles are looked up by the person's main id, so a name used on two devices shows one profile.
 
 ## Notes
 
@@ -259,3 +294,11 @@ The Los Purebreds layout's sidebar is now an **Inbox** (search, **Rooms**, **Pri
 - **iOS layout can DM.** iOS has no sidebar, so the Messages app now has a chat-list button (and tapping the title does the same). It opens a sheet with Rooms and Private messages (`window.__inbox.openSheet()`), including **+** for a new private message. Opening a DM or room (e.g. from a notification) opens the Messages app, and the title shows the person or room name.
 - **DMs no longer vanish.** Private chats are keyed by a device id; when the host mapped your name onto an older id, chats made under the other id dropped out of the list. Old ids are now remembered (`uidAlias` / `canonU` / `noteUidChange`, saved as `pb_uid_alias`) and count as you everywhere DMs are matched, listed, synced and relayed. Also: new devices now get **all** their private messages (the host used to send only the last 80 messages of any kind), and when browser storage is full the public history is trimmed before any private chat.
 - **Editing rooms.** The ⋮ menu closed itself the instant it opened (the click-away handler saw a detached button), which made Rename/Delete/Hide unreachable. Fixed. Owners also get a ✎ button on each room row, and Edit room (name + emoji) / Delete room are proper dialogs instead of `prompt()` / `confirm()` (which some phones and installed web apps block).
+
+- **Notification clicks.** A pop-up for a normal chat message used to switch to channel `""` (not `main`), which the Inbox doesn't recognise, so the old chat layout appeared. Clicking now goes to `main`, the right room, or the right DM, and in the iOS layout it opens the Messages app.
+
+- **Messages bar in Canvas / Docs.** The old "Messages" sidebar showed on every tab in the Canvas and Docs layouts. It now only shows on the chat itself (same tabs the Los Purebreds layout hides it on), because those layouts already have their own tab navigation. Discord keeps it everywhere since its channel list lives there.
+
+## Account log (owners and mods only)
+
+Owner panel and Mod panel both start with **👥 Account log → See how many accounts were created**. It shows the number of accounts now, how many were created today / in the last 7 / 30 days, a 14-day bar chart and the list of recent sign-ups with times. The host browser writes an entry (name + time, never a password) every time a name gets its first password. The log is kept in the host's `pb_acclog` and is sent only to connections that are owners or listed mods (message type `AL`); it is not part of the registry that everybody receives. Accounts that existed before this feature have no dates, so they are shown as a count only. If the host changes, the log continues from whichever owner or mod becomes host, since they keep a copy too.
