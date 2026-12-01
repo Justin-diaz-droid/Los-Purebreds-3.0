@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<rect width="1600" height="1000" fill="#05070d"/>
+<style>
+g{animation:a 18s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+.f1{animation-name:b;animation-duration:22s}.f2{animation-name:c;animation-duration:26s}.f3{animation-name:d;animation-duration:20s}
+@keyframes a{to{transform:translate(18px,24px) rotate(5deg)}}
+@keyframes b{to{transform:translate(-22px,14px) rotate(-6deg)}}
+@keyframes c{to{transform:translate(14px,-20px) scale(1.04)}}
+@keyframes d{to{transform:translate(-16px,-18px) rotate(8deg)}}
+@media (prefers-reduced-motion:reduce){g{animation:none}}
+</style>
+<g class="f0" style="animation-delay:-0.0s"><path d="M0 380C90 450 150 560 300 575S560 600 590 760 500 1000 420 1000H0Z" fill="#0d1c3d"/></g>
+<g class="f1" style="animation-delay:-2.3s"><circle cx="90" cy="60" r="250" fill="#0a1530"/></g>
+<g class="f2" style="animation-delay:-4.6s"><path d="M1600 0V430C1500 470 1400 430 1360 330S1240 220 1150 170 1070 40 1100 0Z" fill="#12306b"/></g>
+<g class="f3" style="animation-delay:-6.9s"><rect x="1250" y="560" width="520" height="270" rx="135" transform="rotate(-42 1510 695)" fill="#1d4ed8" opacity=".55"/></g>
+<g class="f0" style="animation-delay:-9.2s"><circle cx="1180" cy="960" r="190" fill="#0f2557"/></g>
+<g class="f1" style="animation-delay:-11.5s"><rect x="150" y="150" width="190" height="96" rx="48" transform="rotate(-40 245 198)" fill="#3b82f6" opacity=".8"/></g>
+<g class="f2" style="animation-delay:-13.8s"><path id="s" fill="#a8c7ff" opacity=".85" d="M1396 520q14-15 28 0t34 6q20 6 16 26t12 32q18 12 4 28t0 34q-6 20-26 16t-32 12q-12 18-28 4t-34 0q-20-6-16-26t-12-32q-18-12-4-28t0-34q6-20 26-16t32-12z" transform="translate(-30 -70) scale(.9) translate(120 80)"/></g>
+<g class="f3" style="animation-delay:-16.1s"><path d="M262 720q16-14 32 0l62 56q16 18-7 27l-80 28q-27 5-24-22l7-70q1-13 10-19z" fill="#5b8def"/></g>
+<g class="f0" style="animation-delay:-18.4s"><circle cx="420" cy="120" r="34" fill="#1e3a8a"/></g>
+<g class="f1" style="animation-delay:-20.7s"><circle cx="1050" cy="880" r="22" fill="#a8c7ff" opacity=".6"/></g>
+</svg>

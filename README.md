@@ -198,7 +198,7 @@ Custom tabs, the games list, media and the public chat history are stored by the
 
 ## Polls where people type their answer
 
-In **Create a poll**, tick **Let people type their own answer (no choices)**. The poll card then shows a text box instead of buttons, and lists everyone's answers underneath (identical answers are counted together, with who said what). In the Polls tab an answer is final once submitted; in chat polls people can edit their answer until the poll ends. Typed answers are stored with each person's vote, so they sync like normal votes. Older copies of the page that haven't refreshed can't show these polls.
+In **Create a poll**, tick **Let people type their own answer (no choices)**. The poll card then shows a text box instead of buttons, and lists everyone's answers underneath (identical answers are counted together, with who said what). Answers and votes can be changed until the poll closes, unless whoever made the poll turned on **Votes are final**. Typed answers are stored with each person's vote, so they sync like normal votes. Older copies of the page that haven't refreshed can't show these polls.
 
 ## Notes
 

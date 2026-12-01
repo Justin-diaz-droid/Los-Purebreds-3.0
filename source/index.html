@@ -786,6 +786,7 @@ html.watch #watch-note.on{display:block}
         <div class="xnote" id="layoutnote" style="font-size:12px;opacity:.7;line-height:1.4">Google Docs is the base layout. Switch to Los Purebreds to get the old layout back. Canvas swaps the top bar for a left navigation rail, a Tabs tray and a Dashboard of cards.</div>
         <input type="hidden" id="theme" value="imessage">
         <label>Wallpaper &amp; accent color (also tints top bar, message bar &amp; left bar)</label><input type="color" id="wcol" value="#000000">
+        <label class="chk"><input type="checkbox" id="wmotion" checked>Wallpaper motion (applies right away, this device only)</label>
         <label>Wallpaper image (syncs to your other devices)</label>
         <div class="stg-row"><button id="wimg" type="button" class="btn">Choose image</button><button id="wreset" type="button" class="btn alt">Reset wallpaper</button><input type="file" id="wfile" accept="image/*" style="display:none"></div>
         <label>Image dimming</label><input type="range" id="wdim" min="0" max="80" value="30">
@@ -1764,9 +1765,9 @@ function cleanPoll(p){
   if(!p || typeof p !== "object") return null;
   const q = String(p.q || "").trim().slice(0, 200);
   const os = (Array.isArray(p.o) ? p.o : []).map(x => String(x || "").trim().slice(0, 80)).filter(Boolean).slice(0, 8);
-  if(p.t){ if(!q) return null; return { q, o: [], t: 1, m: 0, ...(p.an ? { an: 1 } : {}), end: Math.max(0, Math.min(Date.now() + 8 * 864e5, +p.end || 0)) }; }   // t = people type their own answer
+  if(p.t){ if(!q) return null; return { q, o: [], t: 1, m: 0, ...(p.an ? { an: 1 } : {}), ...(p.fin ? { fin: 1 } : {}), end: Math.max(0, Math.min(Date.now() + 8 * 864e5, +p.end || 0)) }; }   // t = people type their own answer
   if(!q || os.length < 2) return null;
-  return { q, o: os, m: p.m ? 1 : 0, ...(p.an ? { an: 1 } : {}), end: Math.max(0, Math.min(Date.now() + 8 * 864e5, +p.end || 0)) };
+  return { q, o: os, m: p.m ? 1 : 0, ...(p.an ? { an: 1 } : {}), ...(p.fin ? { fin: 1 } : {}), end: Math.max(0, Math.min(Date.now() + 8 * 864e5, +p.end || 0)) };
 }
 const GIF_RE = /^https:\/\/(?:media\d*\.tenor\.com|c\.tenor\.com|media\d*\.giphy\.com|i\.giphy\.com|i\.imgur\.com|(?:[a-z0-9-]+\.)?klipy\.(?:com|co))\/[A-Za-z0-9_\-.\/%~]{1,170}\.gif$/;   // GIF messages carry a KLIPY (or older Tenor) link, not image data
 function cleanEntry(e){
@@ -1833,12 +1834,12 @@ function vetRx(o, from){   // host: a person may only change their own reactions
   };
   Object.keys(o.rx).forEach(k => {
     const same = cur && cur.rx && cur.rx[k] && (cur.rx[k].v || 0) >= (o.rx[k].v || 0);
-    if(cur && cur.poll && cur.poll.t){                                                              // typed-answer poll: text only, and final on the Polls tab
-      if(own(k) && cur.ch === "polls" && cur.rx && cur.rx[k] && cur.rx[k].t){ out[k] = cur.rx[k]; return; }
+    if(cur && cur.poll && cur.poll.t){                                                              // typed-answer poll: text only, final only if the poll says so
+      if(own(k) && cur.poll.fin && cur.rx && cur.rx[k] && cur.rx[k].t){ out[k] = cur.rx[k]; return; }
       if(own(k) || same) out[k] = { e: [], v: o.rx[k].v || 0, ...(o.rx[k].t ? { t: o.rx[k].t } : {}) };
       return;
     }
-    if(own(k) && cur && cur.poll && cur.ch === "polls" && cur.rx && cur.rx[k]){           // poll votes are final: keep what they already voted, only allow adding (multi-answer polls)
+    if(own(k) && cur && cur.poll && cur.poll.fin && cur.rx && cur.rx[k]){           // "votes are final" polls: keep what they already voted, only allow adding (multi-answer polls)
       const VTS = ["🔴","🔵","⚫","⚪","🔶","🔷","🔸","🔹"], had = (cur.rx[k].e || []).filter(e => VTS.includes(e));
       if(had.length){ const ne = cur.poll.m ? [...new Set([...had, ...(o.rx[k].e || [])])] : had.slice(); out[k] = { e: ne, v: Math.max(o.rx[k].v || 0, cur.rx[k].v || 0) }; return; }
     }
@@ -2580,7 +2581,10 @@ function renderRow(m, animate){
   if(window.__pbAdm && window.__pbAdm() && !(m.to || m.g)) act.appendChild(iconBtn("pin" + (m.pn ? " on" : ""), m.pn ? "Unpin message" : "Pin message to the top of this room", ICON_PIN, () => togglePin(m.i)));   // owners only
   if(act.children.length) wrap.appendChild(act);
   col.appendChild(wrap);
-  w.append(av, col);
+  const avn = document.createElement("span"); avn.className = "avn"; avn.textContent = m.u;   // name by the picture (Los Purebreds layout)
+  const cx = (window.__avnCx || (window.__avnCx = document.createElement("canvas").getContext("2d"))); cx.font = "700 12px Inter,system-ui,sans-serif";
+  if(cx.measureText(m.u || "").width > 62) w.classList.add("bignm");   // too wide to fit under the picture: goes above it
+  w.append(av, avn, col);
   renderRx(m, w);
 
   // tap a message to show its buttons on touch screens
@@ -3104,7 +3108,7 @@ label.plus.open{transform:rotate(45deg)}
     const total = voters.size, ended = !!p.end && Date.now() >= p.end;
     const q = document.createElement("div"); q.className = "pq"; q.textContent = "📊 " + p.q;
     const sub = document.createElement("div"); sub.className = "ps";
-    sub.textContent = (p.m ? "Select one or more" : "Select one") + (l.ch === "polls" ? " · Votes are final" : "") + (p.an ? " · 🕶️ Anonymous" : "") + (p.end ? " · " + endText(p.end) : "");
+    sub.textContent = (p.m ? "Select one or more" : "Select one") + (p.fin ? " · Votes are final" : "") + (p.an ? " · 🕶️ Anonymous" : "") + (p.end ? " · " + endText(p.end) : "");
     const opts = p.o.map((t, k) => {
       const b = document.createElement("button"); b.type = "button"; b.className = "popt" + (by[k].includes(me) ? " mine" : ""); b.disabled = ended;
       const pct = total ? Math.round(by[k].length / total * 100) : 0;
@@ -3121,12 +3125,12 @@ label.plus.open{transform:rotate(45deg)}
       }
       return g;
     });
-    const ft = document.createElement("div"); ft.className = "pf"; ft.textContent = total + (total === 1 ? " vote" : " votes") + (ended ? " · Poll closed" : voters.has(me) && l.ch === "polls" ? " · ✓ You voted, it can't be changed" : "");
+    const ft = document.createElement("div"); ft.className = "pf"; ft.textContent = total + (total === 1 ? " vote" : " votes") + (ended ? " · Poll closed" : voters.has(me) && p.fin ? " · ✓ You voted, it can't be changed" : "");
     card.replaceChildren(q, sub, ...opts, ft);
   };
   /* polls where people type their own answer: the card shows a text box, and below it everyone's answers (same answers are counted together) */
   function renderTypedPoll(l, card){
-    const p = l.poll, me = whoKey(l), ended = !!p.end && Date.now() >= p.end, final = l.ch === "polls";
+    const p = l.poll, me = whoKey(l), ended = !!p.end && Date.now() >= p.end, final = !!p.fin;
     const groups = new Map();
     Object.keys(l.rx || {}).forEach(u => { const t = (l.rx[u] || {}).t; if(!t) return; const key = t.toLowerCase(); if(!groups.has(key)) groups.set(key, { text: t, users: [] }); groups.get(key).users.push(u); });
     const list = [...groups.values()].sort((a, b) => b.users.length - a.users.length), total = list.reduce((n, g) => n + g.users.length, 0);
@@ -3171,7 +3175,7 @@ label.plus.open{transform:rotate(45deg)}
     const t = String(text || "").replace(/\s+/g, " ").trim().slice(0, 80);
     if(!t){ sys("Type an answer first."); return; }
     const me = whoKey(l), mine = (l.rx && l.rx[me]) || { e: [], v: 0 };
-    if(l.ch === "polls"){
+    if(l.poll.fin){
       if(mine.t){ sys("You already answered this poll. You can't change your answer anymore."); return; }
       if(!confirm("Submit “" + t + "”?\nYou won't be able to change or remove your answer afterwards.")) return;
     } else if(mine.t === t) return;
@@ -3183,7 +3187,7 @@ label.plus.open{transform:rotate(45deg)}
     if(l.poll.end && Date.now() >= l.poll.end){ sys("This poll has ended."); return; }
     if(window.__pbMuted && window.__pbMuted(usr)){ sys("You're muted by an owner."); return; }
     const me = whoKey(l), mine = (l.rx && l.rx[me]) || { e: [], v: 0 }, set = new Set(mine.e.filter(e => VT.includes(e))), tok = VT[k];
-    if(l.ch === "polls"){                               // Polls tab only: votes are final
+    if(l.poll.fin){                                     // the poll maker turned "Votes are final" on
       if(set.has(tok)){ sys("Votes are final: you can't take back a vote you've already made."); return; }
       if(set.size && !l.poll.m){ sys("You already voted on this poll. You can't change your vote anymore."); return; }
       if(!confirm("Vote for “" + l.poll.o[k] + "”?\nYou won't be able to change or remove your vote afterwards.")) return;
@@ -3244,14 +3248,14 @@ label.plus.open{transform:rotate(45deg)}
 
   /* ---------- poll maker ---------- */
   const pm = document.createElement("div"); pm.id = "pollmod";
-  pm.innerHTML = '<div class="pc"><h3>📊 Create a poll</h3><label>Question</label><input type="text" id="pq" maxlength="200" placeholder="What do you want to ask?"><label class="chk"><input type="checkbox" id="ptyped"> Let people type their own answer (no choices)</label><label class="chk"><input type="checkbox" id="pan"> 🕶️ Anonymous voting (nobody can see who voted for what)</label><div id="pchoice" style="display:flex;flex-direction:column;gap:10px"><label>Answers</label><div id="popts" style="display:flex;flex-direction:column;gap:6px"></div><button type="button" class="addopt" id="paddopt">+ Add answer</button><label class="chk"><input type="checkbox" id="pmulti"> Allow multiple answers</label></div><label>Duration</label><select id="pdur"><option value="3600000">1 hour</option><option value="86400000" selected>24 hours</option><option value="259200000">3 days</option><option value="604800000">1 week</option><option value="0">No end</option></select><div class="perr" id="perr"></div><div class="row"><button type="button" class="pcancel" id="pcancel">Cancel</button><button type="button" class="ppost" id="ppost">Post poll</button></div></div>';
+  pm.innerHTML = '<div class="pc"><h3>📊 Create a poll</h3><label>Question</label><input type="text" id="pq" maxlength="200" placeholder="What do you want to ask?"><label class="chk"><input type="checkbox" id="ptyped"> Let people type their own answer (no choices)</label><label class="chk"><input type="checkbox" id="pan"> 🕶️ Anonymous voting (nobody can see who voted for what)</label><div id="pchoice" style="display:flex;flex-direction:column;gap:10px"><label>Answers</label><div id="popts" style="display:flex;flex-direction:column;gap:6px"></div><button type="button" class="addopt" id="paddopt">+ Add answer</button><label class="chk"><input type="checkbox" id="pmulti"> Allow multiple answers</label></div><label class="chk"><input type="checkbox" id="pfin" role="switch"> 🔒 Votes are final (no changing after voting)</label><label>Duration</label><select id="pdur"><option value="3600000">1 hour</option><option value="86400000" selected>24 hours</option><option value="259200000">3 days</option><option value="604800000">1 week</option><option value="0">No end</option></select><div class="perr" id="perr"></div><div class="row"><button type="button" class="pcancel" id="pcancel">Cancel</button><button type="button" class="ppost" id="ppost">Post poll</button></div></div>';
   document.body.appendChild(pm);
   const optBox = $$("popts");
   $$("ptyped").onchange = () => { $$("pchoice").style.display = $$("ptyped").checked ? "none" : "flex"; };
   function addOpt(v){ if(optBox.children.length >= 8) return; const i = document.createElement("input"); i.type = "text"; i.maxLength = 80; i.placeholder = "Answer " + (optBox.children.length + 1); i.value = v || ""; optBox.appendChild(i); }
   $$("paddopt").onclick = () => { addOpt(); $$("paddopt").style.display = optBox.children.length >= 8 ? "none" : ""; optBox.lastChild.focus(); };
   function openPoll(){
-    $$("pq").value = ""; $$("pmulti").checked = false; $$("ptyped").checked = false; $$("pan").checked = false; $$("pchoice").style.display = "flex"; $$("pdur").value = "86400000"; $$("perr").textContent = "";
+    $$("pq").value = ""; $$("pmulti").checked = false; $$("ptyped").checked = false; $$("pan").checked = false; $$("pfin").checked = false; $$("pchoice").style.display = "flex"; $$("pdur").value = "86400000"; $$("perr").textContent = "";
     optBox.replaceChildren(); addOpt(); addOpt(); $$("paddopt").style.display = ""; pm.classList.add("open"); $$("pq").focus();
   }
   const closePoll = () => pm.classList.remove("open");
@@ -3261,10 +3265,10 @@ label.plus.open{transform:rotate(45deg)}
     const q = $$("pq").value.trim(), os = [...optBox.querySelectorAll("input")].map(i => i.value.trim()).filter(Boolean);
     const uniq = [...new Set(os.map(o => o.toLowerCase()))];
     if(!q){ $$("perr").textContent = "Type a question."; return; }
-    if($$("ptyped").checked){ const d = +$$("pdur").value; closePoll(); postMsg(q, 0, 0, { poll: { q, o: [], t: 1, m: 0, ...($$("pan").checked ? { an: 1 } : {}), end: d ? Date.now() + d : 0 } }); return; }
+    if($$("ptyped").checked){ const d = +$$("pdur").value; closePoll(); postMsg(q, 0, 0, { poll: { q, o: [], t: 1, m: 0, ...($$("pan").checked ? { an: 1 } : {}), ...($$("pfin").checked ? { fin: 1 } : {}), end: d ? Date.now() + d : 0 } }); return; }
     if(os.length < 2 || uniq.length < os.length){ $$("perr").textContent = os.length < 2 ? "Add at least 2 answers." : "Answers must be different."; return; }
     const dur = +$$("pdur").value;
-    closePoll(); postMsg(q, 0, 0, { poll: { q, o: os, m: $$("pmulti").checked ? 1 : 0, ...($$("pan").checked ? { an: 1 } : {}), end: dur ? Date.now() + dur : 0 } });
+    closePoll(); postMsg(q, 0, 0, { poll: { q, o: os, m: $$("pmulti").checked ? 1 : 0, ...($$("pan").checked ? { an: 1 } : {}), ...($$("pfin").checked ? { fin: 1 } : {}), end: dur ? Date.now() + dur : 0 } });
   };
 
   /* ---------- file picker ---------- */
@@ -23323,6 +23327,26 @@ html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):n
 html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) #lpside{display:none !important}
 html[data-lay="lp"] body.ib.in-dm .lbl{display:none !important}
 
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys){align-self:stretch;margin-left:0;margin-right:0}
+html[data-lay=lp] body:not(.sb-bottom) #sb .hdr-sb{font-size:21px;letter-spacing:0;text-transform:none}
+html[data-lay=lp] body:not(.sb-bottom) #sb .hdr-sb::after{content:none}
+html[data-lay=lp] body:not(.sb-bottom) #sb #stg-toggle{display:none !important}html[data-lay=lp] body:not(.sb-bottom) #sb .stg-sb{padding:0 !important;border:0 !important;background:none !important;min-height:0 !important}
+.avn{display:none}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys){display:grid;grid-template-columns:64px minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"av col" "nm col";column-gap:8px;row-gap:3px;align-items:start}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).me{grid-template-columns:minmax(0,1fr) 64px;grid-template-areas:"col av" "col nm"}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).bignm{grid-template-rows:auto auto;grid-template-areas:"nm nm" "av col"}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).bignm.me{grid-template-areas:"nm nm" "col av"}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys)>.av{grid-area:av;justify-self:center;align-self:start}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys)>.col{grid-area:col;justify-self:start}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).me>.col{justify-self:end}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys)>.avn{display:block;grid-area:nm;justify-self:center;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:700 12px/1.3 Inter,system-ui,sans-serif;color:var(--muted)}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).bignm>.avn{justify-self:start;padding-left:4px}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys).bignm.me>.avn{justify-self:end;padding:0 4px 0 0}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys) .lbl{font-size:0 !important;padding:0 8px}
+html[data-lay="lp"] body.ib[data-theme="imessage"]:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-games):not(.in-polls):not(.in-gal):not(.in-shame):not(.in-tier) .msg:not(.sys) .lbl>*{font-size:12px}
+html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
+#pollmod #pfin{appearance:none;-webkit-appearance:none;flex:none;width:40px !important;height:22px !important;margin:0;padding:0;border:0;border-radius:999px;cursor:pointer;background:radial-gradient(circle at 11px 11px,#fff 8px,transparent 9px) #787880}
+#pollmod #pfin:checked{background:radial-gradient(circle at 29px 11px,#fff 8px,transparent 9px) #34c759}
 </style>
 <script id="inbox-js">
 /* Inbox: the sidebar (rooms + private messages), the chat header, owner-made rooms and 1-on-1 DMs.
@@ -23383,7 +23407,7 @@ html[data-lay="lp"] body.ib.in-dm .lbl{display:none !important}
     var s=el("div","ib-search"); qEl=el("input"); qEl.type="search"; qEl.placeholder="Search"; qEl.autocomplete="off"; qEl.setAttribute("aria-label","Search chats");
     s.appendChild(qEl); s.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>');
     list=el("div"); box.append(s,list); host.appendChild(box);
-    var h=host.querySelector(".hdr-sb"); if(h) h.textContent="INBOX";
+    var h=host.querySelector(".hdr-sb"); if(h) h.textContent="los purebreds chat";
     qEl.oninput=function(){ q=qEl.value.trim().toLowerCase(); render(); };
     var head=el("div"); head.id="ib-head"; var b=$("box"); if(b&&b.parentNode) b.parentNode.insertBefore(head,b);
     D.addEventListener("click",function(e){ if(menuOpen&&!e.target.closest("#ib-head .ib-menu")&&!e.target.closest("#ib-head .ib-more")){ menuOpen=false; header(); } });
@@ -23485,6 +23509,61 @@ html[data-lay="lp"] body.ib.in-dm .lbl{display:none !important}
   window.__inbox={render:render,openDm:openDm};
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
   if(D.readyState==="loading") D.addEventListener("DOMContentLoaded",render); else render();
+})();
+</script>
+<style id="m3-css">
+/* ===== Material 3 Expressive-style skin, blue + black (Los Purebreds layout) ===== */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--bg:#05070d !important;--side:#0a0e19 !important;--row:#141b2d !important;--input:#141b2d !important;--line:#1c2438 !important;--text:#e4e9f7 !important;--muted:#9aa6c4 !important;--accent:#a8c7ff !important;--me:#a8c7ff !important;--peer:#18213a !important;--bar:#0a0e19 !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-deco{display:none}
+/* top bar: pill indicators */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:#0a0e19 !important;border:0 !important;padding-top:6px;padding-bottom:6px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button{border-radius:999px !important;border:0 !important;transition:background .2s,border-radius .3s cubic-bezier(.3,1.6,.5,1)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:hover{background:#18213a !important;border-radius:18px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:#a8c7ff !important;color:#06285f !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on *{color:#06285f !important}
+/* home */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-top{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:0 0 36px 36px;font-weight:700}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:#a8c7ff !important;color:#06285f !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-grid{max-width:780px;gap:14px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it{width:240px;flex-direction:row;gap:14px;padding:14px;text-align:left;font-size:17px;font-weight:700;background:#141b2d;border-radius:44px;transition:border-radius .35s cubic-bezier(.3,1.6,.5,1),background .2s,transform .2s}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:focus-visible{background:#1f3f7a;border-radius:22px;transform:scale(1.03)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-ic{box-shadow:none !important;background-color:transparent !important;border:0 !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-ic{width:60px;height:60px;flex:none}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-cell{width:240px}
+/* sidebar */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #sb{background:#0a0e19 !important;border:0 !important;border-radius:0 28px 28px 0}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-search input{border:0 !important;background:#18213a !important;height:52px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row{margin:3px 10px;width:calc(100% - 20px);padding:10px;border:0 !important;border-radius:28px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row:hover{background:#141b2d}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row.active{background:#1f3f7a}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av{width:52px;height:52px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:#a8c7ff;color:#06285f;border-radius:20px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-t b{font-size:17px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-sec button{width:36px;height:36px;border-radius:14px;background:#1f3f7a;font-size:22px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:#a8c7ff}
+/* chat */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg:not(.sys) .bubble{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:26px 26px 26px 8px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble{background:#a8c7ff !important;color:#06285f !important;border-radius:26px 26px 8px 26px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg .av{border-radius:16px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:#141b2d !important;border:0 !important;border-radius:28px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:#141b2d !important;border:0 !important;border-radius:999px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:#a8c7ff !important;color:#06285f !important;border:0 !important;border-radius:16px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:#a8c7ff !important;box-shadow:none !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]),html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]) *{color:#06285f !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inp{border:0 !important;background:transparent !important}
+html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{font-size:19px !important;padding-left:8px !important;padding-right:8px !important;white-space:nowrap}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3.svg") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3.svg") center/cover no-repeat !important}
+</style>
+<script id="wallmotion-js">
+(function(){
+  var c=document.getElementById("wmotion"), on=true;
+  try{ on=localStorage.getItem("pb_wallmotion")!=="0"; }catch(e){}
+  function apply(){ document.documentElement.classList.toggle("nowallmotion",!on); if(c) c.checked=on; }
+  if(c) c.onchange=function(){ on=c.checked; try{ localStorage.setItem("pb_wallmotion",on?"1":"0"); }catch(e){} apply(); };
+  apply();
 })();
 </script>
 </body>
