@@ -303,16 +303,25 @@ The Los Purebreds layout's sidebar is now an **Inbox** (search, **Rooms**, **Pri
 
 Owner panel and Mod panel both start with **👥 Account log → See how many accounts were created**. It shows the number of accounts now, how many were created today / in the last 7 / 30 days, a 14-day bar chart and the list of recent sign-ups with times. The host browser writes an entry (name + time, never a password) every time a name gets its first password. The log is kept in the host's `pb_acclog` and is sent only to connections that are owners or listed mods (message type `AL`); it is not part of the registry that everybody receives. Accounts that existed before this feature have no dates, so they are shown as a count only. If the host changes, the log continues from whichever owner or mod becomes host, since they keep a copy too.
 
+**Existing accounts are tracked too.** Every account that was made before the tracker existed is added to the log automatically (`backfillAcc`). They have no creation date, so they are listed in their own section, **Existing accounts (made before tracking, date unknown)**, with their **last login**. Last login is recorded for every account (new and old) each time it joins, and an entry follows its account through a rename. The creation counts and the 14-day chart still only count accounts with a known date.
+
 ## Mods losing their status (registry recovery)
 
 Anybody can become the host (whoever reconnects first), and the host enforces mods, bans and accounts from the registry saved in *their* browser. A host whose copy was older than the room's (for example somebody who was away when a mod was added) used to wipe those mods, and its next change spread the loss to everyone. Now a client that gets an older (or version-less) registry from the host keeps its own and sends its newer copy back (`RG`); the host adopts it if an owner sent it, if the host's own registry is empty, if two different people sent the same version, or if nobody else is connected. Look for `procRG` in `source/index.html`.
 
 ## Account IDs
 
-Every account has its own random ID (`PB-XXXX-XXXX-XXXX`). Logging in takes the name, the password **and** the ID. The room stores only a hash of each ID (`reg.aid`, same idea as passwords), never the ID itself.
+Every account has its own random ID (`PB-XXXX-XXXX-XXXX`). **Logging in only takes the name and the password.** The ID is not typed anywhere. The room stores only a hash of each ID (`reg.aid`, same idea as passwords), never the ID itself.
 
-- **Rolling out:** an account without an ID (every account that existed before this, and any brand-new one) is handed one the next time it logs in with the right password. A window shows it once; from then on the ID is required. This browser remembers it, so normal logins don't ask. Settings → 🔑 Password has an **Account ID** section (Show / Copy). Logging out forgets it on that device.
-- **New device:** type the ID into the **Account ID** box on the join screen.
+What the ID is for: tracking an account to a device, and guarding the **saved-password / auto-login** path. When a device signs in without a typed password (the password remembered on the device, or Settings → Experimental → Auto login), the host also checks that the ID this device holds *for that exact name* matches. A device that has one account saved can't be pointed at another name and walk in.
+
+- **Rolling out:** an account without an ID is handed one the next time it logs in. A window shows it once. Settings → 🔑 Password has an **Account ID** section (Show / Copy). Logging out forgets it on that device.
+- **New device:** just log in with name + password. That device is handed a fresh ID (the old one stops working for saved / auto login on the other device, which then asks for the password once).
+- **Saved login refused:** the device is told to type the password; it forgets the saved password.
 - **Lost ID:** an owner opens the Owner panel → 👥 Account log → **🔁 Reset an account's ID**; the person gets a new one at their next login.
-- Renames carry the ID along. Owners (unlocked with the owner key) are not asked for one.
+- Renames carry the ID along. Owners (unlocked with the owner key) are not checked.
+
+## Canvas layout: private-message bar
+
+In the Canvas layout, the Chat Room (and any room or private message) shows the inbox in the left column, the same Rooms + Private messages list as the Los Purebreds layout, with search and the **+** buttons, instead of the old tab list. The ☰ button at the top left of the page hides and shows it (on narrow screens it slides in over the page). Other tabs keep the course-navigation list, and every tab is still under **Tabs** in the left rail. Code: `fillCnInbox` in `canvas-js`, and `window.__inbox.fill` from the inbox module.
 

@@ -3750,25 +3750,26 @@ label.plus.open{transform:rotate(45deg)}
   let myPwH="", adminMode=false, pendW=null;
   const low=n=>String(n||"").trim().slice(0,12).toLowerCase();
   const amMod=()=>!adminMode&&reg.mods.includes(low(usr));        // approved by an owner as a moderator
-  /* =============== Account ID: every account gets its own random ID. Logging in takes the name + password + this ID =============== */
-  // The room stores only a hash of each ID (like passwords). An account that has no ID yet (made before this existed, or a brand-new one)
-  // is given one the next time it logs in with the right password; from then on the ID is required, so a stolen or guessed password alone
-  // no longer opens the account on another device. This browser remembers the ID after the first login. Owners can reset one.
+  /* =============== Account ID: every account gets its own random ID. Logging in takes ONLY the name + password =============== */
+  // The room stores only a hash of each ID (like passwords). The ID is for tracking an account to a device, and it guards the saved-password /
+  // auto-login path: when a device signs in WITHOUT a typed password, the ID this device holds for that exact name must match, so a device
+  // that has one account saved can't be pointed at another name. Typing the right name + password always works, ID or no ID.
+  // A typed-password login on a device whose ID doesn't match hands that device a fresh ID. Owners can reset one.
   const AID_AL="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
   const normAid=x=>{ let s=String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,""); if(s.length>12&&s.slice(0,2)==="PB") s=s.slice(2); return s.slice(0,12); };
   const fmtAid=n=>"PB-"+String(n).replace(/(.{4})(?=.)/g,"$1-");
   const newAid=()=>{ const a=new Uint8Array(12); crypto.getRandomValues(a); let s=""; for(let i=0;i<12;i++) s+=AID_AL[a[i]&31]; return s; };
   const aidHash=n=>hVer("id:"+n);
   const aidMap=()=>{ try{ const m=JSON.parse(load("pb_aids","{}")); return m&&typeof m==="object"?m:{}; }catch(e){ return {}; } };
-  let myAidTyped="";
-  const aidNow=()=>myAidTyped||aidMap()[low(usr)]||aidMap()["*"]||"";
-  function aidKeep(n){ n=normAid(n); if(!n) return; const m=aidMap(); m[low(usr)]=n; m["*"]=n; save("pb_aids",JSON.stringify(m)); }
+  let myAidTyped="", myPwSaved=false;      // myPwSaved: this login used the password remembered on the device (saved / auto login), not one typed just now
+  const aidNow=()=>aidMap()[low(usr)]||"";
+  function aidKeep(n){ n=normAid(n); if(!n) return; const m=aidMap(); m[low(usr)]=n; save("pb_aids",JSON.stringify(m)); }
   function aidShow(n){
     const old=$("aidov"); if(old) old.remove();
     const o=document.createElement("div"); o.id="aidov"; o.style.cssText="position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px";
     const c=document.createElement("div"); c.style.cssText="width:min(380px,100%);background:var(--side,#222);color:var(--text,#fff);border:1px solid var(--line,#444);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);font:14px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif";
     const t=document.createElement("b"); t.textContent="🆔 Your Account ID"; t.style.fontSize="17px";
-    const p=document.createElement("div"); p.textContent="Logging in on a new device needs your name, your password and this ID. Save it somewhere private. It won't be shown to anyone else.";
+    const p=document.createElement("div"); p.textContent="This ID belongs to your account. You only need your name and password to log in; the ID is what keeps a saved-password or auto login on this device from opening a different account. Save it somewhere private. It won't be shown to anyone else.";
     const id=document.createElement("div"); id.textContent=fmtAid(n); id.style.cssText="font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;padding:12px;border-radius:10px;background:var(--input,#111);user-select:all";
     const cp=document.createElement("button"), ok=document.createElement("button");
     cp.type=ok.type="button"; cp.textContent="Copy ID"; ok.textContent="I've saved it";
@@ -3779,13 +3780,18 @@ label.plus.open{transform:rotate(45deg)}
   function gotAid(n){ n=normAid(n); if(!n) return; aidKeep(n); aidShow(n); try{ refreshAidUI(); }catch(e){} }
   let refreshAidUI=()=>{};
   /* =============== account log: when each account was created. Only owners + mods ever receive or see it =============== */
-  const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&+e.ts>0;
-  let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts})).slice(-2000); }catch(e){}
+  const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&(+e.ts>0||!!e.o);
+  let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); }catch(e){}
   const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
-  function pushAccLog(only){ if(!isHost) return; const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
-  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
+  // Accounts that existed before the tracker (no creation date known) get an entry too, so every account can be tracked, not just new ones.
+  function backfillAcc(){ if(!isHost) return; const have=new Set(accLog.map(e=>e.n)); let ch=false;
+    Object.keys(reg.acc).forEach(n=>{ if(n&&n.length<=12&&own(reg.acc,n)&&!have.has(n)){ accLog.push({n,d:n,ts:0,o:1,ls:0}); ch=true; } });
+    if(ch){ if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); } }
+  function seenAcc(name,shown){ if(!isHost) return; const n=low(name); const e=n&&accLog.find(x=>x.n===n); if(!e) return; e.ls=Date.now(); e.d=String(shown||name).trim().slice(0,12); saveAcc(); }
+  function pushAccLog(only){ if(!isHost) return; backfillAcc(); const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
+  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now(),o:0,ls:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
   window.__pbMuted=(n,conn)=>{ if(conn?conn.admin:adminMode) return false; return reg.muteAll||reg.mutes.includes(low(n)); };   // lets the drawing board respect owner mutes
 
   const clT=l=>isRoomCh(l.ch)?0:l.ch==="gal"?reg.clg:l.ch==="shame"?reg.cls:l.ch==="polls"?reg.clp:reg.clr, clMin=()=>Math.min(reg.clr,reg.clg,reg.cls,reg.clp);
@@ -3803,7 +3809,7 @@ label.plus.open{transform:rotate(45deg)}
   const _addConn=addConn;
   addConn=function(c){
     const os=c.send.bind(c);
-    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); if(adminMode) d.k=ADMIN_KEY; } return os(d); };
+    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); d.s=myPwSaved?1:0; if(adminMode) d.k=ADMIN_KEY; } return os(d); };
     _addConn(c);
   };
 
@@ -3813,7 +3819,7 @@ label.plus.open{transform:rotate(45deg)}
   // that loss to everyone). So a client that sees an older registry from the host hands its newer copy back, and the host
   // adopts it when it can trust it: an owner sent it, or the host's own registry is empty, or two different people sent
   // the same version, or nobody else is connected to confirm.
-  let rgSeen={}, rgLast=0;
+  let rgSeen={}, rgLast=0, rgSentV=-1;
   function procRG(d,from){
     if(!isHost||!d||typeof d!=="object") return;
     const n=cleanReg(d); if(!(n.v>reg.v)) return;
@@ -3841,8 +3847,10 @@ label.plus.open{transform:rotate(45deg)}
       reg.acc[l]=hVer(String(hh)); logAcc(l,nm); commit();
     }
     const av=own(reg.aid,l);
-    if(av){ if(aidHash(normAid(conn.xid))!==av) return "aid"; }       // this account has an ID: it must be sent too
-    else { const id=newAid(); reg.aid[l]=aidHash(id); conn.newAid=id; commit(); }   // first login since IDs exist: hand one out
+    if(!av || aidHash(normAid(conn.xid))!==av){
+      if(av && conn.saved) return "password";                         // saved / auto login from a device that doesn't hold this account's ID: make them type the password
+      const id=newAid(); reg.aid[l]=aidHash(id); conn.newAid=id; commit();   // no ID yet, or right password typed on a new device: hand out (a fresh) one
+    }
     return "";
   }
   function kickConn(conn,why){ deny(conn,why); }
@@ -4089,6 +4097,7 @@ label.plus.open{transform:rotate(45deg)}
     if(reg.tg&&reg.tg[ol]){ if(!reg.tg[nl]) reg.tg[nl]=reg.tg[ol]; delete reg.tg[ol]; }
     Object.keys(reg.ce||{}).forEach(k=>{ if(reg.ce[k]&&reg.ce[k].by===ol) reg.ce[k].by=nl; });
     if(prefsDB[ol]&&!prefsDB[nl]){ prefsDB[nl]=prefsDB[ol]; delete prefsDB[ol]; try{ persistPrefs(); }catch(e){} }
+    accLog=accLog.filter(e=>!(e.n===nl&&e.o)); accLog.forEach(e=>{ if(e.n===ol){ e.n=nl; e.d=nl; } }); saveAcc();
     moveUid(ol,nl);
   }
   window.__pbCanonUid=function(from,name){
@@ -4259,9 +4268,12 @@ label.plus.open{transform:rotate(45deg)}
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
       else { reg.acc[l]=hVer(myPwH); logAcc(l,usr); commit(); }
       const av=own(reg.aid,l);
-      if(av){ if(aidHash(normAid(aidNow()))!==av){ leaveRoom("This account needs its Account ID. Type it in the Account ID box and join again."); return; } }
-      else { const id=newAid(); reg.aid[l]=aidHash(id); commit(); setTimeout(()=>gotAid(id),400); }
+      if(!av || aidHash(normAid(aidNow()))!==av){
+        if(av && myPwSaved){ myPwH=""; save("pb_pwh",""); save("chat_pwh",""); leaveRoom("That name is protected — enter its password."); return; }   // saved / auto login without this account's ID
+        const id=newAid(); reg.aid[l]=aidHash(id); commit(); setTimeout(()=>gotAid(id),400);
+      }
     }
+    if(isHost&&!adminMode){ try{ seenAcc(usr); }catch(e){} }
     _reveal();
   };
   const _handle=handle;
@@ -4288,9 +4300,9 @@ label.plus.open{transform:rotate(45deg)}
         const nm=String(d.u||"").slice(0,12), first=!from.ok2;
         const changed=first||(from.userName&&low(nm)!==low(from.userName));
         if(d.k===ADMIN_KEY) from.admin=true;
-        if(d.x!==undefined) from.xid=normAid(d.x);
+        if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s;
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.joinAt=Date.now(); from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
       }
       else if(!from.ok2) return;
       else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
@@ -4323,13 +4335,13 @@ label.plus.open{transform:rotate(45deg)}
         if(window.revealChat) window.revealChat();       // the host accepted us: now show the chat
         if(reg.v&&(!n.v||n.v<reg.v)){           // a host with stale data must not demote mods / drop accounts: keep mine and give the host my newer copy
           console.warn("[reg] ignored an older registry from the host");
-          if(Date.now()-rgLast>20000){ rgLast=Date.now(); try{ send(Object.assign(areg(),{t:"RG",i:newId()})); }catch(e){} }
+          if(Date.now()-rgLast>20000&&rgSentV!==n.v){ rgLast=Date.now(); rgSentV=n.v; try{ const m=Object.assign(areg(),{t:"RG",i:newId()}); if(JSON.stringify(m).length>150000){ delete m.ce; delete m.hm; delete m.tt; delete m.rm; } send(m); }catch(e){} }   // once per host version, and without the big picture data when it is large (phones)
           return;
         }
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
       if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
-      if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
+      if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
         leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
@@ -4426,10 +4438,7 @@ label.plus.open{transform:rotate(45deg)}
   const lab=document.createElement("label"); lab.className="fld";
   lab.innerHTML='<span>Password <i style="text-transform:none;font-weight:400;opacity:.7">(required — a new name uses it to create its password)</i></span><input id="g-pw" type="password" autocomplete="current-password" placeholder="At least 4 characters">';
   $("gerr").before(lab);
-  const lab2=document.createElement("label"); lab2.className="fld";
-  lab2.innerHTML='<span>Account ID <i style="text-transform:none;font-weight:400;opacity:.7">(only on a new device. You get it the first time you log in)</i></span><input id="g-aid" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PB-XXXX-XXXX-XXXX">';
-  $("gerr").before(lab2);
-  $("g-aid").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
+  /* (no Account ID box: logging in only takes the name + password) */
   $("g-pw").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
 
   /* owner access: press Ctrl + I, type the password, and owner mode stays on for good on this device */
@@ -4510,8 +4519,8 @@ label.plus.open{transform:rotate(45deg)}
     // (Checking against this browser's cached copy rejected correct passwords after a reset.)
     if(typed&&typed.length<4&&!adminMode){ $("gerr").textContent="Password must be at least 4 characters."; return; }
     myPwH=typed?hCred(typed):(load("pb_pwh","")||"");   // what you type, otherwise the password remembered on this device
+    myPwSaved=!typed;                                   // no typed password = saved / auto login: the host also checks this device's Account ID
     save("chat_pwh","");
-    myAidTyped=normAid($("g-aid")&&$("g-aid").value); if($("g-aid")) $("g-aid").value="";
     $("g-pw").value=""; leaving=false;
     origGo();
     $("admbtn").style.display=adminMode?"":"none";
@@ -4526,8 +4535,8 @@ label.plus.open{transform:rotate(45deg)}
     const h=document.createElement("b"); h.textContent="🆔 Account ID"; const nt=document.createElement("div"); nt.className="stg-note"; nt.id="aidst";
     const row=document.createElement("div"); row.className="stg-row"; const sb=document.createElement("button"), cb=document.createElement("button");
     sb.type=cb.type="button"; sb.className=cb.className="btn"; sb.textContent="Show"; cb.textContent="Copy"; let shown=false;
-    refreshAidUI=()=>{ const n=normAid((aidMap()[low(usr)])||aidMap()["*"]||""); nt.textContent=n?(shown?fmtAid(n):"PB-••••-••••-••••")+" · needed, with your password, to log in on a new device.":"No Account ID saved on this device yet. You get one the next time you log in with your password."; sb.style.display=cb.style.display=n?"":"none"; sb.textContent=shown?"Hide":"Show"; };
-    sb.onclick=()=>{ shown=!shown; refreshAidUI(); }; cb.onclick=()=>{ const n=normAid((aidMap()[low(usr)])||aidMap()["*"]||""); if(n){ try{ navigator.clipboard.writeText(fmtAid(n)); cb.textContent="Copied ✓"; setTimeout(()=>cb.textContent="Copy",1500); }catch(e){} } };
+    refreshAidUI=()=>{ const n=normAid(aidMap()[low(usr)]||""); nt.textContent=n?(shown?fmtAid(n):"PB-••••-••••-••••")+" · not needed to log in. It ties this device to your account and guards saved-password / auto login.":"No Account ID saved on this device yet. You get one the next time you log in with your password."; sb.style.display=cb.style.display=n?"":"none"; sb.textContent=shown?"Hide":"Show"; };
+    sb.onclick=()=>{ shown=!shown; refreshAidUI(); }; cb.onclick=()=>{ const n=normAid(aidMap()[low(usr)]||""); if(n){ try{ navigator.clipboard.writeText(fmtAid(n)); cb.textContent="Copied ✓"; setTimeout(()=>cb.textContent="Copy",1500); }catch(e){} } };
     row.append(sb,cb); w.append(h,nt,row); card.appendChild(w); refreshAidUI(); setInterval(()=>{ try{ refreshAidUI(); }catch(e){} },3000); }
   const DURS=[[5,"5 seconds"],[10,"10 seconds"],[30,"30 seconds"],[60,"1 minute"],[300,"5 minutes"],[900,"15 minutes"],[3600,"1 hour"],[0,"Until dismissed"]];
   function annUI(){
@@ -4902,19 +4911,21 @@ label.plus.open{transform:rotate(45deg)}
     function paint(){
       const b=$("alb"); if(!b||!ov.classList.contains("open")) return;
       if(!staffNow()){ close(); return; }
-      const now=Date.now(), t0=day0(now), D=86400000, log=accLog.slice().sort((x,y)=>y.ts-x.ts);
+      if(isHost) backfillAcc();
+      const now=Date.now(), t0=day0(now), D=86400000, all=accLog.slice(), log=all.filter(e=>e.ts>0).sort((x,y)=>y.ts-x.ts), older=all.filter(e=>!(e.ts>0)&&own(reg.acc,e.n)).sort((x,y)=>(y.ls-x.ls)||(x.d||x.n).localeCompare(y.d||y.n));
       const total=Object.keys(reg.acc).length, since=n=>log.filter(e=>e.ts>=now-n*D).length, today=log.filter(e=>e.ts>=t0).length;
-      const live=new Set(log.map(e=>e.n).filter(n=>own(reg.acc,n))), before=Math.max(0,total-live.size);
+      const before=older.length, lastSeen=e=>e.ls?"Last login "+fmt(e.ls):"Not seen since tracking began";
       const stat=(n,l)=>{ const d=mk("div"); d.append(mk("b","",String(n)),mk("span","",l)); return d; };
-      const g=mk("div","alg"); g.append(stat(total,"accounts right now"),stat(today,"created today"),stat(since(7),"last 7 days"),stat(since(30),"last 30 days"));
+      const g=mk("div","alg"); g.append(stat(total,"accounts right now"),stat(today,"created today"),stat(since(7),"last 7 days"),stat(since(30),"last 30 days"),stat(before,"existing (date unknown)"));
       const days=[]; for(let i=13;i>=0;i--){ const s=t0-i*D; days.push({s,n:log.filter(e=>e.ts>=s&&e.ts<s+D).length}); }
       const mx=Math.max(1,...days.map(x=>x.n)), plot=mk("div","alp"), xs=mk("div","alx");
       days.forEach(x=>{ const i=mk("i"); i.style.height=Math.max(3,Math.round(x.n/mx*100))+"%"; i.title=new Date(x.s).toLocaleDateString()+": "+x.n; plot.appendChild(i); xs.appendChild(mk("span","",x.n?String(x.n):"")); });
       const kids=[g,mk("h5","","New accounts, last 14 days"),plot,xs,
-        mk("div","aln",log.length?("Logging began "+fmt(log[log.length-1].ts)+". "+(before?before+" account"+(before===1?"":"s")+" existed before that (no dates).":"")):"Nothing logged yet. New accounts from now on will show up here"+(total?" ("+total+" already existed, no dates).":".")),
+        mk("div","aln",log.length?("Dated logging began "+fmt(log[log.length-1].ts)+(before?". The "+before+" older account"+(before===1?"":"s")+" are listed below (no creation date).":"."))   :(before?"No new accounts since tracking began. Existing accounts are listed below.":"Nothing logged yet.")),
         mk("h5","","Account name and date created")];
-      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); const nm=mk("span","",e.d||e.n); if(!own(reg.acc,e.n)) nm.appendChild(mk("small","","  (account gone)")); r.append(nm,mk("span","",fmt(e.ts))); kids.push(r); });
+      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); const nm=mk("span","",e.d||e.n); if(!own(reg.acc,e.n)) nm.appendChild(mk("small","","  (account gone)")); r.append(nm,mk("span","","Created "+fmt(e.ts))); if(e.ls) r.appendChild(mk("span","",lastSeen(e))); kids.push(r); });
       if(!log.length) kids.push(mk("div","aln","—"));
+      if(older.length){ kids.push(mk("h5","","Existing accounts (made before tracking, date unknown)")); older.slice(0,500).forEach(e=>{ const r=mk("div","alr"); r.append(mk("span","",e.d||e.n),mk("span","",lastSeen(e))); kids.push(r); }); }
       b.replaceChildren(...kids);
     }
     window.__pbAccRefresh=paint;
@@ -22040,6 +22051,33 @@ body.lay-canvas:not(.in-home) #cv-rs{display:block;position:absolute;z-index:3;r
 
 body.lay-canvas:not(.in-home) #cv-cn{display:block;position:absolute;z-index:4;left:24px;top:70px;bottom:0;width:193px;box-sizing:border-box;overflow:hidden auto;padding:24px 0 24px;background:#fff;color:var(--cv-ink);font:400 16px/1.3 var(--cv-font)}
 body.lay-canvas.cv-cn-off #cv-cn{display:none}
+/* Canvas layout, chat tabs: the left column is the private-message bar (rooms + private messages) instead of the old tab list. The hamburger button hides it. */
+#cv-cn .cv-ib{display:none}
+#cv-cn.cv-ibmode .cv-ib{display:block}
+#cv-cn.cv-ibmode .cv-tm,#cv-cn.cv-ibmode>ul{display:none}
+#cv-cn .cv-ibh{margin:0 0 10px 12px;font:700 13px/1.2 var(--cv-font);letter-spacing:.04em;text-transform:uppercase;color:var(--cv-ink)}
+#cv-cn .cv-ib input{display:block;width:calc(100% - 20px);box-sizing:border-box;margin:0 10px 8px;height:32px;padding:0 10px;border:1px solid var(--cv-btn);border-radius:4px;background:#fff;color:var(--cv-ink);font:400 14px var(--cv-font);outline:none}
+#cv-cn .cv-ib input:focus{border-color:var(--cv-link)}
+#cv-cn .ib-sec{display:flex;align-items:center;justify-content:space-between;padding:12px 8px 4px 12px;font:700 11px/1.2 var(--cv-font);letter-spacing:.08em;text-transform:uppercase;color:#59646c}
+#cv-cn .ib-sec button{margin:0;padding:0 6px;border:0;border-radius:4px;background:none;color:var(--cv-link);font:400 20px/1.2 var(--cv-font);cursor:pointer;box-shadow:none;transform:none}
+#cv-cn .ib-sec button:hover{background:#f2f4f4}
+#cv-cn .ib-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:0;padding:6px 8px 6px 10px;border:0;border-left:2px solid transparent;border-radius:0;background:none;color:var(--cv-ink);font:400 14px/1.25 var(--cv-font);text-align:left;cursor:pointer;box-shadow:none;transform:none}
+#cv-cn .ib-row:hover{background:#f2f4f4}
+#cv-cn .ib-row.active{border-left-color:var(--cv-ink);background:#f2f4f4}
+#cv-cn .ib-row.unread .ib-t b{color:var(--cv-link)}
+#cv-cn .ib-av{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;overflow:hidden}
+#cv-cn .ib-av.sq{border-radius:6px;background:#334451}
+#cv-cn .ib-t{flex:1;min-width:0;display:flex;flex-direction:column}
+#cv-cn .ib-t b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cv-cn .ib-t span{font-size:12px;color:#59646c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cv-cn .ib-row.unread .ib-t span{color:var(--cv-ink);font-weight:700}
+#cv-cn .ib-m{flex:none;display:flex;align-items:center;gap:4px}
+#cv-cn .ib-m em{display:none}
+#cv-cn .ib-dot{display:block;width:9px;height:9px;border-radius:50%;background:#c4c9cd}
+#cv-cn .ib-dot.on{background:#2ecc71}
+#cv-cn .ib-ed{font-size:13px;color:#59646c;padding:2px 4px;border-radius:4px;cursor:pointer}
+#cv-cn .ib-ed:hover{background:#e8eaec}
+#cv-cn .ib-none{padding:4px 12px;color:#59646c;font-size:13px}
 #cv-cn .cv-tm{margin:0 0 14px 12px;font:italic 400 11px/14px var(--cv-font);color:var(--cv-ink)}
 #cv-cn ul{list-style:none;margin:0;padding:0}
 #cv-cn li{display:flex;align-items:center;min-height:36px;margin:0 0 1px;padding:0 0 0 4px;border-left:2px solid transparent}
@@ -22419,8 +22457,33 @@ body.lay-canvas.cv-newdash #home .hm-wrap,body.lay-canvas.cv-newdash #home .cv-s
   function closeTray(){ if(!tray.classList.contains("on")) return; tray.classList.remove("on"); tray.setAttribute("aria-hidden", "true"); paint(); }
 
   /* ---------- course menu ---------- */
+  var cnIb = null, cnIbList = null, cnIbQ = null, ibSig = "";
+  function isChatCh(c){ try{ return c === "main" || c === "dm" || (typeof isRoom === "function" && isRoom(c)); }catch(e){ return false; } }
+  /* chat tabs: the course menu becomes the private-message bar (rooms + private messages), built by the inbox module */
+  function fillCnInbox(force){
+    var I = window.__inbox; if(!I || !I.fill) return false;
+    var s = cur() + "|" + (typeof dmWith !== "undefined" ? dmWith : "");
+    if(!force && s === ibSig && cnIb) return true; ibSig = s;
+    if(!cnIb){
+      cnIb = d.createElement("div"); cnIb.className = "cv-ib";
+      var h = d.createElement("div"); h.className = "cv-ibh"; h.textContent = "Messages";
+      cnIbQ = d.createElement("input"); cnIbQ.type = "search"; cnIbQ.placeholder = "Search"; cnIbQ.autocomplete = "off"; cnIbQ.setAttribute("aria-label", "Search chats");
+      cnIbList = d.createElement("div");
+      cnIbQ.addEventListener("input", function(){ if(I.setQ) I.setQ(cnIbQ.value); fillCnInbox(true); });
+      cnIb.appendChild(h); cnIb.appendChild(cnIbQ); cnIb.appendChild(cnIbList); cn.appendChild(cnIb);
+    }
+    cn.classList.add("cv-ibmode");
+    I.fill(cnIbList, function(){ B.classList.remove("cv-cn-open"); });
+    return true;
+  }
+  window.__pbCnOn = function(){ return isOn; };
+  window.__pbCnInbox = function(){ if(isOn && cur() !== "home" && isChatCh(cur())) fillCnInbox(true); };
+  function hbLabel(t){ hb.title = t; hb.setAttribute("aria-label", t); }
   function fillCourseNav(){
-    var tabs = tabList(), c = cur(), s = c + "|" + tabs.map(function(t){ return t.k + "=" + t.name; }).join(",");
+    var c = cur();
+    if(isChatCh(c) && fillCnInbox(false)){ hbLabel("Show/hide messages"); return; }
+    cn.classList.remove("cv-ibmode"); hbLabel("Show/hide course navigation");
+    var tabs = tabList(), s = c + "|" + tabs.map(function(t){ return t.k + "=" + t.name; }).join(",");
     if(s === cnSig) return; cnSig = s;
     cnTerm.textContent = term(); cnList.replaceChildren();
     tabs.forEach(function(t){
@@ -23773,20 +23836,21 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   }
 
   function render(){
-    var on=LAY(); D.body.classList.toggle("ib",on&&(curCh==="main"||curCh==="dm"||isRoom(curCh))); D.body.classList.toggle("in-room",isRoom(curCh));
+    var on=LAY(), cvOn=!!(window.__pbCnOn&&window.__pbCnOn()); D.body.classList.toggle("ib",on&&(curCh==="main"||curCh==="dm"||isRoom(curCh))); D.body.classList.toggle("in-room",isRoom(curCh));
     var hs=D.querySelector("#sb .hdr-sb"); if(hs&&box){ var want=on?"los purebreds chat":"Messages"; if(hs.textContent!==want) hs.textContent=want; }   // other layouts keep their own sidebar title
     if(sheet) fillSheet();
-    if(!on||!mount()) return;
+    if(!on&&!cvOn) return;
+    if(on&&!mount()) return;      // (the Canvas layout has no sidebar of its own; it draws this list in its left column)
     if(pending&&roomList().some(function(r){return r.k===pending;})){ var k=pending; pending=""; setChannel(k); return; }
     if(isRoom(curCh)&&!roomList().some(function(r){return r.k===curCh;})){ setChannel("main"); return; }   // the room was deleted
     if(curCh==="dm"&&dmWith[0]==="d"&&D.visibilityState==="visible"){
       var l=lastIn(function(m){ return m.to&&dmKeyOf(m)===dmWith; }); if(l&&(l.ts||0)>(read[dmWith]||0)){ read[dmWith]=l.ts; store(); }
     }
-    sidebar(); header();
-    if(curCh==="dm"||isRoom(curCh)||curCh==="main") $("inp").placeholder="Type here";
+    if(on){ sidebar(); header(); if(curCh==="dm"||isRoom(curCh)||curCh==="main") $("inp").placeholder="Type here"; }
+    if(cvOn&&window.__pbCnInbox) window.__pbCnInbox();
   }
   function dmKeyOf(m){ return cu(m.c)===uid?"d:"+cu(m.to):cu(m.to)===uid?"d:"+cu(m.c):""; }
-  window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet,rooms:roomList,dms:dmList};
+  window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet,rooms:roomList,dms:dmList,fill:fill,setQ:function(v){ q=String(v||"").trim().toLowerCase(); }};
   try{ new MutationObserver(function(){ render(); }).observe(D.documentElement,{attributes:true,attributeFilter:["data-lay"]}); }catch(e){}
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
   if(D.readyState==="loading") D.addEventListener("DOMContentLoaded",render); else render();
@@ -23969,5 +24033,64 @@ html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):n
   window.__pbSendPicture = function(dataUrl, title){ if(typeof dataUrl === "string" && dataUrl.indexOf("data:image/") === 0) picker({ img: dataUrl, title: title || "Drawing", author: "Sent as a photo, no file saved", also: [{ k: "gal", n: "Image Gallery", e: "🖼️" }] }); };
 })();
 </script>
+<style id="mobile-fix-css">
+/* The join screen got an Account ID box: on a short phone screen the card can now be taller than the screen, so let it scroll (otherwise the Join button is out of reach). */
+#gate{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+#gate .card{margin:auto}
+@media(max-height:680px){#gate .card{padding:18px 18px 14px;gap:9px}#gate .logo{width:40px;height:40px}#gate .sub{margin:-4px 0 0}}
+</style>
+<style id="mobile-opt-css">
+/* ===== Phone optimisation (all layouts). Only applies on narrow screens; desktop is untouched. ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (max-width:600px){
+  /* inputs at 16px+ so iOS Safari doesn't zoom the page when you tap them */
+  html body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select){font-size:16px}
+  html body :is(button,.plus,#emo-btn,#sp-btn,#gif-btn,#chtabs button,.prow){touch-action:manipulation}
+
+  /* top bar: less height, status truncates instead of wrapping, notch-safe */
+  html body #hdr{padding:calc(4px + env(safe-area-inset-top,0px)) calc(8px + env(safe-area-inset-right,0px)) 4px calc(8px + env(safe-area-inset-left,0px));gap:4px 8px;min-height:0}
+  html body #status{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:12px}
+  html body #hdr-set{min-width:40px;min-height:40px;font-size:20px}
+  html body #chtabs{padding:2px}
+  html body #chtabs button{padding:8px 6px;font-size:12px;min-height:36px}
+
+  /* messages: use the width, tighter bubbles, smooth native scrolling */
+  html body #box{padding:10px calc(8px + env(safe-area-inset-right,0px)) 10px calc(8px + env(safe-area-inset-left,0px));gap:6px;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+  html body:not(.in-gal):not(.in-polls) .msg{max-width:90%;gap:6px}
+  html body .bubble{padding:8px 12px;border-radius:18px;font-size:15px;line-height:1.35}
+  html body #typing{padding-left:12px;padding-right:12px}
+
+  /* intro banner at the top of the chat: much shorter */
+  html body #topbanner{margin:2px 0 8px}
+  html body #topbanner .tb-intro{gap:4px;padding:4px 10px 0}
+  html body #topbanner .ti-icon{width:56px;height:56px}
+  html body #topbanner .ti-line{margin:2px 0}
+
+  /* message bar: compact buttons, roomy input, home-indicator safe */
+  html body:not([data-theme="discord"]) #tray{padding:6px calc(8px + env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) calc(8px + env(safe-area-inset-left,0px)) !important;gap:4px !important}
+  html body:not([data-theme="discord"]) :is(.plus,#emo-btn,#sp-btn,#vbtn){width:36px !important;height:36px !important;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:20px}
+  html body:not([data-theme="discord"]) #gif-btn{min-width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:11px;padding:0 4px}
+  html body #tray .pill{flex:1 1 0;min-width:0;padding:4px 4px 4px 12px;min-height:40px}
+  html body #inp{min-width:0;padding:6px 0}
+  html body #sendbtn{width:34px;height:34px;flex:0 0 auto}
+  html body #replybar{padding-left:12px;padding-right:12px}
+
+  /* pop-up panels never wider or taller than the screen */
+  html body :is(#emo-panel,#gif-panel){max-width:calc(100vw - 16px);max-height:48dvh}
+
+  /* login screen: smaller card, scrolls when the keyboard is up */
+  html body #gate{align-items:flex-start;overflow-y:auto;padding:max(12px,env(safe-area-inset-top,0px)) 12px 12px}
+  html body #gate .card{padding:20px 16px 16px;gap:10px;margin:auto}
+
+  /* dialogs and settings */
+  html body :is(#ehist,#aidov){padding:10px}
+  html body #stg .stg-scroll{padding-left:12px;padding-right:12px}
+}
+@media (max-width:360px){
+  html body #chtabs button{padding:8px 4px;font-size:11px}
+  html body:not([data-theme="discord"]) :is(.plus,#emo-btn,#sp-btn,#vbtn){width:32px !important;height:32px !important;font-size:18px}
+  html body .bubble{font-size:14.5px}
+}
+</style>
 </body>
 </html>
