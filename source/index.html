@@ -22073,8 +22073,7 @@ body.lay-canvas.cv-cn-off #cv-cn{display:none}
 #cv-cn .ib-row.unread .ib-t span{color:var(--cv-ink);font-weight:700}
 #cv-cn .ib-m{flex:none;display:flex;align-items:center;gap:4px}
 #cv-cn .ib-m em{display:none}
-#cv-cn .ib-dot{display:block;width:9px;height:9px;border-radius:50%;background:#c4c9cd}
-#cv-cn .ib-dot.on{background:#2ecc71}
+#cv-cn .ib-dot{display:block;width:9px;height:9px;border-radius:50%;background:var(--cv-link)}
 #cv-cn .ib-ed{font-size:13px;color:#59646c;padding:2px 4px;border-radius:4px;cursor:pointer}
 #cv-cn .ib-ed:hover{background:#e8eaec}
 #cv-cn .ib-none{padding:4px 12px;color:#59646c;font-size:13px}
@@ -23536,6 +23535,18 @@ html.cb body{-webkit-font-smoothing:auto;text-rendering:optimizeSpeed}
 })();
 </script>
 <style id="inbox-css">
+/* Canvas layout: no old Messages sidebar. The rail and the course menu already cover rooms, private messages, tabs, who's online and Settings (Account). */
+html[data-lay="canvas"] body:not(#_x):not(#_y) #sb{display:none !important}
+#ib-bar{display:flex;flex:none;align-items:stretch;background:#5865f2;color:#fff;font:600 15px/1.3 Inter,system-ui,sans-serif;position:relative;z-index:5}
+#ib-bar button{border:0 !important;background:transparent !important;color:#fff !important;font:inherit;cursor:pointer;box-shadow:none !important}
+#ib-bar .ib-bgo{flex:1;min-width:0;text-align:left;padding:11px 18px}
+#ib-bar .ib-bx{flex:none;padding:0 20px;font-size:18px}
+/* Los Purebreds layout: name, then the message being replied to, then the reply itself */
+html[data-lay="lp"] body[data-theme]:not(#_x):not(#_y) #box .msg:not(.sys)>.col>.lbl{order:-3}
+html[data-lay="lp"] body[data-theme]:not(#_x):not(#_y) #box .msg:not(.sys)>.col>.quote{order:-2;margin:0 0 6px !important}
+html[data-lay="lp"] body[data-theme]:not(#_x):not(#_y) #box .msg:not(.sys)>.col>.bwrap{order:-1}
+#box #ib-new{display:flex !important;align-items:center;align-self:stretch;flex:none;gap:14px;margin:10px 4px;color:#e0525a;font:700 13px/1.2 Inter,system-ui,sans-serif;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
+#box #ib-new::before,#box #ib-new::after{content:"";flex:1;height:1px;background:currentColor;opacity:.75}
 /* ===== Inbox: rooms + private messages (Los Purebreds layout). Sidebar is the Inbox; chat is bubbles. ===== */
 #ib-head,#inbox{display:none}
 html[data-lay="lp"] body:not(.sb-bottom) #sb #inbox{display:block}
@@ -23696,11 +23707,72 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       .filter(function(e){ return !hidden[e.id]||e.ts>hidden[e.id]||(curCh==="dm"&&dmWith==="d:"+e.id); })
       .sort(function(a,b){return b.ts-a.ts;});
   }
+  /* ---- unread: the dot shows only when someone else's newest message in a chat hasn't been seen ---- */
+  function inRoom(k){ return function(m){ return !m.to&&!m.g&&(k==="main"?!m.ch:m.ch===k); }; }
+  function readKey(k){ return "c:"+k; }
+  function isNew(key,m){ return !!(m&&cu(m.c)!==uid&&(m.ts||0)>(read[key]||0)); }
+  function seeing(){   // the chat is really on screen: page visible and not on Home or another tab
+    return D.visibilityState==="visible"&&!/(^| )in-(home|ctab|draw|games|polls|gal|shame|tier)( |$)/.test(D.body.className);
+  }
+  // the "New Messages" line: remembers where you had read up to when you arrived in a chat, and stays until you leave it
+  var visit=null;   // {key, base: read stamp on arrival, at: arrival time}
+  function curKey(){ return curCh==="dm"&&dmWith[0]==="d"?dmWith:(curCh==="main"||isRoom(curCh))?readKey(curCh):""; }
+  function inChat(key){ return key.charAt(0)==="d"?function(m){ return m.to&&dmKeyOf(m)===key; }:inRoom(key.slice(2)); }
+  function markSeen(){
+    var key=seeing()?curKey():"";
+    if(!key) visit=null;
+    else {
+      if(!visit||visit.key!==key) visit={key:key,base:read[key]||0,at:Date.now()};
+      var l=lastIn(inChat(key)); if(l&&(l.ts||0)>(read[key]||0)){ read[key]=l.ts; store(); }
+    }
+    drawLine();
+  }
+  function newOnes(){   // messages from others that were sent after you last read and before you came back, oldest first
+    if(!visit||!visit.base||visit.key!==curKey()) return [];
+    var pred=inChat(visit.key);
+    return logs.filter(function(m){ if(!m||m.del||m.pn||m.b==null||!pred(m)||cu(m.c)===uid) return false; var t=m.ts||0; return t>visit.base&&t<=visit.at; })
+      .sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+  }
+  function firstNew(){ return newOnes()[0]||null; }
+  /* the blue bar at the top of the chat: "3 new messages since 10:18 PM". Tap it to jump to the line, ✕ to close it. */
+  function since(ts){
+    var d=new Date(ts), t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+    return d.toDateString()===new Date().toDateString()?t:d.toLocaleDateString([],{month:"short",day:"numeric"})+", "+t;
+  }
+  function jumpNew(){
+    var m=firstNew(); if(!m) return;
+    for(var i=0;i<100&&!$(m.i);i++){ if(!loadOlder()) break; }   // far back: load older messages until it is drawn
+    visit.closed=true; drawLine();
+    var line=$("ib-new"); if(line) line.scrollIntoView({block:"start",behavior:"smooth"});
+  }
+  function drawBar(){
+    var b=$("box"); if(!b||!b.parentNode) return;
+    var bar=$("ib-bar"), list=newOnes();
+    if(!list.length||visit.closed){ if(bar) bar.remove(); return; }
+    if(!bar){
+      bar=el("div"); bar.id="ib-bar";
+      var go=el("button","ib-bgo"); go.type="button"; go.onclick=jumpNew;
+      var x=el("button","ib-bx","✕"); x.type="button"; x.setAttribute("aria-label","Dismiss"); x.onclick=function(){ if(visit) visit.closed=true; drawBar(); };
+      bar.append(go,x); b.parentNode.insertBefore(bar,b);
+    }
+    var txt=list.length+" new message"+(list.length===1?"":"s")+" since "+since(list[0].ts||0);
+    if(bar.firstChild.textContent!==txt) bar.firstChild.textContent=txt;
+  }
+  function drawLine(){
+    var b=$("box"); if(!b) return;
+    drawBar();
+    var line=$("ib-new"), m=firstNew(), row=m?$(m.i):null;
+    while(row&&row.classList.contains("alb-hid")) row=row.previousElementSibling;   // inside a photo stack: sit above the stack
+    if(!row||row.parentNode!==b){ if(line) line.remove(); return; }
+    if(line){ var n=line.nextElementSibling; if(n&&n.classList.contains("tsep")) n=n.nextElementSibling; if(n===row) return; }
+    else { line=el("div"); line.id="ib-new"; line.setAttribute("role","separator"); line.appendChild(el("span",null,"New Messages")); }
+    var at=row.previousElementSibling; b.insertBefore(line,at&&at.classList.contains("tsep")?at:row);   // goes above the time stamp
+  }
   function row(o){
     var r=el("button","ib-row"+(o.active?" active":"")+(o.unread?" unread":"")); r.type="button";
     var av=el("div","ib-av"+(o.sq?" sq":"")); if(o.paint) paintAv(av,o.paint); else av.textContent=o.e;
     var t=el("div","ib-t"); t.append(el("b",null,o.n),el("span",null,o.sub||""));
-    var m=el("div","ib-m"); if(o.dot){ m.appendChild(el("i","ib-dot "+o.dot)); } m.appendChild(el("em",null,o.time||""));
+    var m=el("div","ib-m"); if(o.unread){ var nd=el("i","ib-dot"); nd.title="New message"; m.appendChild(nd); } m.appendChild(el("em",null,o.time||""));
     if(o.edit){ var ed=el("span","ib-ed","✎"); ed.setAttribute("role","button"); ed.setAttribute("aria-label","Edit room"); ed.title="Edit room"; ed.onclick=function(ev){ ev.stopPropagation(); o.edit(); }; m.appendChild(ed); }
     r.append(av,t,m); r.onclick=o.go; return r;
   }
@@ -23734,10 +23806,10 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     target.appendChild(section("Rooms",owner()?after(newRoom):null,"New room (owners)"));
     var any=false;
     roomList().forEach(function(r){
-      var last=lastIn(function(m){ return !m.to&&!m.g&&(r.k==="main"?!m.ch:m.ch===r.k); });
+      var last=lastIn(inRoom(r.k));
       var sub=last?((last.u?last.u+": ":"")+preview(last)):"No messages yet";
       if(!match(r.n,sub)) return; any=true;
-      target.appendChild(row({e:r.e,sq:1,n:r.n,sub:sub,time:last?age(last.ts||0):"",dot:r.k==="main"?"on":null,active:curCh===r.k,go:after(function(){ setChannel(r.k); }),
+      target.appendChild(row({e:r.e,sq:1,n:r.n,sub:sub,time:last?age(last.ts||0):"",unread:isNew(readKey(r.k),lastIn(inRoom(r.k))),active:curCh===r.k,go:after(function(){ setChannel(r.k); }),
         edit:(owner()&&r.k!=="main")?after(function(){ editRoom(r); }):null}));
     });
     if(!any) target.appendChild(el("div","ib-none","No rooms match."));
@@ -23745,8 +23817,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     var ds=dmList().filter(function(e){ return match(e.n,preview(e.last)); });
     ds.forEach(function(e){
       var key="d:"+e.id, active=curCh==="dm"&&dmWith===key;
-      var un=!!(e.last&&cu(e.last.c)!==uid&&(e.last.ts||0)>(read[key]||0))&&!active;
-      target.appendChild(row({paint:e.n||"?",n:e.n||"Unknown",sub:e.last?preview(e.last):"Say hi 👋",time:e.last?age(e.ts):"",dot:e.on?"on":"off",active:active,unread:un,go:after(function(){ openDm(e.id,e.n); })}));
+      target.appendChild(row({paint:e.n||"?",n:e.n||"Unknown",sub:e.last?preview(e.last):"Say hi 👋",time:e.last?age(e.ts):"",active:active,unread:isNew(key,e.last),go:after(function(){ openDm(e.id,e.n); })}));
     });
     if(!ds.length) target.appendChild(el("div","ib-none",q?"No chats match.":"No private chats yet. Tap + to start one."));
   }
@@ -23849,14 +23920,12 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   function render(){
     var on=LAY(), cvOn=!!(window.__pbCnOn&&window.__pbCnOn()); D.body.classList.toggle("ib",on&&(curCh==="main"||curCh==="dm"||isRoom(curCh))); D.body.classList.toggle("in-room",isRoom(curCh));
     var hs=D.querySelector("#sb .hdr-sb"); if(hs&&box){ var want=on?"los purebreds chat":"Messages"; if(hs.textContent!==want) hs.textContent=want; }   // other layouts keep their own sidebar title
+    markSeen();
     if(sheet) fillSheet();
     if(!on&&!cvOn) return;
     if(on&&!mount()) return;      // (the Canvas layout has no sidebar of its own; it draws this list in its left column)
     if(pending&&roomList().some(function(r){return r.k===pending;})){ var k=pending; pending=""; setChannel(k); return; }
     if(isRoom(curCh)&&!roomList().some(function(r){return r.k===curCh;})){ setChannel("main"); return; }   // the room was deleted
-    if(curCh==="dm"&&dmWith[0]==="d"&&D.visibilityState==="visible"){
-      var l=lastIn(function(m){ return m.to&&dmKeyOf(m)===dmWith; }); if(l&&(l.ts||0)>(read[dmWith]||0)){ read[dmWith]=l.ts; store(); }
-    }
     if(on){ sidebar(); header(); if(curCh==="dm"||isRoom(curCh)||curCh==="main") $("inp").placeholder="Type here"; }
     if(cvOn&&window.__pbCnInbox) window.__pbCnInbox();
   }
@@ -23864,6 +23933,13 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   window.__inbox={render:render,openDm:openDm,openSheet:openSheet,closeSheet:closeSheet,rooms:roomList,dms:dmList,fill:fill,setQ:function(v){ q=String(v||"").trim().toLowerCase(); }};
   try{ new MutationObserver(function(){ render(); }).observe(D.documentElement,{attributes:true,attributeFilter:["data-lay"]}); }catch(e){}
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
+  // coming back to the page or back to the chat clears that chat's dot right away
+  D.addEventListener("visibilitychange",function(){ render(); });
+  function watchBox(){ var b=$("box"); if(b) new MutationObserver(drawLine).observe(b,{childList:true}); }
+  if($("box")) watchBox(); else D.addEventListener("DOMContentLoaded",watchBox);
+  var wasSeeing=false;
+  function watchSeen(){ wasSeeing=seeing(); new MutationObserver(function(){ var s=seeing(); if(s!==wasSeeing){ wasSeeing=s; render(); } }).observe(D.body,{attributes:true,attributeFilter:["class"]}); }
+  if(D.body) watchSeen(); else D.addEventListener("DOMContentLoaded",watchSeen);
   if(D.readyState==="loading") D.addEventListener("DOMContentLoaded",render); else render();
 })();
 </script>
