@@ -782,7 +782,7 @@ html.watch #watch-note.on{display:block}
       </div>
       <div class="stg-card"><h3>🎨 Appearance</h3>
         <label>Layout</label>
-        <select id="layoutsel"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout (the old layout)</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option></select>
+        <select id="layoutsel"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout (the old layout)</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option><option value="mc">Blocks layout</option></select>
         <div class="xnote" id="layoutnote" style="font-size:12px;opacity:.7;line-height:1.4">Google Docs is the base layout. Switch to Los Purebreds to get the old layout back. Canvas swaps the top bar for a left navigation rail, a Tabs tray and a Dashboard of cards.</div>
         <input type="hidden" id="theme" value="imessage">
         <label>Wallpaper &amp; accent color (also tints top bar, message bar &amp; left bar)</label><input type="color" id="wcol" value="#000000">
@@ -895,9 +895,9 @@ let usr = "User", peer = null, conns = [], isHost = false, logs = [];
 /* private DM state */
 let dmWith = "", dmNm = "", chipT = null;
 let seen = {}; try { seen = JSON.parse(load("dm_seen", "{}")) || {}; } catch(e){ seen = {}; }
-const PH = {imessage:"iMessage",gdocs:"Type @ to insert",discord:"Message #chat"};
-const THEMES = ["imessage","gdocs","canvas","discord"];   // internal look names, one per layout (there are no selectable themes any more)
-const CHNAME = {imessage:"iMessage Channel",gdocs:"Google Docs",discord:"# chat"};
+const PH = {imessage:"iMessage",gdocs:"Type @ to insert",discord:"Message #chat",minecraft:"Type a message…"};
+const THEMES = ["imessage","gdocs","canvas","discord","minecraft"];   // internal look names, one per layout (there are no selectable themes any more)
+const CHNAME = {imessage:"iMessage Channel",gdocs:"Google Docs",discord:"# chat",minecraft:"Blocks Chat"};
 let draft = null, stgOpen = false, pvLoaded = false, pvq = 0;
 const shownKeys = new Set();
 let groups = {};
@@ -955,10 +955,10 @@ const myDevice = detectDevice();
 
 /* ---------- theme ---------- */
 /* Layout: "docs" (Google Docs) or "lp" (Los Purebreds, the default; the old layout with the iMessage / Discord / … themes) */
-function pbLayout(){ try{ const v = localStorage.getItem("pb_layout"); return v === "docs" || v === "canvas" || v === "discord" || v === "ios" ? v : "lp"; }catch(e){ return "lp"; } }
+function pbLayout(){ try{ const v = localStorage.getItem("pb_layout"); return v === "docs" || v === "canvas" || v === "discord" || v === "ios" || v === "mc" ? v : "lp"; }catch(e){ return "lp"; } }
 function pbLpTheme(){ return "imessage"; }          // the Los Purebreds layout's built-in look (not a selectable theme)
 function pbSkin(){ return ""; }                      // colour skins were themes: gone
-function pbLayoutTheme(t){ window.__pbSkin = ""; const l = pbLayout(); return l === "canvas" ? "canvas" : l === "docs" ? "gdocs" : l === "discord" ? "discord" : "imessage"; }
+function pbLayoutTheme(t){ window.__pbSkin = ""; const l = pbLayout(); return l === "canvas" ? "canvas" : l === "docs" ? "gdocs" : l === "discord" ? "discord" : l === "mc" ? "minecraft" : "imessage"; }
 function setTheme(t){
   t = pbLayoutTheme(t);
   if(!THEMES.includes(t)) t = "gdocs";
@@ -21549,7 +21549,7 @@ html body[data-theme="gdocs"] #chtabs button[data-ch].gd-collapsed .gd-chev::bef
   var sel = document.getElementById("layoutsel"), th = document.getElementById("theme"); if(!sel) return;
   function show(){ sel.value = pbLayout(); }
   sel.addEventListener("change", function(){
-    try{ localStorage.setItem("pb_layout", sel.value === "canvas" || sel.value === "discord" || sel.value === "ios" || sel.value === "lp" ? sel.value : "docs"); }catch(e){}
+    try{ localStorage.setItem("pb_layout", sel.value === "canvas" || sel.value === "discord" || sel.value === "ios" || sel.value === "mc" || sel.value === "lp" ? sel.value : "docs"); }catch(e){}
     try{ setTheme(); }catch(e){}                                        // the layout decides the look
     try{ var cur = pbLayoutTheme(); if(th) th.value = cur; if(typeof draft !== "undefined" && draft) draft.theme = cur; }catch(e){}
     show();
@@ -22596,6 +22596,16 @@ html body #stg.sx .sx-ic{display:none}
 /* ---- start overlay ---- */
 #pbs-host{position:fixed;inset:0;z-index:2147483002}
 </style>
+<template id="mc-start-tpl"><style>
+/* Blocks layout: first-run / sign-in screens (shadow DOM, so they get their own copy of the look) */
+.r{font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;color:#fff6e9;background:linear-gradient(rgba(24,14,6,.45),rgba(24,14,6,.6)),url(assets/wallpapers/blocks_bg.png) center/cover fixed #24170f}
+.lg{border-radius:22px;background:#ffb547;color:#2b1708;box-shadow:0 7px 0 #a86a1c}
+.cd{background:#332216;border:3px solid #7a5233;border-radius:22px}
+.btn,.bk,.chip,.lpb{background:#ffb547;color:#2b1708;border:0;border-radius:14px;box-shadow:0 5px 0 #a86a1c}
+.btn:hover,.bk:hover,.chip:hover,.lpb:hover{background:#ffc970;color:#2b1708}
+.lpb span,.lpb i{color:#4a3a20}.lpm{background:#332216;border-color:#7a5233}
+.f{background:#1a100a;border:3px solid #7a5233;color:#fff}.lk{color:#ffd28a}.sub,.mu{color:#ead8bd}
+</style></template>
 <script id="v3-js">
 (function(){
   var D=document,H=D.documentElement,L=localStorage;
@@ -22605,7 +22615,7 @@ html body #stg.sx .sx-ic{display:none}
   try{var A0=window.Audio;window.Audio=function(s){var a=new A0(s);if(ls("pb_mute")==="1")a.muted=true;return a};window.Audio.prototype=A0.prototype}catch(e){}   /* Sound > mute effects */
   function applyLayout(v){try{var s=D.getElementById("layoutsel");if(s){s.value=v;s.dispatchEvent(new Event("change",{bubbles:true}))}else st("pb_layout",v)}catch(e){}}
   function curLayout(){try{return pbLayout()}catch(e){return "docs"}}
-  var LAYS=[["docs","Google Docs"],["lp","Los Purebreds"],["canvas","Canvas"],["discord","Discord"],["ios","iOS"]];
+  var LAYS=[["docs","Google Docs"],["lp","Los Purebreds"],["canvas","Canvas"],["discord","Discord"],["ios","iOS"],["mc","Blocks"]];
 
   /* ================= SETTINGS ================= */
   function settings(){
@@ -22696,6 +22706,7 @@ html body #stg.sx .sx-ic{display:none}
     "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg button{font-size:17px;padding:16px 6px}}"+
     ".lpk{position:relative;margin-top:32px;display:flex;justify-content:center}.lpb{display:flex;align-items:center;gap:12px;border:2px solid #2e2e33;background:none;color:#d8d8de;font:inherit;font-size:20px;padding:16px 28px;border-radius:999px;cursor:pointer;touch-action:manipulation}.lpb:hover,.lpb[aria-expanded=true]{border-color:#1f6feb;background:#16233f;color:#cfe0ff}.lpb span{color:#8d8d96}.lpb b{font-weight:600;color:#fff}.lpb i{font-style:normal;font-size:14px}.lpm{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;min-width:260px;padding:8px;border-radius:22px;background:#1c1c20;border:1px solid #2e2e33;box-shadow:0 16px 40px #000a;display:flex;flex-direction:column;gap:2px}.lpm[hidden]{display:none}.lpm button{display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#d8d8de;font:inherit;font-size:19px;text-align:left;padding:14px 18px;border-radius:14px;cursor:pointer}.lpm button:hover{background:#26262c}.lpm button.on{color:#cfe0ff;background:#16233f}.lpm button.on::after{content:\"\\2713\"}"+
     "@media(min-width:701px) and (max-height:820px){.r{padding-top:18px}.lg{width:84px;height:84px;font-size:32px;margin-bottom:14px}.sub{margin:6px 0 20px}.cd{padding:34px;gap:14px}.av{width:96px;height:96px;font-size:36px}.w h1{margin:18px 0 6px}.g{margin:20px 0}.ft{margin-top:22px}.btn{padding:22px}.bk{padding:20px 30px}.th{height:220px}}.btn,.chip,.bk,.lk,.sg button,.th{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style><div class=\"r\" id=\"r\"></div>";
+    try{ if(curLayout()==="mc"){ var mt=D.getElementById("mc-start-tpl"); if(mt) sh.appendChild(mt.content.cloneNode(true)); } }catch(e){}
     var r=sh.getElementById("r");D.body.appendChild(host);
     function $(s){return sh.querySelector(s)}
     function close(){host.remove()}
@@ -24092,5 +24103,95 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   html body .bubble{font-size:14.5px}
 }
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap">
+<style id="minecraft-css">
+/* ===== Blocks layout: an original game-menu look. Active while <body data-theme="minecraft"> (internal name kept so saved settings still work). ===== */
+body[data-theme="minecraft"]{--bg:#24170f;--side:#2c1d13;--row:#4a3120;--input:#1a100a;--line:#7a5233;--text:#fff6e9;--muted:#d9c3a5;--bar:#332216;--peer:#4a3120;--me:#46663a;--accent:#ffb547;--on-accent:#2b1708;--bar-text:#fff6e9;background:#24170f;color:#fff6e9;font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif}
+body[data-theme="minecraft"] :is(#hdr,#tray,#sb){background:#332216;border-color:#7a5233}
+body[data-theme="minecraft"] :is(#main,#box){background:transparent}
+body[data-theme="minecraft"] .bubble{border-radius:14px}
+/* tabs = settings pages: full-width row of toggle buttons with an underlined page title */
+body[data-theme="minecraft"] #hdr{flex-wrap:wrap !important;height:auto !important}
+body[data-theme="minecraft"] #hdr #chtabs{order:5 !important;flex:1 1 100% !important;width:100% !important;max-width:100% !important;display:flex !important;justify-content:flex-start !important;gap:8px !important;background:transparent !important;box-shadow:none !important;padding:4px 0 8px !important;height:auto !important}
+body[data-theme="minecraft"] #hdr #chtabs button{flex:1 0 auto !important;width:auto !important;height:auto !important;min-width:0 !important;padding:10px 14px !important;border:0 !important;border-radius:12px !important;background:#6b3f22 !important;color:#fff6e9 !important;box-shadow:0 4px 0 #33190b !important;font-size:14px !important}
+body[data-theme="minecraft"] #hdr #chtabs button.on{background:#ffb547 !important;color:#2b1708 !important;box-shadow:0 4px 0 #a86a1c !important}
+body[data-theme="minecraft"] #chtabs button .tabimg{display:none !important}
+body[data-theme="minecraft"] #chtabs button .tl{display:inline !important;max-width:none !important;overflow:visible !important;position:static !important;font-size:14px !important;color:inherit !important;opacity:1 !important}
+#bk-title,#bk-home,#bk-load{display:none}
+body[data-theme="minecraft"] #bk-title{display:block;order:4;flex:1 1 100%;text-align:center;font-size:20px;font-weight:800;text-decoration:underline;text-underline-offset:6px;padding:4px 0}
+/* settings window */
+body[data-theme="minecraft"] #stg,body[data-theme="minecraft"] #stg.sx{--sx-bg:#24170f;--sx-card:#332216;--sx-fill:#4a3120;--sx-sep:#7a5233;--sx-text:#fff6e9;--sx-muted:#d9c3a5;--sx-blue:#ffb547;background:#24170f;color:#fff6e9}
+body[data-theme="minecraft"] #stg h3{text-decoration:underline;text-underline-offset:6px}
+/* sign-in screen */
+body[data-theme="minecraft"] #gate{background:linear-gradient(180deg,#24170f,#4a2a18 60%,#8a4a28)}
+/* homepage = main menu, and the loading screen */
+body[data-theme="minecraft"] :is(#bk-home,#bk-load).open{display:flex}
+#bk-home,#bk-load{position:fixed;inset:0;flex-direction:column;align-items:center;overflow:auto;padding:24px 20px;color:#fff6e9;font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;background:linear-gradient(180deg,#24170f,#4a2a18 60%,#8a4a28)}
+#bk-home{z-index:9000}
+#bk-load{z-index:2147483004;justify-content:center;gap:18px}
+#bk-home .in{margin:auto;width:min(460px,100%);display:flex;flex-direction:column;gap:16px}
+#bk-home h1{margin:0 0 18px;text-align:center;font-size:clamp(34px,9vw,58px);line-height:1.05;color:#ffb547;text-shadow:0 6px 0 #1a100a}
+#bk-home button{width:100%;border:0;border-radius:16px;padding:16px;font:800 19px ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;cursor:pointer;background:#6b3f22;color:#fff;box-shadow:0 6px 0 #33190b}
+#bk-home button:first-child{background:#ffb547;color:#2b1708;box-shadow:0 6px 0 #a86a1c}
+#bk-home button:hover,#bk-home button:focus-visible{filter:brightness(1.15)}
+#bk-home button:active{transform:translateY(3px)}
+#bk-home .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+#bk-home .two button{background:#46663a;color:#fff;box-shadow:0 6px 0 #233519}
+#bk-load b{font-size:24px;text-align:center}
+#bk-load .row{display:flex;gap:6px;width:min(420px,100%)}
+#bk-load .row i{flex:1;aspect-ratio:1;border-radius:6px;background:#1a100a;transition:background .15s,transform .15s}
+#bk-load .row i.on{background:#ffb547;transform:translateY(-5px)}
+/* background picture: sign-in, homepage, loading screen, chat and settings */
+body[data-theme="minecraft"],body[data-theme="minecraft"] #gate,body[data-theme="minecraft"] #bk-home,body[data-theme="minecraft"] #bk-load,body[data-theme="minecraft"] #stg.sx{background:linear-gradient(rgba(24,14,6,.45),rgba(24,14,6,.6)),url(assets/wallpapers/blocks_bg.png) center/cover fixed #24170f !important}
+body[data-theme="minecraft"] :is(#main,#box){background:transparent !important}
+body[data-theme="minecraft"] :is(#hdr,#tray,#sb){background:rgba(44,29,19,.88) !important}
+</style>
+<script id="blocks-js">
+(function(){
+  var D=document,gate=D.getElementById("gate"),hdr=D.getElementById("hdr"),tabs=D.getElementById("chtabs");
+  if(!gate||!hdr||!tabs)return;
+  function el(t,id,html){var e=D.createElement(t);e.id=id;e.innerHTML=html||"";return e}
+  var home=el("div","bk-home",'<div class="in"><h1>Los Purebreds</h1></div>'),
+      load=el("div","bk-load",'<b role="status"></b><div class="row">'+new Array(11).join("<i></i>")+'</div><span></span>'),
+      title=el("div","bk-title");
+  hdr.insertBefore(title,tabs);D.body.appendChild(home);D.body.appendChild(load);
+  var inner=home.firstChild,timer,wasIn=false;
+  function on(){return D.body.dataset.theme==="minecraft"}
+  function signedIn(){return gate.style.display==="none"||gate.classList.contains("leaving")}
+  function name(b){return b.textContent.trim()}
+  function heading(){var b=tabs.querySelector("button.on");var t=b?name(b):"Chat";if(title.textContent!==t)title.textContent=t}
+  function loading(text,done){
+    clearInterval(timer);var n=0,c=load.querySelectorAll("i");
+    load.querySelector("b").textContent=text;load.classList.add("open");
+    function paint(){[].forEach.call(c,function(x,i){x.classList.toggle("on",i<n)});load.querySelector("span").textContent=n*10+"%"}
+    paint();
+    timer=setInterval(function(){n++;paint();if(n>=10){clearInterval(timer);load.classList.remove("open");if(done)done()}},70);
+  }
+  function button(parent,text,fn){var b=D.createElement("button");b.type="button";b.textContent=text;b.onclick=fn;parent.appendChild(b)}
+  function showHome(){
+    while(inner.children.length>1)inner.removeChild(inner.lastChild);
+    [].forEach.call(tabs.querySelectorAll("button"),function(t){
+      if(!t.dataset.ch||t.dataset.ch==="home"||t.hidden||t.style.display==="none")return;
+      button(inner,name(t),function(){home.classList.remove("open");loading("Loading "+name(t),function(){t.click();heading()})});
+    });
+    var two=D.createElement("div");two.className="two";inner.appendChild(two);
+    button(two,"Settings",function(){home.classList.remove("open");var s=D.getElementById("hdr-set");if(s)s.click()});
+    button(two,"Back to chat",function(){home.classList.remove("open")});
+    home.classList.add("open");
+  }
+  /* the Home tab opens the main menu */
+  tabs.addEventListener("click",function(e){if(on()&&e.target.closest('button[data-ch="home"]')){e.preventDefault();e.stopPropagation();showHome()}},true);
+  function check(){
+    var now=on()&&signedIn();
+    if(now&&!wasIn){wasIn=true;loading("Loading Los Purebreds",showHome)}
+    else if(!now&&wasIn){wasIn=false;clearInterval(timer);home.classList.remove("open");load.classList.remove("open")}
+    if(on())heading();
+  }
+  new MutationObserver(check).observe(gate,{attributes:true,attributeFilter:["style","class"]});
+  new MutationObserver(check).observe(D.body,{attributes:true,attributeFilter:["data-theme"]});
+  new MutationObserver(check).observe(tabs,{subtree:true,attributes:true,childList:true,attributeFilter:["class"]});
+  check();
+})();
+</script>
 </body>
 </html>

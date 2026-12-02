@@ -321,6 +321,11 @@ What the ID is for: tracking an account to a device, and guarding the **saved-pa
 - **Lost ID:** an owner opens the Owner panel → 👥 Account log → **🔁 Reset an account's ID**; the person gets a new one at their next login.
 - Renames carry the ID along. Owners (unlocked with the owner key) are not checked.
 
+## Blocks layout
+
+Settings → Layout → **Blocks** (`pb_layout = mc`, `<body data-theme="minecraft">`; CSS in `<style id="minecraft-css">`, behaviour in `<script id="blocks-js">`). An original game-menu look: a main-menu homepage, a block progress loading screen, and tabs shown as settings-style pages.
+
+
 ## Canvas layout: private-message bar
 
 In the Canvas layout, the Chat Room (and any room or private message) shows the inbox in the left column, the same Rooms + Private messages list as the Los Purebreds layout, with search and the **+** buttons, instead of the old tab list. The ☰ button at the top left of the page hides and shows it (on narrow screens it slides in over the page). Other tabs keep the course-navigation list, and every tab is still under **Tabs** in the left rail. Code: `fillCnInbox` in `canvas-js`, and `window.__inbox.fill` from the inbox module.
