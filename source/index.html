@@ -904,6 +904,9 @@ let groups = {};
 function okGid(g){ return typeof g === "string" && /^g[a-z0-9]{3,30}$/.test(g); }
 // a group icon is either one small emoji or a small square JPEG we made ourselves (never anything else)
 const isRoomCh = c => typeof c === "string" && /^r[a-z0-9]{3,30}$/.test(c);   // an owner-made room: messages carry ch = the room id
+/* the built-in PureTube room: always there, can't be renamed or deleted, and only holds shared PureTube videos */
+const PT_ROOM = "rpuretube", PT_MSG = /^▶️ PureTube: [^\n]*\n(?:by [^\n]*\n)?https:\/\/youtu\.be\/[A-Za-z0-9_-]{11}$/;
+const ptOk = o => typeof o.b === "string" && PT_MSG.test(o.b) && !(o.img || o.aud || o.fl || o.poll);
 const isMember = gid => !!(groups[gid] && groups[gid].m.includes(uid));
 // conversation key: "d:<uid>" for a private chat, "g:<id>" for a group (empty if it isn't ours)
 const dmKey = l => {
@@ -1799,6 +1802,7 @@ function cleanEntry(e){
   else if(e.poll){ const pl = cleanPoll(e.poll); if(!pl || e.b.length >= 300) return null; o.poll = pl; }
   else if(e.b.length >= 2000) return null;
   o.b = e.b;
+  if(e.ch === PT_ROOM && !e.to && !ptOk(e)) return null;   // PureTube room: videos only
   if(e.to){
     if(!okUid(e.to) || !o.c || e.to === o.c) return null;
     o.to = e.to; o.tn = String(e.tn || "").slice(0, 12); o.ch = "dm";
@@ -2135,6 +2139,7 @@ function setChannel(c){
   document.body.classList.toggle("in-shame", c === "shame");
   document.body.classList.toggle("in-polls", c === "polls");
   document.body.classList.toggle("in-dm", c === "dm");
+  document.body.classList.toggle("in-ptroom", c === PT_ROOM);
   $("ch-main").classList.toggle("active", c === "main");
   $("ch-gal").classList.toggle("active", c === "gal");
   $("ch-shame").classList.toggle("active", c === "shame");
@@ -2173,6 +2178,7 @@ function wrapSpoiler(wrap){
   }, true);
 }
 function postMsg(b, img, aud, extra){
+  if(curCh === PT_ROOM){ sys("This room is for PureTube videos only. Open PureTube and tap Share."); return; }
   if(curCh === "polls" && !(extra && extra.poll)){ sys("The Polls tab is for polls only. Tap + then “Create poll”."); return; }
   const now = Date.now(), o = { i: newId(), u: usr, c: uid, b, ts: now, v: now, d: myDevice };
   if(img){ o.img = 1; if(curCh === "gal") o.ch = "gal"; } else if(aud){ o.aud = 1; if(window.__pbTx) o.tx = String(window.__pbTx).replace(/\s+/g, " ").trim().slice(0, 500); } else o.f = myFont;
@@ -2202,6 +2208,7 @@ document.getElementById("sp-btn").onclick = () => setSpoiler(!mySpoiler);
 document.getElementById("spchk").addEventListener("change", e => setSpoiler(e.target.checked));
 function updateSendBtn(){ document.querySelector(".pill").classList.toggle("has-text", !!$("inp").value.trim()); }
 function sendText(){
+  if(curCh === PT_ROOM) return;   // videos arrive through PureTube's Share button
   if(curCh === "gal") return;   // gallery is photos only
   if(curCh === "polls"){ if($("inp").value.trim()) sys("The Polls tab is for polls only. Tap + then “Create poll”."); return; }
   const el = $("inp"), v = replaceCodes(el.value.trim());
@@ -2378,6 +2385,7 @@ function iconBtn(cls, title, svg, fn){
 function startEdit(id){
   const l = logs.find(x => x.i === id), w = $(id);
   if(!l || l.img || l.aud || l.fl || l.poll || l.del || !w || ((l.to || l.g) && l.c !== uid)) return;
+  if(l.ch === PT_ROOM) return;   // a shared video can be deleted, not rewritten
   const bub = w.querySelector("[data-bubble]"); if(!bub || w.classList.contains("editing")) return;
   const inp = document.createElement("input");
   inp.type = "text"; inp.className = "editin"; inp.value = l.b == null ? "" : String(l.b); inp.maxLength = 1999;
@@ -4220,6 +4228,7 @@ label.plus.open{transform:rotate(45deg)}
     window.__entering=false; clearTimeout(window.__enterT); $("g-go").disabled=false;
     document.querySelectorAll("#box .msg.sys").forEach(e=>e.remove());
     try{ peer&&peer.destroy(); }catch(e){}
+    try{ window.__pt&&window.__pt.close(); }catch(e){}   // no video playing on behind the join screen
     peer=null; conns=[]; isHost=false;
     $("inp").disabled=true; $("fi").disabled=true; setStatus("Disconnected");
     setStg(false); $("admbtn").style.display="none";
@@ -4281,7 +4290,7 @@ label.plus.open{transform:rotate(45deg)}
     if(!d||typeof d!=="object"||!validId(d.i)) return;
     if(isHost){
       if(from.denied) return;
-      if(d.t==="Y"&&Array.isArray(d.e)){ d.e=d.e.filter(e=>!(e&&isRoomCh(e.ch))||reg.rm.some(r=>r.id===e.ch)); if(!d.e.length) return; }   // a message to a room that doesn't exist is dropped
+      if(d.t==="Y"&&Array.isArray(d.e)){ d.e=d.e.filter(e=>!(e&&isRoomCh(e.ch))||e.ch===PT_ROOM||reg.rm.some(r=>r.id===e.ch)); if(!d.e.length) return; }   // a message to a room that doesn't exist is dropped
       if(d.t==="Y"&&Array.isArray(d.e)&&from.ok2&&!from.admin){      // only owners and mods may delete other people's public messages
         const isMod=reg.mods.includes(low(from.userName)); let blocked=false, shameBlocked=false, stkBlocked=false;
         d.e.forEach(e=>{ if(!e) return; const cur=logs.find(l=>l.i===e.i); if(cur&&cur.pn) e.pn=cur.pn; else delete e.pn; });   // pins: owners only
@@ -4729,7 +4738,7 @@ label.plus.open{transform:rotate(45deg)}
     $("amb").appendChild(sec);
     const when=t=>t?new Date(t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"?";
     const chName=ch=>{ if(!ch) return "Main chat"; if(ch==="gal") return "Image gallery"; if(ch==="shame") return "Hall of Shame"; if(ch==="polls") return "Polls"; if(ch==="tier") return "Tier lists";
-      const r=(reg.rm||[]).find(x=>x.id===ch); return r?(r.e?r.e+" ":"")+r.n:"Room"; };
+      if(ch===PT_ROOM) return "▶️ PureTube"; const r=(reg.rm||[]).find(x=>x.id===ch); return r?(r.e?r.e+" ":"")+r.n:"Room"; };
     const rows=()=>{ const q=($("amdlq").value||"").trim().toLowerCase(); return (window.__pbDelLog?window.__pbDelLog.list():[]).slice().reverse().filter(e=>!q||(e.u+" "+e.b+" "+(e.dby||"")).toLowerCase().includes(q)); };
     function renderDL(){
       const box=$("amdll"); if(!box) return; const all=window.__pbDelLog?window.__pbDelLog.list():[], list=rows();
@@ -5175,7 +5184,7 @@ label.plus.open{transform:rotate(45deg)}
   window.__pbTT={ get:()=>reg.tt, set:tt=>{ tt=cleanTT(tt); reg.tt=tt; if(isHost){ commit(); } else { saveReg(); try{ send({t:"TT",i:newId(),tt}); }catch(e){} } } };   // tab nesting (Docs theme): the host shares it with everyone
   window.__pbHomeGet=()=>reg.hm;                                   // null = default tiles
   window.__pbHomeSave=hm=>adminDo({a:"home",hm:hm});
-  window.__pbRooms=()=>reg.rm||[];                                 // owner-made rooms (everyone sees them)
+  window.__pbRooms=()=>[{id:PT_ROOM,n:"PureTube",e:"▶️"}].concat(reg.rm||[]);   // the built-in PureTube room + owner-made rooms (everyone sees them)
   window.__pbRoomOp=m=>{ m.a="room"; adminDo(m); };
   window.__pbHomeRefresh=()=>{ if(window.__pbHomeRender) window.__pbHomeRender(); };
 
@@ -9154,19 +9163,131 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
     }
     return false;
   }
-  window.__pbTierClear = () => { if(!isHost) return; T.lists = {}; cur = ""; changed(); broadcast({ k: "ca" }); };
+  /* ---------- cloud copy: tier lists are kept in the worker's storage too, so a refresh (or a different person becoming host) can't lose them.
+     Only the host writes it. One record holds the lists, each picture has its own record. Encrypted with a key made from the room code. ---------- */
+  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+  const CLOUD = (onWorker ? location.origin : WORKER) + "/db/rooms/" + encodeURIComponent(ROOM_CODE) + "/gc/";
+  let keyP = null;
+  const cKey = () => keyP || (keyP = (async () => {
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode("purebred-tiers:" + ROOM_CODE), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: new TextEncoder().encode("purebred-tiers-v1"), iterations: 100000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  })());
+  async function seal(o){
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await cKey(), new TextEncoder().encode(JSON.stringify(o))));
+    const u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12);
+    let r = ""; for(let i = 0; i < u.length; i += 0x8000) r += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(r);
+  }
+  async function unseal(d){ const u = Uint8Array.from(atob(d), c => c.charCodeAt(0)); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12) }, await cKey(), u.subarray(12)))); }
+  async function cReq(key, method, obj){
+    const c = new AbortController(), tm = setTimeout(() => c.abort(), 15000);
+    try {
+      const r = await fetch(CLOUD + key + ".json", { method, cache: "no-store", signal: c.signal, body: obj === undefined ? undefined : JSON.stringify({ d: await seal(obj) }) });
+      if(!r.ok) throw new Error("tier cloud " + r.status);
+      if(method !== "GET") return true;
+      const j = await r.json(); return j && j.d ? await unseal(j.d) : null;
+    } finally { clearTimeout(tm); }
+  }
+  const picKey = (l, i) => "tl_p_" + l + "_" + i;
+  async function pool(list, f){ let k = 0; await Promise.all([0,1,2,3,4,5].map(async () => { while(k < list.length) await f(list[k++]); })); }
+  let stored = new Set(), meta = {};            // pictures known to be in the cloud; the cloud's note of where each one sits
+  try { stored = new Set(JSON.parse(load("pb_tl_cloud", "[]"))); } catch(e){}
+  let cloudOk = false, session = null, saveT = 0, saving = Promise.resolve(), baseW = null; const offNew = new Set();   // baseW: how new my copy was before edits made while the cloud was unreachable
+
+  function adopt(c){                            // the cloud copy is newer than mine: take it, keeping the pictures I already have
+    if(Object.keys(T.lists).length) idbPut(JSON.stringify(T, (k, v) => k === "known" ? undefined : v), "tierlists_bak");
+    const lists = {}, mine = [...offNew].map(id => T.lists[id]).filter(Boolean);
+    (Array.isArray(c.lists) ? c.lists : []).slice(0, MAXL).forEach(m => {
+      if(!m || !okId(m.id)) return;
+      const old = T.lists[m.id] || { items: {} };
+      const l = lists[m.id] = { id: m.id, n: title(m.n), by: String(m.by || "").slice(0, 12), u: okId(m.u) ? m.u : "", tiers: cleanTiers(m.tiers) || defTiers(), items: {}, known: new Set() };
+      (Array.isArray(m.items) ? m.items : []).slice(0, MAXI).forEach(x => {
+        if(!x || !okId(x.i)) return;
+        l.known.add(x.i); const have = old.items[x.i];
+        if(have) l.items[x.i] = Object.assign({}, have, { t: x.t || "", o: +x.o || 0 });
+      });
+    });
+    mine.forEach(l => { if(!lists[l.id] && Object.keys(lists).length < MAXL) lists[l.id] = l; });
+    T = { lists, w: +c.w || 0 };
+    if(mine.length) T.w = Math.max(Date.now(), T.w + 1);
+    if(!T.lists[cur]) cur = Object.keys(T.lists)[0] || "";
+  }
+  async function fillPictures(){                // the host hands pictures to everyone, so fetch any it doesn't have yet
+    const need = [];
+    Object.values(T.lists).forEach(l => { if(l.known) l.known.forEach(i => { if(!l.items[i] && meta[i]) need.push([l.id, i]); }); });
+    await pool(need, async ([lid, i]) => {
+      try {
+        const x = await cReq(picKey(lid, i), "GET"), l = T.lists[lid], m = meta[i];
+        if(x && okIm(x.im) && l && m && !l.items[i] && l.known && l.known.has(i)){ l.items[i] = { i, im: x.im, t: m.t || "", o: +m.o || 0, u: m.u || "", by: m.by || "" }; stored.add(i); schedule(); }
+      } catch(e){}
+    });
+    if(need.length){ idbPut(JSON.stringify(T, (k, v) => k === "known" ? undefined : v)); schedule(); }
+  }
+  async function pullCloud(){
+    try {
+      const c = await cReq("tl_index", "GET");
+      meta = {};
+      if(c){ (c.lists || []).forEach(l => (l.items || []).forEach(x => { meta[x.i] = Object.assign({ l: l.id }, x); stored.add(x.i); })); if((+c.w || 0) > (+(baseW !== null ? baseW : T.w) || 0)){ adopt(c); idbPut(JSON.stringify(T, (k, v) => k === "known" ? undefined : v)); schedule(); } }
+      else stored.clear();
+      cloudOk = true; baseW = null; offNew.clear();
+      await Promise.race([fillPictures(), new Promise(r => setTimeout(r, 25000))]);
+      if(!c && Object.keys(T.lists).length) cloudSoon();          // first run: upload what this browser already has
+      else if(c && (+T.w || 0) > (+c.w || 0)) cloudSoon();        // mine is newer (the last upload didn't finish)
+    } catch(e){ cloudOk = false; console.warn("Tier list cloud read failed", e); }
+  }
+  function hostReady(){                         // once each time this browser becomes host, and again if the cloud couldn't be reached
+    if(!session){ const s = session = new Promise(res => whenLoaded(res)).then(pullCloud); s.then(() => { s.done = true; }); }
+    return session;
+  }
+  function cloudSoon(){ clearTimeout(saveT); saveT = setTimeout(() => { saving = saving.then(pushCloud); }, 600); }
+  async function pushCloud(){
+    if(!isHost) return;
+    if(!cloudOk){ session = null; await hostReady(); if(!cloudOk){ clearTimeout(saveT); saveT = setTimeout(() => { saving = saving.then(pushCloud); }, 15000); return; } }
+    try {
+      if(!T.w) T.w = Date.now();
+      const w = T.w, live = new Set(), pics = [];
+      const lists = Object.values(T.lists).map(l => {
+        const ids = new Set(Object.keys(l.items)); if(l.known) l.known.forEach(i => ids.add(i));
+        const items = [];
+        ids.forEach(i => {
+          const it = l.items[i], m = it || meta[i]; if(!m) return;
+          live.add(i); items.push({ i, t: m.t || "", o: m.o, u: m.u, by: m.by });
+          if(it && !stored.has(i)) pics.push([l.id, i, it.im]);
+        });
+        return { id: l.id, n: l.n, by: l.by, u: l.u, tiers: l.tiers, items };
+      });
+      let failed = 0;
+      await pool(pics, async ([lid, i, im]) => { try { await cReq(picKey(lid, i), "PUT", { im }); stored.add(i); } catch(e){ failed++; } });
+      lists.forEach(l => { l.items = l.items.filter(x => stored.has(x.i)); });     // only list pictures that really made it up
+      await cReq("tl_index", "PUT", { w, lists });
+      const gone = [];
+      Object.keys(meta).forEach(i => { if(!live.has(i) && meta[i].l) gone.push([meta[i].l, i]); });
+      meta = {}; lists.forEach(l => l.items.forEach(x => { meta[x.i] = Object.assign({ l: l.id }, x); }));
+      await pool(gone, async ([lid, i]) => { try { await cReq(picKey(lid, i), "DELETE"); stored.delete(i); } catch(e){} });
+      save("pb_tl_cloud", JSON.stringify([...stored]));
+      if(failed) throw new Error(failed + " pictures not uploaded");
+    } catch(e){ console.warn("Tier list cloud save failed", e); clearTimeout(saveT); saveT = setTimeout(() => { saving = saving.then(pushCloud); }, 15000); }
+  }
+  setInterval(() => { if(isHost) hostReady(); else { session = null; cloudOk = false; } }, 1000);
+
+  window.__pbTierClear = () => { if(!isHost) return; hostReady().then(() => { T.lists = {}; cur = ""; changed(); broadcast({ k: "ca", w: T.w }); }); };
   function changed(){
-    clearTimeout(persistT); persistT = setTimeout(() => { idbPut(JSON.stringify(T, (k, v) => k === "known" ? undefined : v)); save("pb_tl_cur", cur); }, 800);
+    if(isHost){ if(!cloudOk && baseW === null) baseW = +T.w || 0; T.w = Math.max(Date.now(), (+T.w || 0) + 1); cloudSoon(); }
+    clearTimeout(persistT); persistT = setTimeout(() => { idbPut(JSON.stringify(T, (k, v) => k === "known" ? undefined : v)); save("pb_tl_cur", cur); }, 250);
     schedule();
   }
 
   /* ---------- network ---------- */
-  const broadcast = o => { const m = Object.assign({ t: "TL", i: newId() }, o); conns.forEach(c => { if(c.open && c.uid) try { c.send(m); } catch(e){} }); };
+  /* every message is labelled t:"TL", but adding / moving a picture also has a "t" (which tier it is in). It travels as "tr", otherwise it replaced the label and everyone ignored the change */
+  const wire = o => { const m = Object.assign({ t: "TL", i: newId() }, o, { t: "TL" }); if("t" in o) m.tr = o.t; return m; };
+  const unwire = d => "tr" in d ? Object.assign({}, d, { t: d.tr }) : d;
+  const broadcast = o => { const m = wire(o); conns.forEach(c => { if(c.open && c.uid) try { c.send(m); } catch(e){} }); };
   function sendSnap(conn){
     const H = window.heavy || (f => f());
-    whenLoaded(() => {                                      // host: don't tell anyone "you have no lists" before its own saved lists are loaded
-      const lists = Object.values(T.lists).map(l => ({ id: l.id, n: l.n, by: l.by, u: l.u, tiers: l.tiers, ids: Object.keys(l.items) }));
-      H(() => { try { if(conn.open) conn.send({ t: "TL", i: newId(), k: "snap", lists }); } catch(e){} });
+    hostReady().then(() => {                                // host: don't tell anyone "you have no lists" before the saved and cloud copies are loaded
+      const lists = Object.values(T.lists).map(l => ({ id: l.id, n: l.n, by: l.by, u: l.u, tiers: l.tiers, ids: [...new Set(Object.keys(l.items).concat(l.known ? [...l.known] : []))] }));
+      H(() => { try { if(conn.open) conn.send({ t: "TL", i: newId(), k: "snap", w: T.w || 0, lists }); } catch(e){} });
     });
     /* pictures are NOT pushed on join any more (hundreds of them clogged the room for new people) - each person asks for the ones it is missing, see "want" */
   }
@@ -9217,18 +9338,18 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
   function hostOp(d, from){
     const who = from ? { uid: from.uid, name: String(from.userName || "").slice(0, 12), mod: isMod(from) } : { uid, name: usr, mod: isMod(null) };
     if(from){ const now = Date.now(); if(now - (from.tlAt || 0) < 100) return; from.tlAt = now; if(window.__pbMuted && window.__pbMuted(who.name, from)) return; }
-    if(!idbDone){ whenLoaded(() => { if(from) from.tlAt = 0; hostOp(d, from); }); return; }
+    if(!session || !session.done){ const s = hostReady(); s.then(() => { if(from) from.tlAt = 0; if(isHost) hostOp(d, from); }); return; }
     const o = norm(d, who);
     if(!o || !perm(o, who)){ if(from) sendSnap(from); return; }     // not allowed: put their screen back
     if(o.k === "ai") o.o = Date.now() + Math.random();
-    if(apply(o)){ changed(); broadcast(o); }
+    if(apply(o)){ if(!cloudOk && o.k === "nl") offNew.add(o.l); changed(); broadcast(Object.assign({ w: T.w }, o)); }
   }
   function sendOp(d){
     if(isHost){ hostOp(d, null); return; }
     const o = norm(d, { uid, name: usr, mod: isMod(null) });
     if(!o || !perm(o, { uid, name: usr, mod: isMod(null) })) return;
     if(apply(o)) changed();                                          // show it right away; the host's copy settles any clash
-    try { send(Object.assign({ t: "TL", i: newId() }, d)); } catch(e){}
+    try { send(wire(d)); } catch(e){}
   }
   /* live "someone is dragging" messages: never stored, only relayed */
   const cl = (v, a, b) => Math.min(b, Math.max(a, +v || 0));
@@ -9255,14 +9376,16 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
   const _h = handle;
   handle = function(d, from){
     if(d && typeof d === "object" && d.t === "TL"){
+      d = unwire(d);
       if(d.k === "want"){ if(isHost && from.ok2 && !from.denied && from.uid) serveWant(d, from); return; }
       if(d.k === "g"){
         if(isHost){ if(!from.ok2 || from.denied || !from.uid) return; hostG(d, from); }
         else showRemote(d);
         return;
       }
-      if(isHost){ if(!from.ok2 || from.denied || !from.uid) return; hostOp(d, from); }
-      else if(d.k === "ca"){ T.lists = {}; cur = ""; changed(); }              // an owner cleared every tier list
+      if(isHost){ if(!from.ok2 || from.denied || !from.uid) return; hostOp(d, from); return; }
+      if(+d.w) T.w = +d.w;                                     // remember how new the host's copy is
+      if(d.k === "ca"){ T.lists = {}; cur = ""; changed(); }              // an owner cleared every tier list
       else if(d.k === "snap"){ applySnap(d); changed(); }
       else if(d.k === "batch"){ (Array.isArray(d.ops) ? d.ops : []).slice(0, 12).forEach(x => { const o = norm(x, null); if(o && o.k === "ai") apply(o); }); changed(); }
       else { const o = norm(d, null); if(o && apply(o)) changed(); }
@@ -10262,8 +10385,10 @@ body:not(.sb-bottom) .row-ch .csub{display:block;overflow:hidden;text-overflow:e
   tabs.addEventListener("wheel", function(e){          // mouse wheel scrolls the tab bar sideways
     if(tabs.scrollWidth > tabs.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)){ tabs.scrollLeft += e.deltaY; e.preventDefault(); }
   }, {passive:false});
-  new MutationObserver(function(){                       // keep the open tab in view
-    var b = tabs.querySelector("button.on"); if(!b) return;
+  var shown = null;
+  new MutationObserver(function(){                       // bring a newly opened tab into view (once: hover effects change classes too, and must not undo your scrolling)
+    var b = tabs.querySelector("button.on"); if(!b || b === shown || !b.offsetWidth) return;
+    shown = b;
     var l = b.offsetLeft - tabs.offsetLeft, r = l + b.offsetWidth;
     if(l < tabs.scrollLeft) tabs.scrollLeft = Math.max(0, l - 24);
     else if(r > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = r - tabs.clientWidth + 24;
@@ -10279,6 +10404,11 @@ body:not(.sb-bottom) .row-ch .csub{display:block;overflow:hidden;text-overflow:e
   wrapAll(); fit();
 })();
 </script>
+<style id="plus-theme-css">
+/* the "new tab" button: a quiet round icon like the other tabs, in the theme's own colors */
+html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button.ct-plus.on-mod:not(#_x):not(#_y):not(#_z){align-self:flex-start;width:28px;height:28px;margin:4px 8px 0;border-radius:50%;box-sizing:border-box;background:var(--row) !important;color:var(--text) !important;border:1px dashed color-mix(in srgb,var(--text,#fff) 45%,transparent) !important;box-shadow:none !important;line-height:1}
+html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button.ct-plus.on-mod:not(#_x):not(#_y):not(#_z):hover{background:var(--accent) !important;color:var(--on-accent,#fff) !important;border-color:transparent !important}
+</style>
 <!-- =====================  SIMPLE THEME: the whole UI stripped down to chat + a few emoji tabs  ===================== -->
 
 <!-- =====================  SETTINGS: General / Experimental tabs  ===================== -->
@@ -14421,8 +14551,75 @@ body.in-home #home{display:flex}
     catch(e){ if(my === tok) msg(grid, why(e), () => doSearch(q)); }
   }
 
-  /* ---- player ---- */
-  function stop(){ pl.replaceChildren(); nt.hidden = true; }
+  /* ---- where you left off: seconds per video, kept on this device ---- */
+  const POS = "pb_pt_pos"; let lastSave = 0;
+  const positions = () => { try{ return JSON.parse(localStorage.getItem(POS)) || {}; }catch(e){ return {}; } };
+  const resumeAt = id => { const p = positions()[id]; return p && p.t > 5 ? Math.floor(p.t) : 0; };
+  function savePos(id, t, len, now){
+    if(!id || !(t > 0) || (!now && Date.now() - lastSave < 3000)) return; lastSave = Date.now();
+    const all = positions();
+    if(len > 0 && len - t < 15) delete all[id]; else all[id] = { t: Math.floor(t), at: Date.now() };   // finished: start over next time
+    Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(100).forEach(k => delete all[k]);
+    try{ localStorage.setItem(POS, JSON.stringify(all)); }catch(e){}
+  }
+  let emb = null;                               // the embedded player reports its time by message
+  window.addEventListener("message", e => {
+    if(!emb || e.source !== emb.f.contentWindow) return;
+    let d; try{ d = JSON.parse(e.data); }catch(x){ return; }
+    const i = d && d.info; if(!i) return;
+    if(i.duration > 0) emb.len = i.duration;
+    if(typeof i.playerState === "number") emb.state = i.playerState;
+    if(typeof i.currentTime === "number" && i.currentTime > 0){ emb.t = i.currentTime; savePos(emb.id, emb.t, emb.len); }
+  });
+  const embedSrc = (id, t) => "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0&enablejsapi=1" + (t ? "&start=" + Math.floor(t) : "");
+  function remember(){
+    const v = pl.querySelector("video");
+    if(v){ if(v.readyState > 0) savePos(v.dataset.id, v.currentTime, v.duration, true); }
+    else if(emb && emb.f.isConnected) savePos(emb.id, emb.t, emb.len, true);
+  }
+  window.addEventListener("pagehide", () => remember());
+
+  /* ---- miniplayer: the playing video floats in a resizable window while another tab is open ---- */
+  const mini = el("div"); mini.id = "pt-mini"; mini.hidden = true;
+  const mbar = el("div", "pm-bar"), mbody = el("div", "pm-body"), grip = el("div", "pm-grip"); grip.title = "Drag to resize";
+  const mbtn = (t, label, fn) => { const b = el("button", null, t); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.onpointerdown = e => e.stopPropagation(); b.onclick = fn; return b; };
+  mbar.append(el("span", null, "PureTube"),
+    mbtn("⤢", "Back to PureTube", () => { try{ setChannel("games"); }catch(e){} const t = document.querySelector('#games .gm-sub[data-sub="utube"]'); if(t) t.click(); }),
+    mbtn("✕", "Close miniplayer", () => { remember(); const v = pl.querySelector("video"); if(v) v.pause(); dock(false); if(!v){ stop(); need = true; } }));
+  mini.append(mbar, mbody, grip); document.body.appendChild(mini);
+  let box = { w: 320, x: null, y: null }; try{ Object.assign(box, JSON.parse(localStorage.getItem("pb_pt_mini")) || {}); }catch(e){}
+  function place(){
+    const w = Math.max(200, Math.min(box.w, innerWidth - 16, (innerHeight - 60) * 16 / 9)), h = w * 9 / 16 + 30;
+    const x = box.x == null ? innerWidth - w - 12 : box.x, y = box.y == null ? innerHeight - h - 80 : box.y;
+    mini.style.width = w + "px";
+    mini.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px"; mini.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + "px";
+  }
+  function drag(handle, move){
+    handle.addEventListener("pointerdown", e => {
+      e.preventDefault(); handle.setPointerCapture(e.pointerId); mini.classList.add("busy");
+      const r = mini.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+      const go = m => { move(r, m.clientX - sx, m.clientY - sy); place(); };
+      const end = () => { handle.removeEventListener("pointermove", go); mini.classList.remove("busy"); try{ localStorage.setItem("pb_pt_mini", JSON.stringify(box)); }catch(x){} };
+      handle.addEventListener("pointermove", go); handle.addEventListener("lostpointercapture", end, { once: true });
+    });
+  }
+  drag(mbar, (r, dx, dy) => { box.x = r.left + dx; box.y = r.top + dy; });
+  drag(grip, (r, dx, dy) => {                    // top-left corner: the bottom-right corner stays put
+    const w = Math.max(200, Math.min(r.width - dx, r.right - 4, (r.bottom - 34) * 16 / 9, innerWidth - 16));
+    box.w = w; box.x = r.right - w; box.y = r.bottom - (w * 9 / 16 + 30);
+  });
+  window.addEventListener("resize", () => { if(!mini.hidden) place(); });
+  function movePlayer(into, before){             // moveBefore keeps the video running; older browsers reload it at the saved spot
+    const v = pl.querySelector("video"), playing = v && !v.paused;
+    if(into.moveBefore){ try{ into.moveBefore(pl, before); return; }catch(e){} }
+    if(!v && emb && emb.f.isConnected) emb.f.src = embedSrc(emb.id, emb.t);
+    into.insertBefore(pl, before);
+    if(playing) v.play().catch(() => {});
+  }
+  function float(){ if(pl.parentNode === mbody) return; remember(); mini.hidden = false; place(); movePlayer(mbody, null); }
+  function dock(){ if(pl.parentNode !== mbody) return; movePlayer(nt.parentNode, nt); mini.hidden = true; }
+
+  function stop(){ remember(); emb = null; pl.replaceChildren(); nt.hidden = true; }
   function note(t){ nt.textContent = t || ""; nt.hidden = !t; }
   function render(){
     stop(); if(!curId) return;
@@ -14430,7 +14627,8 @@ body.in-home #home{display:flex}
     if(q === "auto" && Date.now() < noStream) q = "embed";
     if(q === "auto") q = have.some(s => s.itag === 22) ? "22" : have.some(s => s.itag === 18) ? "18" : (info ? "embed" : "22");
     if(q === "embed"){
-      const f = el("iframe"); f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(curId) + "?autoplay=1&rel=0";
+      const f = el("iframe"); f.src = embedSrc(curId, resumeAt(curId)); emb = { f, id: curId, t: resumeAt(curId), len: 0 };
+      f.addEventListener("load", () => { try{ f.contentWindow.postMessage('{"event":"listening","id":1,"channel":"widget"}', "*"); }catch(e){} });
       f.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media"; f.allowFullscreen = true; f.title = "Video"; pl.appendChild(f);
       note(NOTE_EMBED); return;
     }
@@ -14440,7 +14638,10 @@ body.in-home #home{display:flex}
     if(direct) tags.forEach(t => srcs.push(direct + "/latest_version?local=true&id=" + encodeURIComponent(curId) + "&itag=" + t));
     let k = 0, wait = 0; v.src = srcs[0];
     const watchdog = () => { clearTimeout(wait); wait = setTimeout(() => { if(v.isConnected && v.readyState < 1) v.onerror(); }, 6000); };
-    v.onloadedmetadata = () => clearTimeout(wait); watchdog();
+    v.dataset.id = curId;
+    v.onloadedmetadata = () => { clearTimeout(wait); const t = resumeAt(v.dataset.id); if(t && t < v.duration - 15) v.currentTime = t; };
+    v.ontimeupdate = () => savePos(v.dataset.id, v.currentTime, v.duration);
+    v.onpause = () => { if(v.isConnected && v.readyState > 0) savePos(v.dataset.id, v.currentTime, v.duration, true); }; watchdog();
     v.onerror = () => {
       clearTimeout(wait); if(!v.isConnected) return;
       if(++k < srcs.length) watchdog(); else noStream = Date.now() + 300000;
@@ -14457,6 +14658,7 @@ body.in-home #home{display:flex}
     qs.value = Array.prototype.some.call(qs.options, o => o.value === cur) ? cur : "auto";
   }
   async function open(id, meta){
+    remember(); dock();
     const picked = Object.assign({ title: "", author: "" }, meta, { id }); if(hook.open) hook.open(picked);
     curId = id; info = null; home.hidden = true; watch.hidden = false; need = false;
     $$("ut-title").textContent = (meta && meta.title) || ""; $$("ut-by").textContent = (meta && meta.author) || ""; $$("ut-wt").textContent = "Video";
@@ -14471,17 +14673,18 @@ body.in-home #home{display:flex}
       if(!j.streams.length && qs.value === "auto") render();
     }catch(e){ if(mine() && hook.noDetails) hook.noDetails(); }   // no details for this video: the player still works
   }
-  function back(){ tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; if(hook.back) hook.back(); }
+  function back(){ remember(); dock(); tok++; curId = ""; info = null; need = false; stop(); watch.hidden = true; home.hidden = false; if(hook.back) hook.back(); }
 
   qIn.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); doSearch(qIn.value); } });
   $$("ut-rf").onclick = () => { if(mode === "search"){ qIn.value = ""; if(hook.home) hook.home(); } else if(hook.refresh) hook.refresh(); };
   $$("ut-back").onclick = back;
   qs.onchange = () => { note(""); render(); };
 
-  /* stop the sound when this sub-tab isn't on screen; bring the video back when it returns */
+  /* leaving this sub-tab moves a playing video into the miniplayer; a paused one just waits where it is */
   new IntersectionObserver(es => {
-    const on = es[0].isIntersecting;
-    if(!on && curId && pl.firstChild){ const v = pl.querySelector("video"); if(v){ try{ v.pause(); }catch(e){} } else { stop(); need = true; } }
+    const on = es[es.length - 1].isIntersecting;
+    if(!on && curId && !watch.hidden && pl.firstChild){ const v = pl.querySelector("video"); if(v ? !v.paused && !v.ended : !(emb && (emb.state === 2 || emb.state === 0))) float(); else remember(); }
+    if(on) dock();
     if(on && need && curId){ need = false; render(); }
     if(on && hook.visible) hook.visible();
     if(on && !grid.firstChild && hook.home) hook.home();
@@ -14492,6 +14695,17 @@ body.in-home #home{display:flex}
     search: doSearch, open, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
 })();
 </script>
+<style id="ptmini-css">
+#pt-mini{position:fixed;z-index:99990;background:#000;color:#fff;border-radius:12px;overflow:hidden;box-shadow:0 10px 32px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.18)}
+#pt-mini[hidden]{display:none}
+#pt-mini .pm-bar{display:flex;align-items:center;gap:4px;height:30px;padding:0 4px 0 28px;background:#18181b;cursor:move;touch-action:none;user-select:none;font:600 12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#pt-mini .pm-bar span{flex:1}
+#pt-mini .pm-bar button{border:0;background:none;color:#fff;font-size:15px;width:30px;height:28px;cursor:pointer}
+#pt-mini .pm-grip{position:absolute;left:0;top:0;width:26px;height:30px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,rgba(255,255,255,.75) 0 22%,transparent 22%)}
+#pt-mini .pm-body,#pt-mini .ut-player{width:100%;aspect-ratio:16/9;margin:0;max-width:none;min-width:0;border-radius:0}
+#pt-mini video,#pt-mini iframe{display:block;width:100%;height:100%;border:0;object-fit:contain}
+#pt-mini.busy iframe,#pt-mini.busy video{pointer-events:none}
+</style>
 <style id="ptlib-css">
 #utview .pt-tabs,#utview .pt-acts{display:flex;gap:8px;flex-wrap:wrap}
 #utview .pt-tabs{margin:4px 0 12px}
@@ -14937,6 +15151,7 @@ body.in-home #home{display:flex}
     }
     bar.appendChild(btn("Delete my PureTube data", async () => {
       if(!confirm("Delete your PureTube history, likes, saved videos and subscriptions" + (cfg() ? " here and in the cloud?" : " on this device?"))) return;
+      try{ localStorage.removeItem("pb_pt_pos"); }catch(e){}
       const t = now(); D = blank(); D.w = t; D.hc = t; put("pt_lib:" + user, D); cache = null;
       if(cfg() && !(await sync())) return say("Deleted here, but the cloud couldn't be reached. Press Sync now later.");
       say("Deleted.");
@@ -17308,13 +17523,13 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
     } catch(e){ console.warn("Mailbox write error", e); }
     finally { pushing = false; if(end) end(); }
   }
-  function schedulePush(){ clearTimeout(pushT); pushT = setTimeout(push, 1200); }
+  function schedulePush(){ clearTimeout(pushT); pushT = setTimeout(push, 500); }
 
   /* push whenever the chat history changes (new message, edit, reaction, delete) */
   const _persist = persist;
   persist = function(){ const r = _persist.apply(this, arguments); schedulePush(); return r; };
 
-  setInterval(() => { if(!document.hidden) pull(); }, 15000);
+  setInterval(() => { if(!document.hidden) pull(); }, 8000);   // cheap: the "anything new?" check is shared with the other downloads
   document.addEventListener("visibilitychange", () => { if(!document.hidden) pull(); });
   window.addEventListener("online", pull);
   setTimeout(pull, 400);
@@ -23741,19 +23956,24 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   }
   function jumpNew(){
     var m=firstNew(); if(!m) return;
-    for(var i=0;i<100&&!$(m.i);i++){ if(!loadOlder()) break; }   // far back: load older messages until it is drawn
-    visit.closed=true; drawLine();
-    var line=$("ib-new"); if(line) line.scrollIntoView({block:"start",behavior:"smooth"});
+    visit.closed=true;
+    if(!$(m.i)) loadAround(m);   // far back: redraw the chat around that message
+    drawLine();
+    function align(){ var b=$("box"), line=$("ib-new"); if(b&&line) b.scrollTop+=line.getBoundingClientRect().top-b.getBoundingClientRect().top-8; }
+    align(); setTimeout(align,150);   // again once the redrawn rows have settled
+  }
+  function keepEnd(b,change){   // adding or removing the bar resizes the chat: stay on the newest message if you were there
+    var end=b.clientHeight>0&&b.scrollHeight-b.scrollTop-b.clientHeight<8; change(); if(end) b.scrollTop=b.scrollHeight;
   }
   function drawBar(){
     var b=$("box"); if(!b||!b.parentNode) return;
     var bar=$("ib-bar"), list=newOnes();
-    if(!list.length||visit.closed){ if(bar) bar.remove(); return; }
+    if(!list.length||visit.closed){ if(bar) keepEnd(b,function(){ bar.remove(); }); return; }
     if(!bar){
       bar=el("div"); bar.id="ib-bar";
       var go=el("button","ib-bgo"); go.type="button"; go.onclick=jumpNew;
       var x=el("button","ib-bx","✕"); x.type="button"; x.setAttribute("aria-label","Dismiss"); x.onclick=function(){ if(visit) visit.closed=true; drawBar(); };
-      bar.append(go,x); b.parentNode.insertBefore(bar,b);
+      bar.append(go,x); go.textContent=" "; keepEnd(b,function(){ b.parentNode.insertBefore(bar,b); });
     }
     var txt=list.length+" new message"+(list.length===1?"":"s")+" since "+since(list[0].ts||0);
     if(bar.firstChild.textContent!==txt) bar.firstChild.textContent=txt;
@@ -23810,7 +24030,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       var sub=last?((last.u?last.u+": ":"")+preview(last)):"No messages yet";
       if(!match(r.n,sub)) return; any=true;
       target.appendChild(row({e:r.e,sq:1,n:r.n,sub:sub,time:last?age(last.ts||0):"",unread:isNew(readKey(r.k),lastIn(inRoom(r.k))),active:curCh===r.k,go:after(function(){ setChannel(r.k); }),
-        edit:(owner()&&r.k!=="main")?after(function(){ editRoom(r); }):null}));
+        edit:(owner()&&r.k!=="main"&&r.k!==PT_ROOM)?after(function(){ editRoom(r); }):null}));
     });
     if(!any) target.appendChild(el("div","ib-none","No rooms match."));
     target.appendChild(section("Private messages",after(pickPerson),"New private message"));
@@ -23850,7 +24070,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       items.push(["Hide this chat",function(){ hidden[id]=Date.now(); store(); setChannel("main"); }]);
     } else if(rm){
       var r=roomList().find(function(x){return x.k===curCh;}); name=(r?(r.e&&r.e!=="#"?r.e+" ":"# ")+r.n:"Room"); sub="Room · everyone can see this";
-      if(owner()&&r){
+      if(owner()&&r&&r.k!==PT_ROOM){
         items.push(["Edit room",function(){ editRoom(r); }]);
         items.push(["Delete room",function(){ delRoom(r); }]);
       }
@@ -23935,8 +24155,25 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   var t=setInterval(function(){ if(!D.hidden) render(); },30000);
   // coming back to the page or back to the chat clears that chat's dot right away
   D.addEventListener("visibilitychange",function(){ render(); });
+  // read something in the other half of split view (or another browser tab): clear its dot here too
+  window.addEventListener("storage",function(e){
+    if(e.key!=="pb_ib_read") return;
+    var o={}; try{ o=JSON.parse(e.newValue)||{}; }catch(x){ return; }
+    var more=false; for(var k in o){ if((o[k]||0)>(read[k]||0)){ read[k]=o[k]; more=true; } }
+    if(more) render();
+  });
   function watchBox(){ var b=$("box"); if(b) new MutationObserver(drawLine).observe(b,{childList:true}); }
   if($("box")) watchBox(); else D.addEventListener("DOMContentLoaded",watchBox);
+  // opening a chat from Home or another tab: the chat was still hidden while it was drawn, so scroll to the newest message once it shows.
+  // Wrapped after page load so this runs after every other tab switcher.
+  window.addEventListener("load",function(){
+    var inner=setChannel;
+    setChannel=function(c){
+      var b=$("box"), hidden=!!b&&!b.clientHeight, r=inner.apply(this,arguments);
+      if(hidden&&b.clientHeight){ b.scrollTop=b.scrollHeight; if(window.__jump) window.__jump.reset(); }
+      return r;
+    };
+  });
   var wasSeeing=false;
   function watchSeen(){ wasSeeing=seeing(); new MutationObserver(function(){ var s=seeing(); if(s!==wasSeeing){ wasSeeing=s; render(); } }).observe(D.body,{attributes:true,attributeFilter:["class"]}); }
   if(D.body) watchSeen(); else D.addEventListener("DOMContentLoaded",watchSeen);
@@ -24039,6 +24276,22 @@ html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):n
 .ptc .pc-b b{display:block;font-size:13px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .ptc .pc-b span{display:block;font-size:11.5px;opacity:.7;margin-top:3px}
 </style>
+<style id="ptroom-css">
+#ptroom-bar{display:none;justify-content:center;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+#ptroom-bar button{border:0;border-radius:999px;padding:11px 20px;background:#e5322d;color:#fff;font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer}
+html body.in-ptroom #tray,html body.in-ptroom #replybar{display:none !important}
+html body.in-ptroom #ptroom-bar{display:flex}
+</style>
+<script id="ptroom-js">
+/* PureTube room: no message box, just a button that opens PureTube (its Share button lists this room) */
+(function(){
+  var tray = document.getElementById("tray"); if(!tray) return;
+  var bar = document.createElement("div"); bar.id = "ptroom-bar";
+  var b = document.createElement("button"); b.type = "button"; b.textContent = "▶️ Find a video in PureTube";
+  b.onclick = function(){ try{ setChannel("games"); }catch(e){} var t = document.querySelector('#games .gm-sub[data-sub="utube"]'); if(t) t.click(); };
+  bar.appendChild(b); tray.parentNode.insertBefore(bar, tray);
+})();
+</script>
 <script id="ptshare-js">
 /* Share a PureTube video: the Share button on the watch page / in Shorts opens a picker of rooms and private messages.
    The message is plain text ("▶️ PureTube: title / by author / https://youtu.be/ID"), so it needs no change to the sync format;
@@ -24179,7 +24432,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   html body .bubble{font-size:14.5px}
 }
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" media="print" onload="this.media=\'all\'">
 <style id="minecraft-css">
 /* ===== Blocks layout: an original game-menu look. Active while <body data-theme="minecraft"> (internal name kept so saved settings still work). ===== */
 body[data-theme="minecraft"]{--bg:#24170f;--side:#2c1d13;--row:#4a3120;--input:#1a100a;--line:#7a5233;--text:#fff6e9;--muted:#d9c3a5;--bar:#332216;--peer:#4a3120;--me:#46663a;--accent:#ffb547;--on-accent:#2b1708;--bar-text:#fff6e9;background:#24170f;color:#fff6e9;font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif}
@@ -24267,6 +24520,85 @@ body[data-theme="minecraft"] :is(#hdr,#tray,#sb){background:rgba(44,29,19,.88) !
   new MutationObserver(check).observe(D.body,{attributes:true,attributeFilter:["data-theme"]});
   new MutationObserver(check).observe(tabs,{subtree:true,attributes:true,childList:true,attributeFilter:["class"]});
   check();
+})();
+</script>
+<style id="split-css">
+#split-btn{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:900;display:none;writing-mode:vertical-rl;padding:12px 4px;border:0;border-radius:10px 0 0 10px;background:var(--accent,#4f8cf7);color:var(--on-accent,#fff);font:700 12px/1.2 Inter,system-ui,sans-serif;cursor:pointer;opacity:.75}
+#split-btn:hover,#split-btn:focus-visible{opacity:1}
+#split-pane{position:fixed;top:0;right:0;bottom:0;z-index:2000;display:flex;background:#0b0e18}
+#split-pane .sp-div{flex:none;width:8px;cursor:col-resize;background:#2a2f40;touch-action:none}
+#split-pane .sp-div:hover,#split-pane .sp-div:focus-visible,html.sp-drag #split-pane .sp-div{background:#5865f2}
+#split-pane .sp-col{flex:1;min-width:0;display:flex;flex-direction:column}
+#split-pane .sp-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 4px 12px;color:#cfd5ea;font:700 12px/1.2 Inter,system-ui,sans-serif}
+#split-pane .sp-x{border:0;border-radius:8px;padding:4px 10px;background:#2a2f40;color:#fff;font:inherit;cursor:pointer}
+#split-pane iframe{flex:1;width:100%;border:0}
+html.sp-drag{cursor:col-resize;user-select:none}
+html.sp-drag #split-pane iframe,html.sp-drag body iframe{pointer-events:none}
+/* the left side gets narrower; the transform keeps its pop-ups and floating bars inside it */
+html.split body{width:var(--sp-left) !important;max-width:var(--sp-left) !important;min-width:0 !important;margin-right:0 !important;transform:translateZ(0);overflow:hidden}
+html.split.sp-narrow body:not(#_x):not(#_y) #sb{display:none !important}
+/* Canvas: its side columns would leave no room for the chat in a narrow half */
+html.split body.lay-canvas:not(#_x){--cv-rsw:0px}
+html.split body.lay-canvas:not(#_x) #cv-rs,html.split body.lay-canvas:not(#_x) #cv-bar #cv-ir{display:none !important}
+html.split.sp-tiny body.lay-canvas:not(#_x):not(#_y) #cv-cn{display:none !important}
+html.split.sp-tiny body.lay-canvas:not(#_x):not(.in-home) #main:not(#_y){padding-left:0 !important}
+html.split.sp-tiny body.lay-canvas:not(#_x) #cv-bar{margin-left:24px !important}
+</style>
+<script id="split-js">
+/* ---------- split view: two tabs side by side. The right side is its own running copy of the app (same trick Desktop mode uses). ---------- */
+(function(){
+  var D=document, H=D.documentElement, KEY="pb_split_w", MIN=340, pane=null;
+  var framed=window.top!==window.self;
+  function gateGone(){ var g=D.getElementById("gate"); return !g||getComputedStyle(g).display==="none"; }
+  if(framed){
+    if(window.name!=="pb-split") return;
+    // the right side: sign in the same way this device already is, without asking again
+    var tries=0, clicked=false, iv=setInterval(function(){
+      if(++tries>60||gateGone()){ clearInterval(iv); return; }
+      var n=D.getElementById("g-name"), go=D.getElementById("g-go");
+      if(!clicked&&tries>2&&!window.__entering&&go&&n&&n.value.trim()){ clicked=true; window.__autoJoined=true; var rc=D.getElementById("g-code"); if(rc&&!rc.value) rc.value=ROOM_CODE; go.click(); }   // this button only shows once the left side is signed in
+    },400);
+    return;
+  }
+  var btn=D.createElement("button"); btn.type="button"; btn.id="split-btn"; btn.textContent="◫ Split view"; btn.title="Show two tabs side by side";
+  H.appendChild(btn);
+  function wanted(){ try{ return +localStorage.getItem(KEY)||0.5; }catch(e){ return 0.5; } }
+  var share=wanted();   // how much of the window the right side takes
+  function fits(){ return window.innerWidth>=MIN*2+8; }
+  function desktop(){ try{ return !!localStorage.getItem("pb_desktop"); }catch(e){ return false; } }
+  function stayAtEnd(change){   // resizing re-wraps the messages: if you were on the newest one, stay there
+    var b=D.getElementById("box"), end=!!b&&b.clientHeight>0&&b.scrollHeight-b.scrollTop-b.clientHeight<40; change(); if(end) b.scrollTop=b.scrollHeight;
+  }
+  function size(){ stayAtEnd(resize); }
+  function resize(){
+    if(!pane) return;
+    if(!fits()){ close(); return; }
+    var W=window.innerWidth, r=Math.round(Math.max(MIN,Math.min(W-MIN,W*share)));
+    pane.style.width=r+"px"; H.style.setProperty("--sp-left",(W-r)+"px"); H.classList.toggle("sp-narrow",W-r<760); H.classList.toggle("sp-tiny",W-r<620);
+  }
+  function open(){
+    if(pane||!fits()) return;
+    var now="main"; try{ now=curCh; }catch(e){}
+    var other=(now==="main"||now==="home"||now==="dm")?"games":"main";
+    pane=D.createElement("div"); pane.id="split-pane";
+    var div=D.createElement("div"); div.className="sp-div"; div.tabIndex=0; div.setAttribute("role","separator"); div.setAttribute("aria-orientation","vertical"); div.title="Drag to resize";
+    var col=D.createElement("div"); col.className="sp-col";
+    var bar=D.createElement("div"); bar.className="sp-bar"; var t=D.createElement("span"); t.textContent="Split view";
+    var x=D.createElement("button"); x.type="button"; x.className="sp-x"; x.textContent="✕ Close"; x.onclick=close; bar.append(t,x);
+    var f=D.createElement("iframe"); f.name="pb-split"; f.title="Second tab"; f.setAttribute("allow","fullscreen; clipboard-write; autoplay; microphone; camera");
+    f.src=location.href.split("#")[0]+"#dtch="+other;
+    col.append(bar,f); pane.append(div,col); H.appendChild(pane); stayAtEnd(function(){ H.classList.add("split"); resize(); }); show();
+    function done(){ H.classList.remove("sp-drag"); try{ localStorage.setItem(KEY,String(share)); }catch(e){} }
+    div.addEventListener("pointerdown",function(e){ e.preventDefault(); div.setPointerCapture(e.pointerId); H.classList.add("sp-drag"); });
+    div.addEventListener("pointermove",function(e){ if(!H.classList.contains("sp-drag")) return; share=Math.max(0.2,Math.min(0.8,(window.innerWidth-e.clientX)/window.innerWidth)); size(); });
+    div.addEventListener("pointerup",done); div.addEventListener("pointercancel",done);
+    div.addEventListener("keydown",function(e){ if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight") return; e.preventDefault(); share=Math.max(0.2,Math.min(0.8,share+(e.key==="ArrowLeft"?0.03:-0.03))); size(); done(); });
+  }
+  function close(){ if(!pane) return; pane.remove(); pane=null; stayAtEnd(function(){ H.classList.remove("split","sp-narrow","sp-tiny","sp-drag"); H.style.removeProperty("--sp-left"); }); show(); window.dispatchEvent(new Event("resize")); }
+  function show(){ var v=(!pane&&fits()&&gateGone()&&!desktop())?"block":"none"; if(btn.style.display!==v) btn.style.display=v; if(pane&&(desktop()||!gateGone())) close(); }
+  btn.onclick=open;
+  window.addEventListener("resize",function(){ size(); show(); });
+  setInterval(show,1000); show();
 })();
 </script>
 </body>

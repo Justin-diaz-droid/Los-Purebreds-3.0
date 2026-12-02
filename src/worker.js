@@ -121,7 +121,7 @@ export class Room extends DurableObject {
   }
 
   hostSocket(except) {
-    return this.ctx.getWebSockets().find((s) => s !== except && s.deserializeAttachment()?.host);
+    return this.ctx.getWebSockets().find((s) => { const a = s !== except && s.deserializeAttachment(); return a && a.host && !a.gone; });   // never a host that already left
   }
 
   webSocketMessage(ws, message) {
@@ -227,10 +227,10 @@ export class Store extends DurableObject {
       return this.out("null");
     }
     if ((mm = sub.match(/^\/gc\/([^\/]{1,200})\.json$/))) {
-      const k = decodeURIComponent(mm[1]);
+      let k; try { k = decodeURIComponent(mm[1]); } catch { return this.bad("bad key"); }
       if (method === "GET") {
         const r = this.sql.exec("SELECT up, d FROM rec WHERE n = 'gc' AND k = ?", k).toArray();
-        return this.out(r.length ? `{"up":${r[0].up},"d":"${r[0].d}"}` : "null");
+        return this.out(r.length ? `{"up":${r[0].up},"d":${JSON.stringify(r[0].d)}}` : "null");
       }
       if (method === "DELETE") { this.sql.exec("DELETE FROM rec WHERE n = 'gc' AND k = ?", k); return this.out("null"); }
       if (method === "PUT" || method === "PATCH") {
@@ -275,7 +275,7 @@ export class Store extends DurableObject {
     let out = "", size = 0, first = true, more = false;
     for (const r of rows) {
       if (!first && size > MAX_REPLY) { more = true; break; }
-      const piece = JSON.stringify(r.k) + `:{"up":${r.up},"d":"${r.d}"}`;   // d is base64: nothing to escape
+      const piece = JSON.stringify(r.k) + `:{"up":${r.up},"d":${JSON.stringify(r.d)}}`;   // escaped, so one odd record can't break the whole download
       out += (first ? "" : ",") + piece; size += piece.length; first = false;
     }
     return this.out(first ? "null" : "{" + out + "}", 200, more ? { "X-More": "1" } : {});
