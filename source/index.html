@@ -782,7 +782,7 @@ html.watch #watch-note.on{display:block}
       </div>
       <div class="stg-card"><h3>🎨 Appearance</h3>
         <label>Layout</label>
-        <select id="layoutsel"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout (the old layout)</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option><option value="mc">Blocks layout</option></select>
+        <select id="layoutsel"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout (the old layout)</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option></select>
         <div class="xnote" id="layoutnote" style="font-size:12px;opacity:.7;line-height:1.4">Google Docs is the base layout. Switch to Los Purebreds to get the old layout back. Canvas swaps the top bar for a left navigation rail, a Tabs tray and a Dashboard of cards.</div>
         <input type="hidden" id="theme" value="imessage">
         <label>Wallpaper &amp; accent color (also tints top bar, message bar &amp; left bar)</label><input type="color" id="wcol" value="#000000">
@@ -958,10 +958,10 @@ const myDevice = detectDevice();
 
 /* ---------- theme ---------- */
 /* Layout: "docs" (Google Docs) or "lp" (Los Purebreds, the default; the old layout with the iMessage / Discord / … themes) */
-function pbLayout(){ try{ const v = localStorage.getItem("pb_layout"); return v === "docs" || v === "canvas" || v === "discord" || v === "ios" || v === "mc" ? v : "lp"; }catch(e){ return "lp"; } }
+function pbLayout(){ try{ const v = localStorage.getItem("pb_layout"); return v === "docs" || v === "canvas" || v === "discord" || v === "ios" ? v : "lp"; }catch(e){ return "lp"; } }
 function pbLpTheme(){ return "imessage"; }          // the Los Purebreds layout's built-in look (not a selectable theme)
 function pbSkin(){ return ""; }                      // colour skins were themes: gone
-function pbLayoutTheme(t){ window.__pbSkin = ""; const l = pbLayout(); return l === "canvas" ? "canvas" : l === "docs" ? "gdocs" : l === "discord" ? "discord" : l === "mc" ? "minecraft" : "imessage"; }
+function pbLayoutTheme(t){ window.__pbSkin = ""; const l = pbLayout(); return l === "canvas" ? "canvas" : l === "docs" ? "gdocs" : l === "discord" ? "discord" : "imessage"; }
 function setTheme(t){
   t = pbLayoutTheme(t);
   if(!THEMES.includes(t)) t = "gdocs";
@@ -3960,17 +3960,17 @@ label.plus.open{transform:rotate(45deg)}
       say("📢 Announcement sent to everyone.");
     }
     else if(m.a==="scare"){
-      const sim=jsImgOk(m.img);
+      const sim=jsImgOk(m.img), ssn=jsSndOk(m.snd);
       if(m.u==="all"){                         // everyone except owners (the host scares itself only if it isn't an owner)
         let n=0;
-        conns.forEach(c=>{ if(c.ok2&&!c.admin){ try{ c.send({t:"JS",i:newId(),img:sim}); n++; }catch(e){} } });
-        if(!adminMode){ jumpscare(sim); n++; }
+        conns.forEach(c=>{ if(c.ok2&&!c.admin){ try{ c.send({t:"JS",i:newId(),img:sim,snd:ssn}); n++; }catch(e){} } });
+        if(!adminMode){ jumpscare(sim,ssn); n++; }
         say("👻 Jumpscared "+n+(n===1?" person.":" people."));
       }
-      else if(m.u===uid){ jumpscare(sim); say("👻 Jumpscare played on your screen."); }
+      else if(m.u===uid){ jumpscare(sim,ssn); say("👻 Jumpscare played on your screen."); }
       else {
         const c=conn(m.u); if(!c) return say("They're not connected.");
-        try{ c.send({t:"JS",i:newId(),img:sim}); say("👻 Jumpscared "+(c.userName||"user")+"."); }catch(e){ say("Couldn't reach them."); }
+        try{ c.send({t:"JS",i:newId(),img:sim,snd:ssn}); say("👻 Jumpscared "+(c.userName||"user")+"."); }catch(e){ say("Couldn't reach them."); }
       }
     }
     else if(m.a==="crash"){
@@ -4358,7 +4358,7 @@ label.plus.open{transform:rotate(45deg)}
       if(d.t==="Z"){ if(typeof d.n==="string") applyRename(d.n); return; }
       if(d.t==="E"){ note(String(d.msg||"").slice(0,200)); sys(String(d.msg||"").slice(0,200)); return; }
       if(d.t==="WA"){ onWA(d); return; }
-      if(d.t==="JS"){ jumpscare(jsImgOk(d.img)); return; }
+      if(d.t==="JS"){ jumpscare(jsImgOk(d.img),jsSndOk(d.snd)); return; }
       if(d.t==="CR"){ crashScreen(); return; }
       if(d.t==="AN"){ showAnnounce(d.n,d.msg,annDur(d.dur),annCol(d.col)); return; }
       if(d.t==="PV"){ applyPrefs(d); return; }
@@ -4632,7 +4632,8 @@ label.plus.open{transform:rotate(45deg)}
   let jsAudio=null, jsTimer=null, jsUnlocked=false, jsReal=false;
   const JS_SIL="data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";   // silent clip: used to unlock sound on the first tap so the real jumpscare sound is NEVER played (not even muted) outside a jumpscare
   function jsPrep(){ if(jsAudio) return jsAudio; jsAudio=new Audio(); jsAudio.preload="auto"; jsAudio.src=JS_SIL; jsAudio.volume=0; jsAudio.muted=true; return jsAudio; }
-  function jsReal2(a){ if(jsReal) return; jsReal=true; try{ a.pause(); a.loop=false; a.src=JS_SND; a.load(); }catch(e){} }   // switch to the real sound (silent until jumpscare() plays it)
+  let jsCur="";
+  function jsReal2(a){ if(jsReal) return; jsReal=true; try{ a.pause(); a.loop=false; a.src=JS_SND; jsCur=JS_SND; a.load(); }catch(e){} }   // switch to the real sound (silent until jumpscare() plays it)
   function jsUnlock(){                        // browsers only allow sound after a tap/click: play the SILENT clip once on the first one
     if(jsUnlocked) return; jsUnlocked=true;
     try{ const a=jsPrep(); const done=()=>{ try{ a.pause(); a.currentTime=0; }catch(e){} jsReal2(a); };
@@ -4646,7 +4647,7 @@ label.plus.open{transform:rotate(45deg)}
     d.innerHTML='<div style="font-size:90px;line-height:1;margin-bottom:18px">:(</div><div style="font-size:22px;max-width:520px;line-height:1.5">Your PC ran into a problem and needs to restart.</div><div style="font-size:15px;opacity:.85;margin-top:14px">We\'re just collecting some error info, and then we\'ll restart for you.</div>';
     document.body.appendChild(d);
   }
-  function jumpscare(img){
+  function jumpscare(img,snd){
     if(jsTimer||window.__pbNoScare) return;                       // already scaring
     let ov=document.getElementById("jsov");
     if(!ov){
@@ -4657,7 +4658,7 @@ label.plus.open{transform:rotate(45deg)}
     }
     try{ const im2=ov.querySelector("img"); if(im2) im2.src=jsImgOk(img)||JS_IMG; }catch(e){}
     ov.classList.add("on");
-    try{ const a=jsPrep(); jsReal2(a); a.muted=false; a.volume=1; a.loop=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+    try{ const a=jsPrep(); jsReal2(a); const want=jsSndOk(snd)||JS_SND; if(jsCur!==want){ try{ a.pause(); }catch(e){} a.src=want; jsCur=want; a.load(); } a.muted=false; a.volume=1; a.loop=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
     try{ if(navigator.vibrate) navigator.vibrate([200,60,200,60,400]); }catch(e){}
     jsTimer=setTimeout(()=>{
       jsTimer=null; ov.classList.remove("on");
@@ -4665,9 +4666,12 @@ label.plus.open{transform:rotate(45deg)}
     },JS_MS);
   }
   const JS_IK="pb_jsimg";
-  function jsImgOk(v){ return (typeof v==="string" && v.length<900000 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(v)) ? v : ""; }
-  let jsCustomImg=jsImgOk(load(JS_IK,""));
+  function jsImgOk(v){ return (typeof v==="string" && v.length<520000 && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(v)) ? v : ""; }
+  const JS_SK="pb_jssnd";
+  function jsSndOk(v){ return (typeof v==="string" && v.length<440000 && /^data:audio\/wav;base64,[A-Za-z0-9+\/=]+$/.test(v)) ? v : ""; }
+  let jsCustomImg=jsImgOk(load(JS_IK,"")), jsCustomSnd=jsSndOk(load(JS_SK,""));
   function jsCustom(){ return jsCustomImg; }
+  function jsCustomS(){ return jsCustomSnd; }
   window.__pbJsCustom=jsCustom;
   window.__pbJumpscare=jumpscare;
 
@@ -4675,7 +4679,7 @@ label.plus.open{transform:rotate(45deg)}
   const ab=document.createElement("button"); ab.id="admbtn"; ab.className="stg-btn"; ab.type="button"; ab.textContent="🛡 Owner panel"; ab.style.display="none";
   document.querySelector(".stg-sb").insertBefore(ab,$("stg-toggle"));
   const am=document.createElement("div"); am.id="amod";
-  am.innerHTML='<div class="acard"><div class="ah"><b>🛡 Owner panel</b><button type="button" id="amx" title="Close">✕</button></div><div id="amsg"></div><div id="amb"><div><h4>Public announcement</h4><div class="aform"><textarea id="amant" rows="2" maxlength="300" placeholder="Message to show everyone…"></textarea><button class="abtn" type="button" id="amanb">📢 Announce</button></div></div><div><h4>Quick actions</h4><button class="abtn scare" type="button" id="amscall">👻 Jumpscare everyone</button> <button class="abtn" type="button" id="amscpv">Preview</button> <button class="abtn" type="button" id="amscimg">🖼 Custom image…</button> <button class="abtn" type="button" id="amscrst">Reset</button> <input type="file" id="amscfile" accept="image/*" hidden> <img id="amscthumb" alt="" style="display:none;height:34px;border-radius:6px;vertical-align:middle;margin-left:6px"><div id="amscinfo" style="font-size:12px;opacity:.7;margin-top:4px"></div> <button class="abtn red" type="button" id="ammall">🔇 Mute everyone (except owners)</button></div><div><h4>Chat log → Google Doc</h4><div class="aform"><input id="amlgu" type="text" placeholder="Paste your Apps Script web app URL (ends in /exec)" autocomplete="off"><button class="abtn" type="button" id="amlgsv">Save</button></div><div class="aform" style="margin-top:6px"><button class="abtn" type="button" id="amlgt">Send test line</button><button class="abtn" type="button" id="amlgo">⏸ Pause logging</button></div><div class="none" id="amlgst"></div></div><div><h4>Moderators</h4><div class="aform"><input id="ammodn" type="text" maxlength="12" placeholder="Name to make a mod" autocomplete="off"><button class="abtn" type="button" id="ammodb">➕ Add mod</button></div><div class="none">Mods can delete other people’s messages and make announcements. Names are protected by their owner’s password (🔒), so only that person can be the mod.</div><div id="ammods" style="margin-top:6px"></div></div><div><h4>🏷 Tab names &amp; icons</h4><div id=\"amtn\"></div></div><div><h4>⭐ Custom emojis &amp; stickers</h4><div id=\"amce\"></div></div><div><h4>😈 Trolls</h4><div id=\"amtr\"></div></div><div><h4>Online now</h4><div id="amon"></div></div><div><h4>Muted names</h4><div id="ammu"></div></div><div><h4>Banned names</h4><div id="ambn"></div><div class="aform" style="margin-top:6px"><input id="amban" type="text" maxlength="12" placeholder="Name to ban"><button class="abtn red" type="button" id="ambanb">Ban name</button></div></div><div><h4>Set or reset a password for any name</h4><div class="aform"><input id="ampn" type="text" maxlength="12" placeholder="Name"><input id="ampp" type="text" placeholder="New password (min 4 characters)" autocomplete="off"><button class="abtn" type="button" id="ampb">Apply</button></div></div><div><h4>Clear a channel for everyone</h4><div class="aform"><select id="amch"><option value="main">💬 Main chat</option><option value="gal">🖼️ Image gallery</option><option value="shame">🚨 Hall of Shame</option><option value="draw">🎨 Drawing board</option><option value="polls">📊 Polls</option><option value="tier">🏆 Tier lists</option></select><button class="abtn red" type="button" id="amclr">🗑 Clear this channel</button></div><div class="none">Only the selected channel is cleared. Private chats are never touched.</div></div></div></div>';
+  am.innerHTML='<div class="acard"><div class="ah"><b>🛡 Owner panel</b><button type="button" id="amx" title="Close">✕</button></div><div id="amsg"></div><div id="amb"><div><h4>Public announcement</h4><div class="aform"><textarea id="amant" rows="2" maxlength="300" placeholder="Message to show everyone…"></textarea><button class="abtn" type="button" id="amanb">📢 Announce</button></div></div><div><h4>Quick actions</h4><button class="abtn scare" type="button" id="amscall">👻 Jumpscare everyone</button> <button class="abtn" type="button" id="amscpv">Preview</button> <button class="abtn" type="button" id="amscimg">🖼 Custom image…</button> <button class="abtn" type="button" id="amscrst">Reset</button> <input type="file" id="amscfile" accept="image/*" hidden> <button class="abtn" type="button" id="amscsnd">🔊 Custom sound…</button> <button class="abtn" type="button" id="amscsrst">Reset sound</button> <input type="file" id="amscsfile" accept="audio/*" hidden> <img id="amscthumb" alt="" style="display:none;height:34px;border-radius:6px;vertical-align:middle;margin-left:6px"><div id="amscinfo" style="font-size:12px;opacity:.7;margin-top:4px"></div> <button class="abtn red" type="button" id="ammall">🔇 Mute everyone (except owners)</button></div><div><h4>Chat log → Google Doc</h4><div class="aform"><input id="amlgu" type="text" placeholder="Paste your Apps Script web app URL (ends in /exec)" autocomplete="off"><button class="abtn" type="button" id="amlgsv">Save</button></div><div class="aform" style="margin-top:6px"><button class="abtn" type="button" id="amlgt">Send test line</button><button class="abtn" type="button" id="amlgo">⏸ Pause logging</button></div><div class="none" id="amlgst"></div></div><div><h4>Moderators</h4><div class="aform"><input id="ammodn" type="text" maxlength="12" placeholder="Name to make a mod" autocomplete="off"><button class="abtn" type="button" id="ammodb">➕ Add mod</button></div><div class="none">Mods can delete other people’s messages and make announcements. Names are protected by their owner’s password (🔒), so only that person can be the mod.</div><div id="ammods" style="margin-top:6px"></div></div><div><h4>🏷 Tab names &amp; icons</h4><div id=\"amtn\"></div></div><div><h4>⭐ Custom emojis &amp; stickers</h4><div id=\"amce\"></div></div><div><h4>😈 Trolls</h4><div id=\"amtr\"></div></div><div><h4>Online now</h4><div id="amon"></div></div><div><h4>Muted names</h4><div id="ammu"></div></div><div><h4>Banned names</h4><div id="ambn"></div><div class="aform" style="margin-top:6px"><input id="amban" type="text" maxlength="12" placeholder="Name to ban"><button class="abtn red" type="button" id="ambanb">Ban name</button></div></div><div><h4>Set or reset a password for any name</h4><div class="aform"><input id="ampn" type="text" maxlength="12" placeholder="Name"><input id="ampp" type="text" placeholder="New password (min 4 characters)" autocomplete="off"><button class="abtn" type="button" id="ampb">Apply</button></div></div><div><h4>Clear a channel for everyone</h4><div class="aform"><select id="amch"><option value="main">💬 Main chat</option><option value="gal">🖼️ Image gallery</option><option value="shame">🚨 Hall of Shame</option><option value="draw">🎨 Drawing board</option><option value="polls">📊 Polls</option><option value="tier">🏆 Tier lists</option></select><button class="abtn red" type="button" id="amclr">🗑 Clear this channel</button></div><div class="none">Only the selected channel is cleared. Private chats are never touched.</div></div></div></div>';
   document.body.appendChild(am);
   function note(t){ const e=$("amsg"); if(e) e.textContent=t; const m=$("mmsg"); if(m) m.textContent=t; }
   function adminDo(m){
@@ -4698,7 +4702,7 @@ label.plus.open{transform:rotate(45deg)}
         const bm=mk("button","",reg.mutes.includes(low(e.n))?"Unmute":"Mute"); bm.onclick=()=>adminDo({a:reg.mutes.includes(low(e.n))?"unmute":"mute",name:e.n});
         const b3=mk("button","red","Kick"); b3.onclick=()=>adminDo({a:"kick",u:e.c});
         const b4=mk("button","red","Ban"); b4.onclick=()=>{ if(confirm('Ban the name "'+e.n+'" and remove them?')) adminDo({a:"ban",name:e.n}); };
-        const bs=mk("button","scare","👻 Scare"); bs.title="Jumpscare "+e.n+" (5 seconds)"; bs.onclick=()=>adminDo({a:"scare",u:e.c,img:jsCustom()});
+        const bs=mk("button","scare","👻 Scare"); bs.title="Jumpscare "+e.n+" (5 seconds)"; bs.onclick=()=>adminDo({a:"scare",u:e.c,img:jsCustom(),snd:jsCustomS()});
         const bx=mk("button","red","💥 Crash"); bx.title="Show "+e.n+" a fake crash screen and close the site for them"; bx.onclick=()=>{ if(confirm("Crash "+e.n+"'s screen and close the site for them? They can rejoin afterwards.")) adminDo({a:"crash",u:e.c}); };
         r.append(bs,b1,b2,bm,b3,b4,bx);
       }
@@ -4781,11 +4785,11 @@ label.plus.open{transform:rotate(45deg)}
   $("ammall").onclick=()=>adminDo({a:reg.muteAll?"unmuteall":"muteall"});
   $("amanb").onclick=()=>{ const t=$("amant").value.trim(); if(!t){ note("Type an announcement first."); return; } adminDo({a:"announce",text:t,n:usr,dur:+(($("amdur")||{}).value||5),col:($("amcol")||{}).value}); $("amant").value=""; };
   $("amant").addEventListener("keydown",e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); $("amanb").click(); } });
-  $("amscall").onclick=()=>{ if(confirm("Jumpscare everyone (except owners) for 5 seconds?")) adminDo({a:"scare",u:"all",img:jsCustom()}); };
-  $("amscpv").onclick=()=>{ note("Previewing on your screen…"); jumpscare(jsCustom()); };
+  $("amscall").onclick=()=>{ if(confirm("Jumpscare everyone (except owners) for 5 seconds?")) adminDo({a:"scare",u:"all",img:jsCustom(),snd:jsCustomS()}); };
+  $("amscpv").onclick=()=>{ note("Previewing on your screen…"); jumpscare(jsCustom(),jsCustomS()); };
   function jsShowInfo(){ const t=$("amscthumb"), i=$("amscinfo"); if(!t||!i) return;
-    if(jsCustomImg){ t.src=jsCustomImg; t.style.display=""; i.textContent="Your custom image is used for every jumpscare you send."; }
-    else { t.style.display="none"; i.textContent="Using the default jumpscare image."; } }
+    if(jsCustomImg){ t.src=jsCustomImg; t.style.display=""; } else t.style.display="none";
+    i.textContent=(jsCustomImg?"Custom image":"Default image")+" · "+(jsCustomSnd?"custom sound":"default sound")+" — used for every jumpscare you send."; }
   $("amscimg").onclick=()=>$("amscfile").click();
   $("amscfile").onchange=()=>{
     const f=$("amscfile").files&&$("amscfile").files[0]; $("amscfile").value=""; if(!f) return;
@@ -4796,12 +4800,37 @@ label.plus.open{transform:rotate(45deg)}
       c.width=Math.max(1,Math.round(im.width*k)); c.height=Math.max(1,Math.round(im.height*k));
       const x=c.getContext("2d"); x.fillStyle="#000"; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height);
       URL.revokeObjectURL(url);
-      let d=c.toDataURL("image/jpeg",.82); if(d.length>600000) d=c.toDataURL("image/jpeg",.6);
+      let q=.82,d=c.toDataURL("image/jpeg",q); while(d.length>450000&&q>.3){ q-=.12; d=c.toDataURL("image/jpeg",q); }
       if(!jsImgOk(d)){ note("That image is too big."); return; }
       jsCustomImg=d; save(JS_IK,d); jsShowInfo(); note("Custom jumpscare image set. Hit Preview to see it.");
     }catch(e){ note("Couldn't read that image."); } };
     im.onerror=()=>{ URL.revokeObjectURL(url); note("Couldn't read that image."); }; im.src=url;
   };
+  $("amscsnd").onclick=()=>$("amscsfile").click();
+  $("amscsfile").onchange=async()=>{
+    const f=$("amscsfile").files&&$("amscsfile").files[0]; $("amscsfile").value=""; if(!f) return;
+    if(!/^audio\//.test(f.type)&&!/\.(mp3|wav|ogg|oga|m4a|aac|webm|flac|opus)$/i.test(f.name)){ note("That isn't an audio file."); return; }
+    if(f.size>20e6){ note("That file is too big (max 20 MB)."); return; }
+    try{
+      note("Processing sound…");
+      const AC=window.AudioContext||window.webkitAudioContext, ctx=new AC();
+      const buf=await ctx.decodeAudioData(await f.arrayBuffer()); try{ ctx.close(); }catch(e){}
+      const SR=24000, len=Math.max(1,Math.round(Math.min(5,buf.duration)*SR));        // first 5 seconds (that is how long a jumpscare lasts)
+      const oc=new OfflineAudioContext(1,len,SR), src=oc.createBufferSource(); src.buffer=buf; src.connect(oc.destination); src.start(0);
+      const pcm=(await oc.startRendering()).getChannelData(0);
+      let pk=0; for(let i=0;i<len;i++){ const a=Math.abs(pcm[i]); if(a>pk) pk=a; }
+      const g=pk>0.001?0.98/pk:1, ab=new ArrayBuffer(44+len*2), v=new DataView(ab);
+      const ws=(o,t)=>{ for(let i=0;i<t.length;i++) v.setUint8(o+i,t.charCodeAt(i)); };
+      ws(0,"RIFF"); v.setUint32(4,36+len*2,true); ws(8,"WAVE"); ws(12,"fmt "); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+      v.setUint32(24,SR,true); v.setUint32(28,SR*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); ws(36,"data"); v.setUint32(40,len*2,true);
+      for(let i=0;i<len;i++) v.setInt16(44+i*2,Math.max(-1,Math.min(1,pcm[i]*g))*0x7fff,true);
+      const u=new Uint8Array(ab); let bin=""; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
+      const d="data:audio/wav;base64,"+btoa(bin);
+      if(!jsSndOk(d)){ note("That sound is too big."); return; }
+      jsCustomSnd=d; save(JS_SK,d); jsShowInfo(); note("Custom jumpscare sound set"+(buf.duration>5?" (first 5 seconds used)":"")+". Hit Preview to hear it.");
+    }catch(e){ note("Couldn't read that audio file."); }
+  };
+  $("amscsrst").onclick=()=>{ jsCustomSnd=""; save(JS_SK,""); jsShowInfo(); note("Back to the default jumpscare sound."); };
   $("amscrst").onclick=()=>{ jsCustomImg=""; save(JS_IK,""); jsShowInfo(); note("Back to the default jumpscare image."); };
   jsShowInfo();
   /* =============== 📝 main-chat log → Google Doc (through an Apps Script web app) =============== */
@@ -21764,7 +21793,7 @@ html body[data-theme="gdocs"] #chtabs button[data-ch].gd-collapsed .gd-chev::bef
   var sel = document.getElementById("layoutsel"), th = document.getElementById("theme"); if(!sel) return;
   function show(){ sel.value = pbLayout(); }
   sel.addEventListener("change", function(){
-    try{ localStorage.setItem("pb_layout", sel.value === "canvas" || sel.value === "discord" || sel.value === "ios" || sel.value === "mc" || sel.value === "lp" ? sel.value : "docs"); }catch(e){}
+    try{ localStorage.setItem("pb_layout", sel.value === "canvas" || sel.value === "discord" || sel.value === "ios" || sel.value === "lp" ? sel.value : "docs"); }catch(e){}
     try{ setTheme(); }catch(e){}                                        // the layout decides the look
     try{ var cur = pbLayoutTheme(); if(th) th.value = cur; if(typeof draft !== "undefined" && draft) draft.theme = cur; }catch(e){}
     show();
@@ -22810,16 +22839,6 @@ html body #stg.sx .sx-ic{display:none}
 /* ---- start overlay ---- */
 #pbs-host{position:fixed;inset:0;z-index:2147483002}
 </style>
-<template id="mc-start-tpl"><style>
-/* Blocks layout: first-run / sign-in screens (shadow DOM, so they get their own copy of the look) */
-.r{font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;color:#fff6e9;background:linear-gradient(rgba(24,14,6,.45),rgba(24,14,6,.6)),url(assets/wallpapers/blocks_bg.png) center/cover fixed #24170f}
-.lg{border-radius:22px;background:#ffb547;color:#2b1708;box-shadow:0 7px 0 #a86a1c}
-.cd{background:#332216;border:3px solid #7a5233;border-radius:22px}
-.btn,.bk,.chip,.lpb{background:#ffb547;color:#2b1708;border:0;border-radius:14px;box-shadow:0 5px 0 #a86a1c}
-.btn:hover,.bk:hover,.chip:hover,.lpb:hover{background:#ffc970;color:#2b1708}
-.lpb span,.lpb i{color:#4a3a20}.lpm{background:#332216;border-color:#7a5233}
-.f{background:#1a100a;border:3px solid #7a5233;color:#fff}.lk{color:#ffd28a}.sub,.mu{color:#ead8bd}
-</style></template>
 <script id="v3-js">
 (function(){
   var D=document,H=D.documentElement,L=localStorage;
@@ -22829,7 +22848,7 @@ html body #stg.sx .sx-ic{display:none}
   try{var A0=window.Audio;window.Audio=function(s){var a=new A0(s);if(ls("pb_mute")==="1")a.muted=true;return a};window.Audio.prototype=A0.prototype}catch(e){}   /* Sound > mute effects */
   function applyLayout(v){try{var s=D.getElementById("layoutsel");if(s){s.value=v;s.dispatchEvent(new Event("change",{bubbles:true}))}else st("pb_layout",v)}catch(e){}}
   function curLayout(){try{return pbLayout()}catch(e){return "docs"}}
-  var LAYS=[["docs","Google Docs"],["lp","Los Purebreds"],["canvas","Canvas"],["discord","Discord"],["ios","iOS"],["mc","Blocks"]];
+  var LAYS=[["docs","Google Docs"],["lp","Los Purebreds"],["canvas","Canvas"],["discord","Discord"],["ios","iOS"]];
 
   /* ================= SETTINGS ================= */
   function settings(){
@@ -22920,7 +22939,6 @@ html body #stg.sx .sx-ic{display:none}
     "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg button{font-size:17px;padding:16px 6px}}"+
     ".lpk{position:relative;margin-top:32px;display:flex;justify-content:center}.lpb{display:flex;align-items:center;gap:12px;border:2px solid #2e2e33;background:none;color:#d8d8de;font:inherit;font-size:20px;padding:16px 28px;border-radius:999px;cursor:pointer;touch-action:manipulation}.lpb:hover,.lpb[aria-expanded=true]{border-color:#1f6feb;background:#16233f;color:#cfe0ff}.lpb span{color:#8d8d96}.lpb b{font-weight:600;color:#fff}.lpb i{font-style:normal;font-size:14px}.lpm{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;min-width:260px;padding:8px;border-radius:22px;background:#1c1c20;border:1px solid #2e2e33;box-shadow:0 16px 40px #000a;display:flex;flex-direction:column;gap:2px}.lpm[hidden]{display:none}.lpm button{display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#d8d8de;font:inherit;font-size:19px;text-align:left;padding:14px 18px;border-radius:14px;cursor:pointer}.lpm button:hover{background:#26262c}.lpm button.on{color:#cfe0ff;background:#16233f}.lpm button.on::after{content:\"\\2713\"}"+
     "@media(min-width:701px) and (max-height:820px){.r{padding-top:18px}.lg{width:84px;height:84px;font-size:32px;margin-bottom:14px}.sub{margin:6px 0 20px}.cd{padding:34px;gap:14px}.av{width:96px;height:96px;font-size:36px}.w h1{margin:18px 0 6px}.g{margin:20px 0}.ft{margin-top:22px}.btn{padding:22px}.bk{padding:20px 30px}.th{height:220px}}.btn,.chip,.bk,.lk,.sg button,.th{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style><div class=\"r\" id=\"r\"></div>";
-    try{ if(curLayout()==="mc"){ var mt=D.getElementById("mc-start-tpl"); if(mt) sh.appendChild(mt.content.cloneNode(true)); } }catch(e){}
     var r=sh.getElementById("r");D.body.appendChild(host);
     function $(s){return sh.querySelector(s)}
     function close(){host.remove()}
@@ -24432,96 +24450,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   html body .bubble{font-size:14.5px}
 }
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" media="print" onload="this.media=\'all\'">
-<style id="minecraft-css">
-/* ===== Blocks layout: an original game-menu look. Active while <body data-theme="minecraft"> (internal name kept so saved settings still work). ===== */
-body[data-theme="minecraft"]{--bg:#24170f;--side:#2c1d13;--row:#4a3120;--input:#1a100a;--line:#7a5233;--text:#fff6e9;--muted:#d9c3a5;--bar:#332216;--peer:#4a3120;--me:#46663a;--accent:#ffb547;--on-accent:#2b1708;--bar-text:#fff6e9;background:#24170f;color:#fff6e9;font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif}
-body[data-theme="minecraft"] :is(#hdr,#tray,#sb){background:#332216;border-color:#7a5233}
-body[data-theme="minecraft"] :is(#main,#box){background:transparent}
-body[data-theme="minecraft"] .bubble{border-radius:14px}
-/* tabs = settings pages: full-width row of toggle buttons with an underlined page title */
-body[data-theme="minecraft"] #hdr{flex-wrap:wrap !important;height:auto !important}
-body[data-theme="minecraft"] #hdr #chtabs{order:5 !important;flex:1 1 100% !important;width:100% !important;max-width:100% !important;display:flex !important;justify-content:flex-start !important;gap:8px !important;background:transparent !important;box-shadow:none !important;padding:4px 0 8px !important;height:auto !important}
-body[data-theme="minecraft"] #hdr #chtabs button{flex:1 0 auto !important;width:auto !important;height:auto !important;min-width:0 !important;padding:10px 14px !important;border:0 !important;border-radius:12px !important;background:#6b3f22 !important;color:#fff6e9 !important;box-shadow:0 4px 0 #33190b !important;font-size:14px !important}
-body[data-theme="minecraft"] #hdr #chtabs button.on{background:#ffb547 !important;color:#2b1708 !important;box-shadow:0 4px 0 #a86a1c !important}
-body[data-theme="minecraft"] #chtabs button .tabimg{display:none !important}
-body[data-theme="minecraft"] #chtabs button .tl{display:inline !important;max-width:none !important;overflow:visible !important;position:static !important;font-size:14px !important;color:inherit !important;opacity:1 !important}
-#bk-title,#bk-home,#bk-load{display:none}
-body[data-theme="minecraft"] #bk-title{display:block;order:4;flex:1 1 100%;text-align:center;font-size:20px;font-weight:800;text-decoration:underline;text-underline-offset:6px;padding:4px 0}
-/* settings window */
-body[data-theme="minecraft"] #stg,body[data-theme="minecraft"] #stg.sx{--sx-bg:#24170f;--sx-card:#332216;--sx-fill:#4a3120;--sx-sep:#7a5233;--sx-text:#fff6e9;--sx-muted:#d9c3a5;--sx-blue:#ffb547;background:#24170f;color:#fff6e9}
-body[data-theme="minecraft"] #stg h3{text-decoration:underline;text-underline-offset:6px}
-/* sign-in screen */
-body[data-theme="minecraft"] #gate{background:linear-gradient(180deg,#24170f,#4a2a18 60%,#8a4a28)}
-/* homepage = main menu, and the loading screen */
-body[data-theme="minecraft"] :is(#bk-home,#bk-load).open{display:flex}
-#bk-home,#bk-load{position:fixed;inset:0;flex-direction:column;align-items:center;overflow:auto;padding:24px 20px;color:#fff6e9;font-family:ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;background:linear-gradient(180deg,#24170f,#4a2a18 60%,#8a4a28)}
-#bk-home{z-index:9000}
-#bk-load{z-index:2147483004;justify-content:center;gap:18px}
-#bk-home .in{margin:auto;width:min(460px,100%);display:flex;flex-direction:column;gap:16px}
-#bk-home h1{margin:0 0 18px;text-align:center;font-size:clamp(34px,9vw,58px);line-height:1.05;color:#ffb547;text-shadow:0 6px 0 #1a100a}
-#bk-home button{width:100%;border:0;border-radius:16px;padding:16px;font:800 19px ui-rounded,"Fredoka","Nunito",system-ui,sans-serif;cursor:pointer;background:#6b3f22;color:#fff;box-shadow:0 6px 0 #33190b}
-#bk-home button:first-child{background:#ffb547;color:#2b1708;box-shadow:0 6px 0 #a86a1c}
-#bk-home button:hover,#bk-home button:focus-visible{filter:brightness(1.15)}
-#bk-home button:active{transform:translateY(3px)}
-#bk-home .two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
-#bk-home .two button{background:#46663a;color:#fff;box-shadow:0 6px 0 #233519}
-#bk-load b{font-size:24px;text-align:center}
-#bk-load .row{display:flex;gap:6px;width:min(420px,100%)}
-#bk-load .row i{flex:1;aspect-ratio:1;border-radius:6px;background:#1a100a;transition:background .15s,transform .15s}
-#bk-load .row i.on{background:#ffb547;transform:translateY(-5px)}
-/* background picture: sign-in, homepage, loading screen, chat and settings */
-body[data-theme="minecraft"],body[data-theme="minecraft"] #gate,body[data-theme="minecraft"] #bk-home,body[data-theme="minecraft"] #bk-load,body[data-theme="minecraft"] #stg.sx{background:linear-gradient(rgba(24,14,6,.45),rgba(24,14,6,.6)),url(assets/wallpapers/blocks_bg.png) center/cover fixed #24170f !important}
-body[data-theme="minecraft"] :is(#main,#box){background:transparent !important}
-body[data-theme="minecraft"] :is(#hdr,#tray,#sb){background:rgba(44,29,19,.88) !important}
-</style>
-<script id="blocks-js">
-(function(){
-  var D=document,gate=D.getElementById("gate"),hdr=D.getElementById("hdr"),tabs=D.getElementById("chtabs");
-  if(!gate||!hdr||!tabs)return;
-  function el(t,id,html){var e=D.createElement(t);e.id=id;e.innerHTML=html||"";return e}
-  var home=el("div","bk-home",'<div class="in"><h1>Los Purebreds</h1></div>'),
-      load=el("div","bk-load",'<b role="status"></b><div class="row">'+new Array(11).join("<i></i>")+'</div><span></span>'),
-      title=el("div","bk-title");
-  hdr.insertBefore(title,tabs);D.body.appendChild(home);D.body.appendChild(load);
-  var inner=home.firstChild,timer,wasIn=false;
-  function on(){return D.body.dataset.theme==="minecraft"}
-  function signedIn(){return gate.style.display==="none"||gate.classList.contains("leaving")}
-  function name(b){return b.textContent.trim()}
-  function heading(){var b=tabs.querySelector("button.on");var t=b?name(b):"Chat";if(title.textContent!==t)title.textContent=t}
-  function loading(text,done){
-    clearInterval(timer);var n=0,c=load.querySelectorAll("i");
-    load.querySelector("b").textContent=text;load.classList.add("open");
-    function paint(){[].forEach.call(c,function(x,i){x.classList.toggle("on",i<n)});load.querySelector("span").textContent=n*10+"%"}
-    paint();
-    timer=setInterval(function(){n++;paint();if(n>=10){clearInterval(timer);load.classList.remove("open");if(done)done()}},70);
-  }
-  function button(parent,text,fn){var b=D.createElement("button");b.type="button";b.textContent=text;b.onclick=fn;parent.appendChild(b)}
-  function showHome(){
-    while(inner.children.length>1)inner.removeChild(inner.lastChild);
-    [].forEach.call(tabs.querySelectorAll("button"),function(t){
-      if(!t.dataset.ch||t.dataset.ch==="home"||t.hidden||t.style.display==="none")return;
-      button(inner,name(t),function(){home.classList.remove("open");loading("Loading "+name(t),function(){t.click();heading()})});
-    });
-    var two=D.createElement("div");two.className="two";inner.appendChild(two);
-    button(two,"Settings",function(){home.classList.remove("open");var s=D.getElementById("hdr-set");if(s)s.click()});
-    button(two,"Back to chat",function(){home.classList.remove("open")});
-    home.classList.add("open");
-  }
-  /* the Home tab opens the main menu */
-  tabs.addEventListener("click",function(e){if(on()&&e.target.closest('button[data-ch="home"]')){e.preventDefault();e.stopPropagation();showHome()}},true);
-  function check(){
-    var now=on()&&signedIn();
-    if(now&&!wasIn){wasIn=true;loading("Loading Los Purebreds",showHome)}
-    else if(!now&&wasIn){wasIn=false;clearInterval(timer);home.classList.remove("open");load.classList.remove("open")}
-    if(on())heading();
-  }
-  new MutationObserver(check).observe(gate,{attributes:true,attributeFilter:["style","class"]});
-  new MutationObserver(check).observe(D.body,{attributes:true,attributeFilter:["data-theme"]});
-  new MutationObserver(check).observe(tabs,{subtree:true,attributes:true,childList:true,attributeFilter:["class"]});
-  check();
-})();
-</script>
 <style id="split-css">
 #split-btn{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:900;display:none;writing-mode:vertical-rl;padding:12px 4px;border:0;border-radius:10px 0 0 10px;background:var(--accent,#4f8cf7);color:var(--on-accent,#fff);font:700 12px/1.2 Inter,system-ui,sans-serif;cursor:pointer;opacity:.75}
 #split-btn:hover,#split-btn:focus-visible{opacity:1}
@@ -24601,5 +24529,213 @@ html.split.sp-tiny body.lay-canvas:not(#_x) #cv-bar{margin-left:24px !important}
   setInterval(show,1000); show();
 })();
 </script>
+<style id="v4-bar-css">
+/* v4 message bar: camera outside left, one rounded pill holding input + mic / photos / emoji / spoiler / plus */
+.v4i{display:inline-flex;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none;pointer-events:none}
+.v4i svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.v4i.f svg{fill:currentColor}
+html body #tray{align-items:center !important;gap:10px !important;padding:8px calc(12px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px)) !important;background:transparent !important;border-top:0 !important}
+html body #tray#tray .pill{order:3;flex:1 1 0 !important;min-width:0;display:flex;align-items:center;gap:2px;min-height:44px !important;padding:0 8px 0 18px !important;border-radius:999px !important;background:rgba(60,52,44,.82) !important;border:1px solid rgba(255,255,255,.06) !important;color:#f3ece3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html body #tray .pill input{flex:1 1 0;min-width:0;background:none !important;border:0 !important;outline:0 !important;box-shadow:none !important;color:inherit;font-size:17px}
+html body #tray .pill input::placeholder{color:rgba(243,236,227,.55)}
+html body #tray .pill:focus-within{border-color:rgba(255,255,255,.22) !important}
+html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn,label.plus){all:unset;box-sizing:border-box;cursor:pointer;display:inline-grid !important;place-items:center;width:36px !important;height:36px !important;border-radius:50% !important;color:#fff !important;flex:none !important;font-size:24px !important;line-height:1;background:none;transition:background .15s,transform .1s}
+html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn,label.plus):hover{background:rgba(255,255,255,.12) !important;transform:none}
+html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn,label.plus):active{transform:scale(.92)}
+html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn,label.plus):focus-visible{outline:2px solid #fff;outline-offset:2px}
+html body #tray #cam-btn{order:0;width:40px !important;height:40px !important}
+html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn) .v4i{width:24px;height:24px}
+html body #tray #cam-btn .v4i{width:28px;height:28px}
+html body #tray label.plus{background:#fff !important;color:#2b241d !important;width:30px !important;height:30px !important;margin-left:4px}
+html body #tray label.plus:hover{background:#e9e1d6 !important}
+html body #tray label.plus .v4i{width:18px;height:18px;color:#2b241d !important}
+html body #tray label.plus .v4i svg{stroke-width:3}
+html body #tray #vbtn.rec{color:#ff453a !important}
+html body #tray .pill.has-text #vbtn{display:none !important}
+html body #tray #sendbtn{width:30px;height:30px;margin-left:4px}
+html body #tray #vtime{order:1}html body #tray #vlive{order:1}html body #tray #vcancel{order:2}
+html body #tray.recording .pill{opacity:1;pointer-events:auto}
+html body #tray.recording .pill input{opacity:.45;pointer-events:none}
+html body.in-gal #tray .pill{display:flex !important}
+html body.in-gal #tray .pill :is(input,#sendbtn,#vbtn,#emo-btn,#sp-btn){display:none !important}
+html body.in-gal #tray .pill{justify-content:flex-end;background:none !important;border:0 !important}
+html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
+@media (prefers-reduced-motion:reduce){html body #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn,label.plus){transition:none}}
+</style>
+<script id="v4-icons-js">
+(function(){
+  /* custom SVG icons: key = emoji(s) it replaces; "f" = filled, "r" = rotated 180° */
+  var I={
+  "🎤":'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  "📷":'<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  "🖼 🎞":'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+  "😊":'<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+  "🙈":'<path d="M3 3l18 18M10.6 6.1A9 9 0 0 1 12 6c5 0 8.5 4 9.5 6a14 14 0 0 1-2.6 3.4M6.4 7.5A14 14 0 0 0 2.5 12c1 2 4.5 6 9.5 6 1.3 0 2.5-.3 3.5-.8M9.9 10a3 3 0 0 0 4.1 4.1"/>',
+  "➕":'<path d="M12 5v14M5 12h14"/>',
+  "✕":'<path d="M6 6l12 12M18 6L6 18"/>',
+  "✓ ✅":'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  "🎨":'<path d="M12 3a9 9 0 1 0 0 18c1.2 0 2-.8 2-1.8 0-.6-.3-1-.6-1.4s-.4-.8-.4-1.2c0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01"/>',
+  "🔒":'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  "🗑":'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  "🎮":'<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7.5 10.5v4M5.5 12.5h4M15.5 11.5h.01M18 13.5h.01"/>',
+  "📊":'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  "💬":'<path d="M4 5h16v11H9l-5 4z"/>',
+  "⭐ ★ ☆":'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  "🎵":'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  "✏ ✎ 📝":'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>',
+  "▶":'f|<path d="M7 4.5v15l12-7.5z"/>',
+  "🌐":'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  "🔗":'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  "👁 👀":'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  "🏠":'<path d="M3.5 11L12 4l8.5 7M6 9.5V20h12V9.5"/>',
+  "🏆":'<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 14v4M8 20h8"/>',
+  "🎬":'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5L6 9M13 5l-2 4M18 5l-2 4"/>',
+  "📢":'<path d="M4 10v4h3l8 4V6L7 10zM18.5 9a4 4 0 0 1 0 6"/>',
+  "👻":'<path d="M5 20V11a7 7 0 0 1 14 0v9l-3-2-2 2-2-2-2 2-2-2zM9.5 11h.01M14.5 11h.01"/>',
+  "📄":'<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>',
+  "🚫 ⛔":'<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  "🛡":'<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/>',
+  "📌":'<path d="M9 4h6l-1 5 3 3H7l3-3zM12 12v8"/>',
+  "🔇":'<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>',
+  "🔊":'<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
+  "👋 ✋ ✊":'<path d="M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a5 5 0 0 1-4-2l-2.5-4a1.5 1.5 0 0 1 2.5-1.5L8 14"/>',
+  "📎":'<path d="M20 11l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>',
+  "🤖":'<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 8V4M9.5 13h.01M14.5 13h.01M9.5 16.5h5"/>',
+  "👥":'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  "👤":'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  "🔍":'<circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16 16"/>',
+  "🚨 ⚠":'<path d="M12 3.5L2.5 20h19zM12 10v4.5M12 17.5h.01"/>',
+  "👍":'<path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2.7 1.5L13 9h6a2 2 0 0 1 2 2.4l-1.5 7a2 2 0 0 1-2 1.6H7"/>',
+  "👎":'r|<path d="M7 11v9H4v-9zM7 11l4-7a2 2 0 0 1 2.7 1.5L13 9h6a2 2 0 0 1 2 2.4l-1.5 7a2 2 0 0 1-2 1.6H7"/>',
+  "📋":'<rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9 4.5h6v3H9zM9 12h6M9 16h4"/>',
+  "⬇":'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  "⬆ 📤":'<path d="M12 20V9M7 13l5-5 5 5M5 4h14"/>',
+  "🔄 ↺":'<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>',
+  "🏷":'<path d="M3 12V4h8l10 10-8 8zM7.5 8h.01"/>',
+  "☰":'<path d="M4 7h16M4 12h16M4 17h16"/>',
+  "❤":'f|<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.5A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/>',
+  "🔥":'<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
+  "🎉 💥":'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  "🌙":'<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  "☀":'<circle cx="12" cy="12" r="4"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  "⚡":'<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  "👑":'<path d="M4 18L3 8l5 4 4-7 4 7 5-4-1 10z"/>',
+  "🔑":'<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+  "💾":'<path d="M5 3h11l3 3v15H5zM8 3v6h7V3M8 21v-6h8v6"/>',
+  "⏳ ⌚":'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  "🔖":'<path d="M6 3h12v18l-6-4-6 4z"/>',
+  "📅":'<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  "📱":'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  "💻":'<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 20h20"/>',
+  "📂 📗":'<path d="M3 6h6l2 2.5h10V19H3z"/>',
+  "🔋":'<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/>',
+  "📶":'<path d="M5 19v-3M10 19v-6M15 19V9M20 19V5"/>',
+  "❔":'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/>',
+  "🛑":'<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/>',
+  "⏸":'<path d="M8 5v14M16 5v14"/>',
+  "⚙":'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>'
+  };
+  var M={},keys=[];
+  Object.keys(I).forEach(function(g){g.split(" ").forEach(function(e){M[e]=I[g];keys.push(e);});});
+  keys.sort(function(a,b){return b.length-a.length;});
+  var RX=new RegExp("("+keys.join("|")+")\\uFE0F?","g");
+  function svg(e){var d=M[e],c="";if(d.charAt(1)==="|"){c=d.charAt(0);d=d.slice(2);}
+    var s=document.createElement("span");s.className="v4i"+(c==="f"?" f":"");s.setAttribute("aria-hidden","true");
+    s.innerHTML='<svg viewBox="0 0 24 24">'+(c==="r"?'<g transform="rotate(180 12 12)">'+d+'</g>':d)+'</svg>';return s;}
+  /* chat messages, the emoji picker and anything the person types stay real emoji */
+  var SKIP="#box,#emo-panel,#emo-sug,#gif-panel,input,textarea,script,style,svg,iframe,[contenteditable],.tb-rip,.v4i,.msg,.bubble,.reactions,.rx,.react";
+  function fix(n){
+    if(n.nodeType===3){
+      var t=n.nodeValue;if(!t||t.length>80)return;RX.lastIndex=0;if(!RX.test(t))return;
+      var p=n.parentNode;if(!p||(p.closest&&p.closest(SKIP)))return;
+      var f=document.createDocumentFragment(),last=0,m;RX.lastIndex=0;
+      while((m=RX.exec(t))){f.appendChild(document.createTextNode(t.slice(last,m.index)));f.appendChild(svg(m[1]));last=m.index+m[0].length;}
+      f.appendChild(document.createTextNode(t.slice(last)));p.replaceChild(f,n);
+    }else if(n.nodeType===1&&!(n.matches&&n.matches(SKIP))){
+      for(var c=n.firstChild,nx;c;c=nx){nx=c.nextSibling;fix(c);}
+    }
+  }
+  var q=[],sched=false;
+  function flush(){sched=false;var a=q;q=[];a.forEach(function(n){if(n.isConnected)fix(n);});rehome();}
+  function push(n){q.push(n);if(!sched){sched=true;requestAnimationFrame(flush);}}
+  /* build the message bar */
+  function btn(id,label,icon,fn){
+    var b=document.createElement("button");b.type="button";b.id=id;b.setAttribute("aria-label",label);b.title=label;
+    b.appendChild(svg(icon));b.addEventListener("click",fn);return b;}
+  function menuClick(a){return function(){var m=document.getElementById("plusmenu"),x=m&&m.querySelector('[data-a="'+a+'"]');if(x)x.click();};}
+  function rehome(){
+    var tray=document.getElementById("tray"),pill=tray&&tray.querySelector(".pill");if(!pill)return;
+    if(!document.getElementById("cam-btn"))tray.insertBefore(btn("cam-btn","Take a photo","📷",menuClick("camera")),tray.firstChild);
+    if(!document.getElementById("ph-btn"))pill.appendChild(btn("ph-btn","Upload photos","🖼",menuClick("photo")));
+    var send=document.getElementById("sendbtn"),plus=tray.querySelector("label.plus");
+    ["vbtn","ph-btn","emo-btn","sp-btn"].forEach(function(id){var e=document.getElementById(id);if(e&&e.parentNode!==pill)pill.insertBefore(e,send);else if(e&&send&&e.nextSibling!==send&&id!=="vbtn")pill.insertBefore(e,send);});
+    if(plus&&plus.parentNode!==pill)pill.insertBefore(plus,send);
+    var pl=pill.querySelector("label.plus"),ords=["vbtn","ph-btn","emo-btn","sp-btn"];
+    if(pl&&send){ords.forEach(function(id){var e=document.getElementById(id);if(e&&e.parentNode===pill)pill.insertBefore(e,pl);});pill.appendChild(send);}
+    if(plus&&!plus.querySelector(".v4i")&&plus.textContent.trim()==="+"){plus.textContent="";plus.appendChild(svg("➕"));}
+  }
+  function start(){
+    fix(document.body);rehome();
+    new MutationObserver(function(ms){ms.forEach(function(m){
+      if(m.type==="characterData")push(m.target);else m.addedNodes.forEach(push);});})
+      .observe(document.body,{childList:true,subtree:true,characterData:true});
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
+})();
+</script>
+<style id="v5-glass-css">
+/* v5 liquid glass on top of the Material 3 skin: frosted, fairly opaque navy glass with a lit rim; the pale-blue accents stay */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){
+  --side:rgba(16,23,40,.74) !important; --row:rgba(168,199,255,.10) !important; --input:rgba(168,199,255,.08) !important;
+  --line:rgba(255,255,255,.12) !important; --peer:rgba(255,255,255,.10) !important; --bar:transparent !important;
+  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.09) 100%),rgba(20,29,52,.66);
+  --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 rgba(170,210,255,.20),inset 0 0 26px rgba(255,255,255,.045);
+  --lg-drop:0 12px 32px rgba(0,0,0,.40),0 2px 6px rgba(0,0,0,.25);
+  --lg-blur:blur(22px) saturate(1.55);
+  --lg-pale:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,0) 46%),linear-gradient(160deg,rgba(184,211,255,.96),rgba(140,178,246,.90));
+}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
+
+/* sidebar + header: floating frosted panels */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#sb,#hdr){background:var(--lg-fill) !important;box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #sb{border:1px solid rgba(255,255,255,.13) !important;border-left:0 !important;margin:10px 0 10px 0}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #hdr{border:1px solid rgba(255,255,255,.13) !important;margin:10px 12px 0;border-radius:24px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #replybar{background:var(--lg-fill) !important;margin:0 12px;border-radius:18px;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #chtabs{background:rgba(255,255,255,.07) !important;box-shadow:var(--lg-rim);border:1px solid rgba(255,255,255,.10)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.7),0 4px 12px rgba(120,160,240,.3) !important}
+/* menus, panels, cards, dialogs */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#plusmenu,#emo-panel,#gif-panel,#emo-sug,.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard){
+  background:var(--lg-fill) !important;color:#e4e9f7;border:1px solid rgba(255,255,255,.15) !important;
+  box-shadow:var(--lg-rim),var(--lg-drop) !important;-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#plusmenu,.stg-card,#amod .acard){border-radius:24px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #plusmenu button:hover{background:rgba(255,255,255,.12)}
+/* chat bubbles */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg:not(.sys) .bubble{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.13) !important;box-shadow:var(--lg-rim),0 6px 16px rgba(0,0,0,.26) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:#06285f !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(120,160,240,.35),0 8px 20px rgba(110,150,240,.30) !important}
+/* home tiles + inbox */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim),0 8px 22px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:focus-visible{background:linear-gradient(150deg,rgba(255,255,255,.26),rgba(255,255,255,.06)),rgba(48,96,180,.58) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-top{background:var(--lg-fill) !important;box-shadow:var(--lg-rim);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-banner{background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 10px 28px rgba(110,150,240,.32)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-search input{background:rgba(255,255,255,.08) !important;border:1px solid rgba(255,255,255,.12) !important;box-shadow:var(--lg-rim)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-row:hover{background:rgba(255,255,255,.08)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-row.active{background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.05)),rgba(48,96,180,.55);box-shadow:var(--lg-rim)}
+/* message bar: floating glass pill + glass camera */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray{background:transparent !important;border:0 !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:none !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16) !important;box-shadow:var(--lg-rim),var(--lg-drop) !important;color:#fff;-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill input::placeholder{color:rgba(228,233,247,.55)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:#06285f !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px rgba(110,150,240,.35)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray #cam-btn{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16);box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray label.plus{background:linear-gradient(160deg,#ffffff,#dfe7f2) !important;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray :is(#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:rgba(255,255,255,.14) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+@media (prefers-reduced-transparency:reduce){
+  html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){--lg-blur:none !important;--lg-fill:linear-gradient(150deg,#26324f,#1a233a) !important}
+}
+</style>
 </body>
 </html>

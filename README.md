@@ -28,6 +28,14 @@ The **Canvas** layout copies the school Canvas look: a dark navigation rail on t
 - Synergy and the **View Grades** button both open the Tier List. To point them somewhere else, change `SYNERGY_TAB` and `GRADES_TAB` at the top of `<script id="canvas-js">` in `source/index.html` (use a tab key such as `tier`, `games`, `polls`, `draw`, `gal` or `main`).
 - Until an owner edits the homepage icons, the Dashboard shows six cards: Chat Room, Games & Media, Drawing Board, Polls tab, Image gallery, Tier list. Once the owner edits them (✏️ Edit home), those icons are used everywhere.
 
+## Custom jumpscare image and sound (owners)
+
+Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each has its own reset). Any image or audio file works: the image is shrunk and the sound is converted to its first 5 seconds (mono WAV), so both stay under the 1 MB chat frame limit. They are saved on the owner's device and sent along with every jumpscare (Jumpscare everyone, a single person's Scare button, and Preview). Without a custom file the default `assets/jumpscare/` files are used.
+
+## Liquid glass (Los Purebreds layout)
+
+`<style id="v5-glass-css">` at the end of `source/index.html` turns the Los Purebreds layout into frosted, fairly opaque glass: sidebar, header, chat bubbles, home tiles, menus, dialogs and the message bar get a blurred backdrop, a lit rim and a soft shadow, on top of the animated wallpaper. It only applies to the Los Purebreds layout (Docs, Canvas and the others are untouched). To tune it, edit the `--lg-fill` (tint / opacity), `--lg-blur` (frost) and `--lg-rim` (edge light) variables at the top of that block. With "reduce transparency" turned on in the OS, the blur is dropped and the panels become solid.
+
 ## Start screens and Settings (3.0)
 
 All of this lives in `<style id="v3-css">` / `<script id="v3-js">` at the end of `source/index.html`.
@@ -320,11 +328,6 @@ What the ID is for: tracking an account to a device, and guarding the **saved-pa
 - **Saved login refused:** the device is told to type the password; it forgets the saved password.
 - **Lost ID:** an owner opens the Owner panel → 👥 Account log → **🔁 Reset an account's ID**; the person gets a new one at their next login.
 - Renames carry the ID along. Owners (unlocked with the owner key) are not checked.
-
-## Blocks layout
-
-Settings → Layout → **Blocks** (`pb_layout = mc`, `<body data-theme="minecraft">`; CSS in `<style id="minecraft-css">`, behaviour in `<script id="blocks-js">`). An original game-menu look: a main-menu homepage, a block progress loading screen, and tabs shown as settings-style pages.
-
 
 ## Canvas layout: private-message bar
 
