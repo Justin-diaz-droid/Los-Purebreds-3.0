@@ -699,7 +699,7 @@ function aiLimited(ip) {
   a.push(now); aiHits.set(ip, a); if (aiHits.size > 5000) aiHits.clear();
   return false;
 }
-// Pure AI (the Ctrl+M voice assistant) asks with style "pure": short answers that sound right when read aloud.
+// Pure AI (the hold-Tab voice assistant) asks with style "pure": short answers that sound right when read aloud.
 const PURE_SYSTEM = "You are Pure AI, the voice assistant of the Los Purebreds website. Reply in plain text without markdown, in one to three short sentences unless the person asks for more. Keep it friendly and suitable for all ages. You cannot browse the internet or control the website, so say so if asked, and say when you are unsure.";
 async function aiApi(request, env) {
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });

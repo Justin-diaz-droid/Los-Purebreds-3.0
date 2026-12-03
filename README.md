@@ -36,6 +36,20 @@ Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each
 
 `<style id="v5-glass-css">` at the end of `source/index.html` turns the Los Purebreds layout into frosted, fairly opaque glass: sidebar, header, chat bubbles, home tiles, menus, dialogs and the message bar get a blurred backdrop, a lit rim and a soft shadow, on top of the animated wallpaper. It only applies to the Los Purebreds layout (Docs, Canvas and the others are untouched). To tune it, edit the `--lg-fill` (tint / opacity), `--lg-blur` (frost) and `--lg-rim` (edge light) variables at the top of that block. With "reduce transparency" turned on in the OS, the blur is dropped and the panels become solid.
 
+## Pure AI (BETA): setup, voices and Settings
+
+All of it lives in `<script id="pureai-js">` and `<script id="pureai-settings-js">` in `source/index.html`.
+
+- **Setup sheet** (3 screens: welcome, voice, hands-free). It opens the first time Pure AI is opened on a device. Only **Done** marks it as set up (`pb_pureai_cfg.setup`); after **Not now**, opening Pure AI (including holding Tab) shows setup again. The page behind it is blurred. Settings → Pure AI (BETA) → **Run setup again** shows it again. It is drawn in its own shadow root, so site CSS can't change it.
+- **Voices.** Pure AI uses the voices your browser or OS provides (`speechSynthesis`), so what you can pick depends on the device. The accent menu lists only accents the device has (American, British, Australian, Canadian, Irish, Indian, South African, New Zealand). Eight colour dots = eight voices for that accent; if the device has fewer than eight, the extra dots reuse a voice at a different pitch (`PITCHES`). Novelty Apple voices (Bubbles, Zarvox, ...) are hidden (`NOVELTY`).
+- **Pace** sets the speaking rate. **Expressivity** varies pitch and pace sentence by sentence (questions lift, exclamations speed up); at 0 the voice is flat. Browsers can't change a voice's real expressiveness, so this is done per sentence.
+- **Settings → Pure AI (BETA)** (page registered in `PAGES` in `<script id="sx-js">`): voice picker, Read answers aloud, "Hey Pure AI" wake word, opening sound, Hold Tab to open, Run setup again, Open Pure AI. These save right away and never show the unsaved-changes bar (their control ids start with `pa-`, see the dirty check in `<script id="v3-js">`).
+- **Tabs and messages.** Pure AI detects the open tab, summarizes the text on screen (switch: **Summarize tabs automatically**) and follows you when you change tabs. Private messages are only sent after you tap **Summarize tab**; Settings and hidden spoilers are never read. The hover/tap menu of each text message and voice transcript has a Pure‑AI button that summarizes it and lets you ask follow-up questions.
+- **Quick buttons.** **Catch me up** (public rooms since your last visit, time kept in `pb_pureai_seen`; first time: the last day). On a message: **Explain**, **Translate**, **Make a reply** (suggestions go in the message box, never sent for you). With a draft typed: **Fix spelling**, **Friendlier**, **Shorter**.
+- Saved on this device only: `pb_pureai_cfg` (JSON: `setup`, `accent`, `v`, `pace`, `expr`, `chime`, `tab`), plus the older `pb_pureai_voice` and `pb_pureai_wake`.
+- **Floating button** (touch screens only, `(hover:none)` or `(pointer:coarse)`): a small Pure AI logo button. Tap opens Pure AI, drag moves it (it snaps to the nearest side and the spot is saved in `pb_pureai_fab`). It hides while Pure AI or the setup sheet is open, and glows faster while Pure AI listens, thinks or speaks. The logo itself (`assets/pure_ai_logo.svg`) animates on its own. Turn it off in Settings → Pure AI (BETA) → Floating button (`pb_pureai_cfg.fab`).
+- `window.__pureAIVoice` exposes the voice engine (`say`, `sample`, `dots`, `setup`, ...) if you want to reuse it elsewhere.
+
 ## Start screens and Settings (3.0)
 
 All of this lives in `<style id="v3-css">` / `<script id="v3-js">` at the end of `source/index.html`.
