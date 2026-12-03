@@ -17426,6 +17426,123 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 })();
 </script>
 
+<script id="pureai-js">
+/* ---------- Pure AI: press Ctrl+M anywhere in the chat. Talk or type; it answers through the Worker's /api/ai (Cloudflare Workers AI). ---------- */
+(function(){
+  const D = document, WORKER = "https://purebred-chat.226739.workers.dev";
+  const API = (/\.workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? "" : WORKER) + "/api/ai";
+  const LOGO = "assets/pure_ai_logo.svg";                    // placeholder logo: replace this file to change it
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const st = D.createElement("style");
+  st.textContent = `
+#pureai{position:fixed;left:50%;bottom:22px;z-index:2147483000;width:min(520px,calc(100vw - 24px));transform:translate(-50%,24px) scale(.94);opacity:0;visibility:hidden;transition:.32s cubic-bezier(.2,1.2,.4,1);font-family:Inter,system-ui,sans-serif;color:#fff}
+#pureai.open{transform:translate(-50%,0) scale(1);opacity:1;visibility:visible}
+#pureai .pa-glass{position:relative;overflow:hidden;border-radius:44px;padding:18px 18px 14px;background:radial-gradient(120% 70% at 50% 105%,rgba(255,255,255,.20),transparent 55%),rgba(4,5,9,.84);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10),inset 0 -10px 24px -12px rgba(255,255,255,.45),inset 0 14px 30px -22px rgba(190,215,255,.6),0 24px 60px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6)}
+#pureai .pa-wave{position:absolute;left:-10%;right:-10%;top:34px;height:64px;pointer-events:none;filter:blur(9px);opacity:.5}
+#pureai .pa-wave i{position:absolute;inset:18px 0;border-radius:50%;background:linear-gradient(90deg,transparent 6%,#4aa8ff 24%,#7dffd0 38%,#fff1c4 52%,#ffae7a 66%,#c58cff 80%,transparent 94%);mix-blend-mode:screen;animation:paw 5s ease-in-out infinite}
+#pureai .pa-wave i+i{animation-duration:3.4s;animation-direction:reverse;opacity:.7}
+@keyframes paw{0%,100%{transform:translateY(-6px) rotate(-3deg) scaleY(.5)}50%{transform:translateY(6px) rotate(3deg) scaleY(1)}}
+#pureai[data-s="listening"] .pa-wave,#pureai[data-s="speaking"] .pa-wave{opacity:1}
+#pureai[data-s="listening"] .pa-wave i,#pureai[data-s="speaking"] .pa-wave i{animation-duration:1.1s}
+#pureai[data-s="thinking"] .pa-wave{opacity:.85}
+#pureai[data-s="thinking"] .pa-wave i{animation-duration:1.8s}
+#pureai .pa-top,#pureai .pa-row{position:relative;display:flex;align-items:center;gap:10px}
+#pureai .pa-top img{width:36px;height:36px}
+#pureai .pa-top b{font-size:16px}
+#pureai .pa-top span{font-size:12px;opacity:.65;margin-right:auto}
+#pureai button{border:0;cursor:pointer;color:#fff;background:rgba(255,255,255,.10);border-radius:999px;min-width:38px;height:38px;font:inherit;font-size:15px;padding:0 10px}
+#pureai button:hover{background:rgba(255,255,255,.2)}
+#pureai button.on{background:#fff;color:#000}
+#pureai .pa-out{position:relative;min-height:66px;max-height:38vh;overflow-y:auto;margin:14px 6px 12px;text-align:center;font-size:17px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;text-shadow:0 1px 8px #000}
+#pureai .pa-q{font-size:13px;opacity:.65;margin-bottom:6px}
+#pureai input{flex:1;min-width:0;height:40px;border-radius:999px;border:0;outline:0;background:rgba(255,255,255,.10);color:#fff;padding:0 16px;font:inherit;font-size:15px}
+#pureai input:focus{background:rgba(255,255,255,.16)}
+@media (prefers-reduced-motion:reduce){#pureai,#pureai .pa-wave i{animation:none !important;transition:none}}`;
+  D.head.appendChild(st);
+  const box = D.createElement("div"); box.id = "pureai"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Pure AI");
+  box.innerHTML = '<div class="pa-glass"><div class="pa-wave"><i></i><i></i></div><div class="pa-top"><img alt=""><b>Pure AI</b><span></span><button type="button" data-a="voice" title="Read answers aloud">🔊</button><button type="button" data-a="new" title="Forget this conversation">New</button><button type="button" data-a="x" title="Close (Esc)">✕</button></div><div class="pa-out" aria-live="polite"><div class="pa-q"></div><div class="pa-a"></div></div><form class="pa-row"><button type="button" data-a="mic" title="Talk">🎙️</button><input maxlength="2000" placeholder="Ask Pure AI…" autocomplete="off" aria-label="Ask Pure AI"><button type="submit" title="Send">↑</button></form></div>';
+  D.body.appendChild(box);
+  const q = s => box.querySelector(s), inp = q("input"), qEl = q(".pa-q"), aEl = q(".pa-a"), status = q(".pa-top span"), micB = q('[data-a="mic"]'), vB = q('[data-a="voice"]');
+  q("img").src = LOGO;
+  let history = [], ctl = null, rec = null, voice = true, run = 0;
+  try { voice = localStorage.getItem("pb_pureai_voice") !== "0"; } catch(e){}
+  vB.classList.toggle("on", voice);
+  const state = (s, t) => { box.dataset.s = s; status.textContent = t || ""; };
+  const idle = () => state("idle", "Ctrl+M or Esc to close");
+  const quiet = () => { try { speechSynthesis.cancel(); } catch(e){} };
+  function stopMic(){ const r = rec; rec = null; micB.classList.remove("on"); if(r){ r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch(e){} } }
+  function stopAll(){ run++; stopMic(); quiet(); if(ctl){ ctl.abort(); ctl = null; } }
+  function listen(){
+    if(!SR){ idle(); aEl.textContent = "This browser can't listen. Type your question instead."; inp.focus(); return; }
+    stopAll(); const r = new SR(); rec = r; let heard = "", failed = "";
+    r.lang = navigator.language || "en-US"; r.interimResults = true; r.continuous = false;
+    r.onresult = e => { heard = Array.from(e.results).map(x => x[0].transcript).join(""); qEl.textContent = ""; aEl.textContent = heard; };
+    r.onerror = e => { failed = e.error; };
+    r.onend = () => {
+      rec = null; micB.classList.remove("on"); idle();
+      if(heard.trim()) return ask(heard, true);
+      aEl.textContent = failed === "not-allowed" || failed === "service-not-allowed" ? "The microphone is blocked. Allow it, or type instead." : failed === "network" ? "Voice isn't reachable on this network. Type instead." : "I didn't catch that. Tap the mic or type.";
+      inp.focus();
+    };
+    try { r.start(); micB.classList.add("on"); state("listening", "Listening…"); qEl.textContent = ""; aEl.textContent = "What can I help with?"; inp.focus(); }
+    catch(e){ rec = null; idle(); inp.focus(); }
+  }
+  const piece = j => !j ? "" : typeof j.response === "string" ? j.response : j.choices && j.choices[0] ? ((j.choices[0].delta || j.choices[0].message || {}).content || "") : j.type === "response.output_text.delta" ? String(j.delta || "") : "";
+  async function request(model, signal, show){
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, style: "pure", messages: history.slice(-10) }), signal });
+    if(!r.ok){ const j = await r.json().catch(() => ({})); const e = new Error(j.error || "Pure AI isn't available right now."); e.status = r.status; throw e; }
+    if(!/event-stream/.test(r.headers.get("content-type") || "")) return piece(await r.json());
+    const rd = r.body.getReader(), td = new TextDecoder(); let buf = "", out = "";
+    for(;;){
+      const { done, value } = await rd.read(); buf += done ? "\n" : td.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for(const l of lines){ if(l.indexOf("data:") !== 0) continue; try { const t = piece(JSON.parse(l.slice(5))); if(t){ out += t; show(out); } } catch(e){} }
+      if(done) return out;
+    }
+  }
+  async function ask(text, spoken){
+    text = String(text).trim(); if(!text) return;
+    stopAll(); const my = run; ctl = new AbortController();
+    history.push({ role: "user", content: text }); qEl.textContent = text; aEl.textContent = "…"; inp.value = ""; state("thinking", "Thinking…");
+    const show = t => { if(my === run) aEl.textContent = t; };
+    try {
+      let out = "";
+      try { out = await request("gptoss", ctl.signal, show); } catch(e){ if(e.name === "AbortError" || e.status === 429) throw e; }
+      if(!out.trim() && my === run) out = await request("smart", ctl.signal, show);     // backup model
+      if(my !== run) return;
+      if(!out.trim()) throw new Error("No answer came back. The free daily limit may be used up.");
+      out = out.trim(); show(out); history.push({ role: "assistant", content: out }); idle();
+      if(voice && spoken && window.speechSynthesis){
+        const u = new SpeechSynthesisUtterance(out.slice(0, 600)); u.onend = u.onerror = () => { if(my === run) idle(); };
+        state("speaking", "Speaking…"); speechSynthesis.speak(u);
+      }
+    } catch(e){
+      if(my !== run) return;
+      history.pop(); idle(); show(e instanceof TypeError ? "I can't reach the AI. Check your connection." : e.message);
+    }
+  }
+  const isOpen = () => box.classList.contains("open");
+  let back = null;
+  function open(){ const g = D.getElementById("gate"); if(g && getComputedStyle(g).display !== "none") return; back = D.activeElement; box.classList.add("open"); listen(); }
+  function close(){ stopAll(); idle(); box.classList.remove("open"); inp.blur(); try { if(back && back.focus) back.focus(); } catch(e){} }
+  window.__pureAI = () => isOpen() ? close() : open();
+  D.addEventListener("keydown", e => {
+    if(e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === "KeyM" || String(e.key).toLowerCase() === "m")){ e.preventDefault(); e.stopPropagation(); if(!e.repeat) window.__pureAI(); }
+    else if(e.key === "Escape" && isOpen()){ e.preventDefault(); e.stopPropagation(); close(); }
+  }, true);
+  box.addEventListener("keydown", e => e.stopPropagation());
+  q("form").onsubmit = e => { e.preventDefault(); ask(inp.value, false); };
+  inp.addEventListener("input", () => { if(rec){ stopMic(); idle(); } });     // typing takes over from the mic
+  box.addEventListener("click", e => {
+    const b = e.target.closest("button[data-a]"); if(!b) return; const a = b.dataset.a;
+    if(a === "x") close();
+    else if(a === "mic"){ if(rec) rec.stop(); else listen(); }
+    else if(a === "new"){ stopAll(); history = []; qEl.textContent = ""; aEl.textContent = "Fresh start. Ask me anything."; idle(); inp.focus(); }
+    else if(a === "voice"){ voice = !voice; vB.classList.toggle("on", voice); if(!voice){ quiet(); idle(); } try { localStorage.setItem("pb_pureai_voice", voice ? "1" : "0"); } catch(err){} }
+  });
+  idle();
+})();
+</script>
 <script id="mailbox">
 /* ---------- cloud mailbox: lets people who were offline catch up even when nobody who saw the messages is online ----------
    Public chat only (DMs and group chats stay peer-to-peer). Everything is encrypted with a key derived from the room code

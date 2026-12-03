@@ -699,6 +699,8 @@ function aiLimited(ip) {
   a.push(now); aiHits.set(ip, a); if (aiHits.size > 5000) aiHits.clear();
   return false;
 }
+// Pure AI (the Ctrl+M voice assistant) asks with style "pure": short answers that sound right when read aloud.
+const PURE_SYSTEM = "You are Pure AI, the voice assistant of the Los Purebreds website. Reply in plain text without markdown, in one to three short sentences unless the person asks for more. Keep it friendly and suitable for all ages. You cannot browse the internet or control the website, so say so if asked, and say when you are unsure.";
 async function aiApi(request, env) {
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   const NOAI = "The AI isn't set up on this Worker yet. Add the AI binding in wrangler.jsonc and redeploy.";
@@ -715,7 +717,7 @@ async function aiApi(request, env) {
   const sse = { ...CORS, "content-type": "text/event-stream", "cache-control": "no-store" };
   try {
     if (!env.AI) return J({ error: NOAI }, 503);
-    const out = await env.AI.run((AI_MODELS[pickId] || AI_MODELS.fast).cf, { messages: [{ role: "system", content: AI_SYSTEM }, ...msgs], max_tokens: 2048, stream: true });
+    const out = await env.AI.run((AI_MODELS[pickId] || AI_MODELS.fast).cf, { messages: [{ role: "system", content: body.style === "pure" ? PURE_SYSTEM : AI_SYSTEM }, ...msgs], max_tokens: 2048, stream: true });
     if (out && typeof out.getReader === "function") return new Response(out, { headers: sse });
     return J({ response: String((out && out.response) || "") });
   } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }
