@@ -1496,7 +1496,7 @@ function pvHTML(){
     '<div class="row-ch active"><div class="av-sb lp"></div><div><b style="font-size:15px">Los Purebreds</b><br><span id="chname" class="csub"></span></div></div>' +
     '<div class="row-ch"><div class="av-sb" style="font-size:18px">🖼️</div><div><b style="font-size:15px">Image Gallery</b><br><span class="csub">Photos only</span></div></div></div>' +
     '<div class="stg-sb"><div id="youare"></div></div></div>' +
-    '<div id="main"><div id="hdrwrap"><div id="hdr"><span id="status">Online — 2 connected</span>' +
+    '<div id="main"><div id="hdrwrap"><div id="hdr"><span id="status"></span>' +
     '<div id="chtabs"><button type="button" class="on">💬 Chat</button><button type="button">🖼️ Image Gallery</button></div><div id="online"></div></div></div>' +
     '<div id="box"></div><div id="typing"></div>' +
     '<div id="tray"><label class="plus">+</label><span id="emo-btn">😊</span><div class="pill"><input type="text" id="inp" disabled><button id="sendbtn" type="button">' + svg + '</button></div></div></div>' +
@@ -1599,7 +1599,7 @@ function drawPreview(){
 }
 
 /* ---------- networking (host relays to everyone) ---------- */
-function setStatus(t){ $("status").textContent = t; }
+function setStatus(t){ $("status").textContent = /^Online \u2014 \d+ connected$/.test(t) ? "" : t; }   // the "Users Online, N" pill already shows this, so a second online count is not shown
 function ready(){ $("inp").disabled = false; $("fi").disabled = false; }
 
 function connect(){
@@ -3796,6 +3796,24 @@ label.plus.open{transform:rotate(45deg)}
   const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&(+e.ts>0||!!e.o);
   let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); }catch(e){}
   const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
+  /* =============== pending accounts: a NEW account (a name with no password yet) must be approved by an owner, even for people who know the room code =============== */
+  // Existing accounts log in exactly as before. Only creating one is held back: the host keeps the request (name + the hash of the password they chose),
+  // owners get the list (owners only, never mods or members) and press Approve or Deny in the Owner panel. Approving creates the account with the password
+  // the person picked, so they just join again with the same name + password. Requests expire after 14 days. Owners keep a copy (pb_pend) so a new host can carry on.
+  const PEND_MAX=50, PEND_TTL=14*86400000;
+  const pendOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&typeof e.v==="string"&&HEX.test(e.v)&&+e.ts>0&&Date.now()-e.ts<PEND_TTL;
+  const pendClean=a=>(Array.isArray(a)?a:[]).filter(pendOk).map(e=>({n:String(e.n),d:String(e.d||e.n).slice(0,12),v:e.v,ts:+e.ts})).slice(0,PEND_MAX);
+  let pend=[]; try{ pend=pendClean(JSON.parse(load("pb_pend","[]"))); }catch(e){ pend=[]; }
+  const savePend=()=>save("pb_pend",JSON.stringify(pend));
+  const pendFor=l=>pend.find(e=>e.n===l);
+  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); const m={t:"PN",i:newId(),list:pend}; (only?[only]:conns.filter(c=>c.ok2&&c.admin)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners only, never broadcast
+  function dropPend(l){ const n=pend.length; pend=pend.filter(e=>e.n!==l); if(pend.length!==n){ savePend(); return true; } return false; }
+  function addPend(l,shown,v){
+    pend=pendClean(pend); pend.push({n:l,d:String(shown||l).trim().slice(0,12),v,ts:Date.now()}); savePend(); pushPend();
+    const t="📝 "+String(shown||l).trim().slice(0,12)+" wants to create an account. Open the Owner panel to approve or deny it.";
+    conns.forEach(c=>{ if(c.ok2&&c.admin){ try{ c.send({t:"E",i:newId(),msg:t}); }catch(e){} } });
+    if(adminMode){ try{ sys(t); }catch(e){} }
+  }
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
   // Accounts that existed before the tracker (no creation date known) get an entry too, so every account can be tracked, not just new ones.
@@ -3804,7 +3822,7 @@ label.plus.open{transform:rotate(45deg)}
     if(ch){ if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); } }
   function seenAcc(name,shown){ if(!isHost) return; const n=low(name); const e=n&&accLog.find(x=>x.n===n); if(!e) return; e.ls=Date.now(); e.d=String(shown||name).trim().slice(0,12); saveAcc(); }
   function pushAccLog(only){ if(!isHost) return; backfillAcc(); const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
-  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now(),o:0,ls:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
+  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; if(dropPend(n)) pushPend(); accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now(),o:0,ls:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
   window.__pbMuted=(n,conn)=>{ if(conn?conn.admin:adminMode) return false; return reg.muteAll||reg.mutes.includes(low(n)); };   // lets the drawing board respect owner mutes
 
   const clT=l=>isRoomCh(l.ch)?0:l.ch==="gal"?reg.clg:l.ch==="shame"?reg.cls:l.ch==="polls"?reg.clp:reg.clr, clMin=()=>Math.min(reg.clr,reg.clg,reg.cls,reg.clp);
@@ -3857,7 +3875,10 @@ label.plus.open{transform:rotate(45deg)}
     const v=own(reg.acc,l); if(v&&hVer(String(hh||""))!==v) return "password";
     if(!v){                                     // no password on this name yet: they must create one now
       if(!HEX.test(String(hh||""))) return "setpw";
-      reg.acc[l]=hVer(String(hh)); logAcc(l,nm); commit();
+      const pv=hVer(String(hh)), pe=pendFor(l);        // a new account is never created here: an owner has to approve it
+      if(pe) return pe.v===pv?"pending":"pendtaken";
+      if(pend.length>=PEND_MAX) return "pendfull";
+      addPend(l,nm,pv); return "pending";
     }
     const av=own(reg.aid,l);
     if(!av || aidHash(normAid(conn.xid))!==av){
@@ -3882,6 +3903,7 @@ label.plus.open{transform:rotate(45deg)}
     const cur=own(reg.acc,l);
     if(cur && !f.admin && hVer(String(m.a||""))!==cur) return reply(false,"Wrong current password.");
     if(!f.admin && reg.bans.includes(l)) return reply(false,"That name is banned.");
+    if(!cur && !f.admin) return reply(false,"New accounts have to be approved by an owner.");
     if(m.v===""){ return reply(false,"Every name needs a password — set a new one instead of removing it."); }
     else if(HEX.test(String(m.v||""))){ if(!cur) logAcc(l,m.n); reg.acc[l]=m.v; }
     else return reply(false,"Invalid password.");
@@ -3932,6 +3954,16 @@ label.plus.open{transform:rotate(45deg)}
       if(c0&&ol!==nl){ if(own(reg.acc,nl)) return say("That name already belongs to someone with a password."); delete reg.acc[ol]; reg.acc[nl]=c0; moveName(ol,nl); commit(); }
       if(m.u===uid) applyRename(nn); else { const c=conn(m.u); c.allow=nl; c.send({t:"Z",i:newId(),n:nn}); }
       say(old+" is now "+nn+".");
+    }
+    else if(m.a==="pendok"){
+      const l=low(m.name), e=pendFor(l); if(!e) return say("That request is already gone.");
+      if(own(reg.acc,l)){ dropPend(l); pushPend(); return say('"'+e.d+'" already has an account.'); }
+      if(reg.bans.includes(l)){ dropPend(l); pushPend(); return say('"'+e.d+'" is banned, so the request was removed.'); }
+      reg.acc[l]=e.v; logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
+    }
+    else if(m.a==="penddeny"){
+      const l=low(m.name), e=pendFor(l); if(!e) return say("That request is already gone.");
+      dropPend(l); pushPend(); say('Denied "'+e.d+'". The name is free again.');
     }
     else if(m.a==="resetaid"){
       const l=low(m.name); if(!l) return say("Type a name first.");
@@ -4280,7 +4312,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(usr), v=own(reg.acc,l);
       if(v){ if(hVer(myPwH)!==v){ leaveRoom("That name is protected — enter its password."); return; } }
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
-      else { reg.acc[l]=hVer(myPwH); logAcc(l,usr); commit(); }
+      else { leaveRoom("New accounts have to be approved by an owner, and nobody who can approve it is connected yet. Ask an owner to join the room first, then try again."); return; }
       const av=own(reg.aid,l);
       if(!av || aidHash(normAid(aidNow()))!==av){
         if(av && myPwSaved){ myPwH=""; save("pb_pwh",""); save("chat_pwh",""); leaveRoom("That name is protected — enter its password."); return; }   // saved / auto login without this account's ID
@@ -4328,7 +4360,7 @@ label.plus.open{transform:rotate(45deg)}
         if(d.k===ADMIN_KEY) from.admin=true;
         if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s;
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); pushPend(from); } }
       }
       else if(!from.ok2) return;
       else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
@@ -4367,10 +4399,11 @@ label.plus.open{transform:rotate(45deg)}
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
       if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
+      if(d.t==="PN"){ if(adminMode&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); try{ window.__pbPendRefresh(); }catch(e){} } return; }
       if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
-        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
+        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":why==="pending"?"Your new account is waiting for an owner to approve it. Once they do, join again with the same name and password.":why==="pendtaken"?"Someone already asked for an account with that name and it is waiting for an owner. Pick a different name.":why==="pendfull"?"Too many account requests are waiting right now. Ask an owner to clear them, then try again.":"That name is protected — enter its password."); return;
       }
       if(d.t==="Z"){ if(typeof d.n==="string") applyRename(d.n); return; }
       if(d.t==="E"){ note(String(d.msg||"").slice(0,200)); sys(String(d.msg||"").slice(0,200)); return; }
@@ -4707,7 +4740,7 @@ label.plus.open{transform:rotate(45deg)}
   function mk(tag,cls,txt){ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; }
   function renderAdminLists(){
     if(!$("amod")||!$("amod").classList.contains("open")) return;
-    renderMods(); try{ renderBL(); }catch(e){}
+    renderMods(); try{ renderBL(); }catch(e){} try{ window.__pbPendRefresh&&window.__pbPendRefresh(); }catch(e){}
     $("ammall").textContent=reg.muteAll?"🔊 Unmute everyone":"🔇 Mute everyone (except owners)";
     const on=$("amon"); on.replaceChildren();
     (lastRoster||[]).forEach(e=>{
@@ -4991,6 +5024,25 @@ label.plus.open{transform:rotate(45deg)}
     addBtn($("amb")); addBtn($("mmb"));
     { const ow=$("amb")&&$("amb").firstChild; if(ow){ const rb=mk("button","abtn","🔁 Reset an account's ID"); rb.type="button"; rb.style.marginTop="6px"; rb.title="For someone who lost their Account ID";
         rb.onclick=()=>{ const n=prompt("Whose Account ID should be reset? Type the account name.\nThey get a new ID the next time they log in with their password."); if(n&&n.trim()) adminDo({a:"resetaid",name:n.trim()}); }; ow.appendChild(rb); } }
+  })();
+
+  /* ---- Owner panel: pending account requests ---- */
+  (function(){
+    const box=$("amb"); if(!box) return;
+    const w=mk("div"), h=mk("h4","","📝 Pending accounts"), list=mk("div"); list.id="ampend"; w.append(h,list); box.insertBefore(w,box.firstChild);
+    window.__pbPendRefresh=function(){
+      if(!adminMode&&!isHost) return;
+      pend=pendClean(pend);
+      h.textContent="📝 Pending accounts"+(pend.length?" ("+pend.length+")":"");
+      if(!pend.length){ list.replaceChildren(mk("div","none","No one is waiting for an account.")); return; }
+      list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
+        const r=mk("div","arow"); r.append(mk("span","an",e.d+" · "+new Date(e.ts).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})));
+        const ok=mk("button","","Approve"), no=mk("button","red","Deny"); ok.type=no.type="button";
+        ok.onclick=()=>adminDo({a:"pendok",name:e.n}); no.onclick=()=>adminDo({a:"penddeny",name:e.n});
+        r.append(ok,no); return r;
+      }));
+    };
+    window.__pbPendRefresh();
   })();
 
   /* =============== OWNER / MOD tags (+ hide in settings) =============== */
@@ -24888,7 +24940,7 @@ html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size
 .v4i{align-items:center;justify-content:center;vertical-align:middle}
 .v4i svg{margin:auto}
 /* top-bar tabs: every tab is the same width, so the icons are evenly spaced instead of following the label lengths */
-html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.ct-plus):not(#_x):not(#_y){min-width:88px;align-items:center;justify-content:flex-start;text-align:center}
+html[data-lay="lp"]:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.ct-plus):not(#_x):not(#_y){min-width:88px;align-items:center;justify-content:flex-start;text-align:center}
 .ib-host{position:relative}
 .ib-host .ib-hide{position:absolute;top:4px;right:6px;z-index:3;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#d8d8e0;cursor:pointer}
 .ib-host .ib-hide:hover{background:rgba(255,255,255,.2);color:#fff}
@@ -25136,10 +25188,10 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     /* hide / show the chats bar: a ‹ button on the bar itself, and a › tab on the left edge to bring it back (the old arrow is switched off on desktop) */
     host.classList.add("ib-host");
     var hb=el("button","ib-hide"); hb.innerHTML='<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>'; hb.type="button"; hb.title="Hide chats bar"; hb.setAttribute("aria-label","Hide chats bar");
-    hb.onclick=function(){ var a=$("sb-arrow"); if(a) a.click(); };
+    hb.onclick=function(){ sbToggle(false); };
     host.appendChild(hb);
     if(!$("ib-show")){ var sh=el("button"); sh.innerHTML='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'; sh.id="ib-show"; sh.type="button"; sh.title="Show chats bar"; sh.setAttribute("aria-label","Show chats bar");
-      sh.onclick=function(){ var a=$("sb-arrow"); if(a) a.click(); }; D.body.appendChild(sh); }
+      sh.onclick=function(){ sbToggle(true); }; D.body.appendChild(sh); }
     var h=host.querySelector(".hdr-sb"); if(h) h.textContent="los purebreds chat";
     qEl.oninput=function(){ q=qEl.value.trim().toLowerCase(); render(); };
     var head=el("div"); head.id="ib-head"; var b=$("box"); if(b&&b.parentNode) b.parentNode.insertBefore(head,b);
@@ -25173,6 +25225,14 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     });
     if(!ds.length&&!(q&&res.list.length)) target.appendChild(el("div","ib-none",q?"No chats match.":"No private chats yet. Tap + to start one."));
   }
+  /* hide / show the chats bar from what is really on screen. The saved "hide_sb" value can disagree with it (this layout starts with the bar showing while the saved default says hidden), which made the first click do nothing. */
+  function sbToggle(wantShown){
+    var sb=$("sb"); if(!sb) return;
+    if(matchMedia("(max-width:600px)").matches){ sb.classList.toggle("open",wantShown==null?!sb.classList.contains("open"):wantShown); return; }
+    var hidden=D.body.classList.contains("hide-sb"); if(wantShown!=null&&wantShown===!hidden) return;
+    if(typeof save==="function") save("hide_sb",hidden?"0":"1");
+    if(typeof applyBars==="function") applyBars(); else D.body.classList.toggle("hide-sb",!hidden);
+  }
   /* ---- search what people said (like Discord): "hello", or "from:name hello" ---- */
   function chatLabel(m){
     if(m.to){ var mine=cu(m.c)===uid; return "Private chat with "+((mine?m.tn:m.u)||"someone"); }
@@ -25187,7 +25247,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     var out=[];
     for(var i=0;i<logs.length;i++){
       var m=logs[i];
-      if(!m||m.del||m.pn||m.g||typeof m.b!=="string"||!m.b||m.ch==="gal") continue;
+      if(!m||m.del||m.pn||m.g||typeof m.b!=="string"||!m.b||m.ch==="gal"||m.img||m.aud||m.fl||m.poll||m.sp) continue;
       if(m.to){ if(!dmKeyOf(m)) continue; }
       else if(m.ch&&!rooms[m.ch]) continue;
       if(typeof canSeeMsg==="function"&&!canSeeMsg(m)) continue;
@@ -25253,7 +25313,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       }
     } else { name="# Los chat-room"; sub=lastRoster.length+" online"; }
     var s=el("button"); s.type="button"; s.title="Search messages"; s.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
-    s.onclick=function(){ var sb=$("sb"); if(sb) sb.classList.add("open"); if(qEl) qEl.focus(); };
+    s.onclick=function(){ sbToggle(true); setTimeout(function(){ if(qEl) qEl.focus(); },60); };
     var c=el("div","ib-hc"), b=el("b",null,name); c.appendChild(b); if(dot) c.appendChild(el("i",dot)); c.appendChild(el("div",null,sub));
     var rr=el("div","ib-r"), sp=el("span","ib-sp"); sp.style.width=(items.length?72:36)+"px"; sp.style.flex="none";
     h.append(sp,c,rr); rr.appendChild(s);
