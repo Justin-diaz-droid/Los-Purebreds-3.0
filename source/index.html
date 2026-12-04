@@ -781,9 +781,7 @@ html.watch #watch-note.on{display:block}
         <div class="stg-row"><button id="bimgbtn" type="button" class="btn">Choose image</button><button id="bimgrm" type="button" class="btn alt">Remove</button><input type="file" id="bimgfile" accept="image/*" style="display:none"></div>
       </div>
       <div class="stg-card"><h3>🎨 Appearance</h3>
-        <label>Layout</label>
-        <select id="layoutsel"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout (the old layout)</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option></select>
-        <div class="xnote" id="layoutnote" style="font-size:12px;opacity:.7;line-height:1.4">Google Docs is the base layout. Switch to Los Purebreds to get the old layout back. Canvas swaps the top bar for a left navigation rail, a Tabs tray and a Dashboard of cards.</div>
+        <select id="layoutsel" style="display:none !important" tabindex="-1" aria-hidden="true"><option value="docs">Google Docs layout</option><option value="lp">Los Purebreds layout</option><option value="canvas">Canvas layout (school dashboard)</option><option value="discord">Discord layout</option><option value="ios">iOS / iPadOS layout (home screen)</option></select>
         <input type="hidden" id="theme" value="imessage">
         <label>Wallpaper &amp; accent color (also tints top bar, message bar &amp; left bar)</label><input type="color" id="wcol" value="#000000">
         <label class="chk"><input type="checkbox" id="wmotion" checked>Wallpaper motion (applies right away, this device only)</label>
@@ -9124,7 +9122,7 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
 <script id="tier-js">
 (function(){
   const $$ = id => document.getElementById(id);
-  const MAXL = 6, MAXI = 300, MAXT = 10;      /* MAXI = most pictures per tier list (was 60) */
+  const MAXL = 6, MAXI = 300, MAXT = 20;      /* MAXI = most pictures per tier list (was 60), MAXT = most tiers per list (was 10) */
   const DEF = [["S","#ff7f7f"],["A","#ffbf7f"],["B","#ffdf7f"],["C","#ffff7f"],["D","#bfff7f"],["F","#7fff7f"]];
   const okId = s => typeof s === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(s) && s !== "__proto__";
   const okHex = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
@@ -9177,6 +9175,7 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
     switch(d.k){
       case "nl": o.n = title(d.n); o.tiers = cleanTiers(d.tiers) || defTiers(); break;
       case "dl": case "cl": break;
+      case "at": if(!okId(d.ti)) return null; o.ti = d.ti; o.n = String(d.n == null ? "" : d.n).trim().slice(0, 16) || "New"; o.c = okHex(d.c) ? d.c : "#9ec5ff"; break;   /* add one tier */
       case "tn": o.n = title(d.n); o.tiers = cleanTiers(d.tiers); if(!o.tiers) return null; break;
       case "ai": if(!okId(d.i) || !okIm(d.im)) return null; o.i = d.i; o.im = d.im; o.t = typeof d.t === "string" ? d.t.slice(0, 40) : ""; o.o = isFinite(+d.o) ? +d.o : Date.now(); break;
       case "mi": if(!okId(d.i) || !isFinite(+d.o)) return null; o.i = d.i; o.t = typeof d.t === "string" ? d.t.slice(0, 40) : ""; o.o = +d.o; break;
@@ -9199,6 +9198,10 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
       l.n = o.n; l.tiers = o.tiers; const ids = new Set(o.tiers.map(t => t.i));
       Object.values(l.items).forEach(it => { if(it.t && !ids.has(it.t)) it.t = ""; }); return true;
     }
+    if(o.k === "at"){
+      if(l.tiers.some(t => t.i === o.ti) || l.tiers.length >= MAXT) return false;
+      l.tiers = l.tiers.concat({ i: o.ti, n: o.n, c: o.c }); return true;
+    }
     if(o.k === "cl"){ Object.values(l.items).forEach(it => { it.t = ""; }); return true; }
     if(o.k === "ai"){
       if(!l.items[o.i] && Object.keys(l.items).length >= MAXI) return false;
@@ -9216,6 +9219,7 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
     switch(o.k){
       case "nl": return !l && Object.keys(T.lists).length < MAXL;
       case "dl": case "tn": case "cl": return !!l && (who.mod || l.u === who.uid);
+      case "at": return !!l && l.tiers.length < MAXT && !l.tiers.some(t => t.i === o.ti);     // anyone, on any list
       case "ai": return !!l && (Object.keys(l.items).length < MAXI || !!l.items[o.i]);
       case "mi": return !!l && !!l.items[o.i];
       case "di": return !!l && !!l.items[o.i] && (who.mod || l.items[o.i].u === who.uid || l.u === who.uid);
@@ -9494,11 +9498,13 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
     const hd = document.createElement("div"); hd.className = "tsh";
     const tt = document.createElement("div"); tt.style.minWidth = "0";
     const ti = document.createElement("div"); ti.className = "tltitle"; ti.textContent = l.n;
-    const by = document.createElement("div"); by.className = "tlby"; by.textContent = "Made by " + (l.by || "someone") + " · drag pictures into a tier · everyone can add and rank";
+    const by = document.createElement("div"); by.className = "tlby"; by.textContent = "Made by " + (l.by || "someone") + " · drag pictures into a tier · everyone can add tiers, add pictures and rank";
     tt.append(ti, by);
     const bs = document.createElement("div"), mine = canEdit(l); bs.className = "tsb";
     if(mine){ bs.append(mkBtn("✏️ Edit tiers", "", () => { cur = l.id; editTiers(l); }), mkBtn("↺ Reset", "", () => { cur = l.id; resetList(l); })); }
-    bs.append(mkBtn("📷 Save picture", "", () => savePic(l)));
+    const add = mkBtn("➕ Add tier", "", () => addTier(l));
+    if(l.tiers.length >= MAXT){ add.disabled = true; add.title = "This list already has " + MAXT + " tiers"; }
+    bs.append(add, mkBtn("📷 Save picture", "", () => savePic(l)));
     if(mine) bs.append(mkBtn("🗑 Delete", "red", () => delList(l)));
     hd.append(tt, bs);
     const items = Object.values(l.items).sort((a, b) => a.o - b.o), board = document.createElement("div");
@@ -9671,6 +9677,15 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
   });
   const delList = l => { if(l && confirm("Delete the tier list “" + l.n + "” for everyone?")) sendOp({ k: "dl", l: l.id }); };
   const resetList = l => { if(l && confirm("Move every picture back to the unranked pile?")) sendOp({ k: "cl", l: l.id }); };
+  const addTier = l => {
+    if(!l) return;
+    const colors = ["#9ec5ff","#d7a6ff","#ff9ecf","#8ff0e0","#c9c9d4","#ffa98f"];
+    openDlg('<h3>➕ Add a tier</h3><label>Name</label><input type="text" id="tdn" maxlength="16" placeholder="e.g. SS or Trash"><label>Color</label><input type="color" id="tdcol"><div class="trow2"><button class="tbtn" type="button" id="tdc">Cancel</button><button class="tbtn tp" type="button" id="tdok">Add</button></div>', c => {
+      const inp = c.querySelector("#tdn"), col = c.querySelector("#tdcol"); col.value = colors[l.tiers.length % colors.length]; inp.focus();
+      const go = () => { const n = inp.value.trim(); if(!n){ inp.focus(); return; } closeDlg(); sendOp({ k: "at", l: l.id, ti: rid("t"), n, c: col.value }); };
+      c.querySelector("#tdc").onclick = closeDlg; c.querySelector("#tdok").onclick = go; inp.onkeydown = e => { if(e.key === "Enter") go(); };
+    });
+  };
   const editTiers = l => {
     if(!l) return;
     const rows = l.tiers.map(t => ({ i: t.i, n: t.n, c: t.c }));
@@ -14897,7 +14912,8 @@ body.in-home #home{display:flex}
 #utview .pt-chips .ut-btn.on{background:var(--text);color:#111}
 #utview .pt-row{grid-column:1/-1;border-top:3px solid var(--line);border-bottom:3px solid var(--line);padding:14px 0 16px;min-width:0}
 #utview .pt-row h4{margin:0 0 12px;font-size:19px;font-weight:800;color:var(--text)}
-#utview .pt-row h4::before{content:"▮▶";color:var(--accent);margin-right:8px;font-size:14px;letter-spacing:-3px}
+#utview .pt-row h4{display:flex;align-items:center;gap:9px}
+#utview .pt-row h4::before{content:"";flex:none;width:20px;height:22px;margin:0;background:var(--accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 22'%3E%3Crect x='3' y='1' width='14' height='20' rx='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Cpath d='M8.2 7.4v7.2l5.2-3.6z' fill='%23000'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 22'%3E%3Crect x='3' y='1' width='14' height='20' rx='4.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3Cpath d='M8.2 7.4v7.2l5.2-3.6z' fill='%23000'/%3E%3C/svg%3E") center/contain no-repeat}
 #utview .pt-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,calc((100% - 56px)/5));gap:14px;overflow-x:auto;padding-bottom:4px}
 #utview .pt-strip .ut-th{aspect-ratio:9/16}
 #utview .pt-strip .ut-av,#utview .pt-strip .ut-dur,#utview .pt-strip .ut-ch:nth-child(2){display:none}
@@ -17492,6 +17508,8 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 #pureai .pa-chips button,#pureai .pa-picks button{height:auto;min-height:30px;font-size:12px;padding:6px 12px}
 #pureai .pa-picks button{border-radius:16px;text-align:left;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:90px;overflow-y:auto}
 #pureai .pa-picks:empty{display:none}
+.msg .pa-tr{max-width:100%;margin-top:3px;padding:0 6px;font-size:12.5px;line-height:1.4;opacity:.8;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .pa-tr b{font-weight:600;opacity:.75;margin-right:5px}
 @media (prefers-reduced-motion:reduce){#pureai,#pureai .pa-wave i{animation:none !important;transition:none}}`;
   D.head.appendChild(st);
   const box = D.createElement("div"); box.id = "pureai"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Pure AI");
@@ -17567,7 +17585,7 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
   const COLORS = ["#7ddc5b", "#f2c84b", "#f08a3c", "#e5484d", "#c64fd9", "#6e5bf0", "#4da3e8", "#2ec4b6"];
   const PITCHES = [1, .86, 1.14, .78, 1.2, .93, 1.07, .72];
   const NOVELTY = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy|Princess|Agnes)\b/i;
-  const DEF = { setup: 0, accent: "", v: 3, pace: 1, expr: .5, chime: 1, tab: 1, fab: 1, auto: 1 };
+  const DEF = { setup: 0, accent: "", v: 3, pace: 1, expr: .5, chime: 1, tab: 1, fab: 1, auto: 1, tr: 0 };
   let cfg = Object.assign({}, DEF), sayN = 0, setupUp = false;
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY)) || {}); } catch(e){}
   const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch(e){} };
@@ -17752,7 +17770,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
   <div class="top"><button class="lk" data-a="prev">‹ Back</button></div>
   <div class="hf"><h2>Hands-free</h2><p>Both of these are optional. You can change them any time in Settings → Pure AI (BETA).</p>
    <label class="row"><div><b>Read answers aloud</b><small>Pure AI speaks when you asked with your voice.</small></div><input class="sw" type="checkbox" data-k="speak"></label>
-   <label class="row"><div><b>Listen for “Hey Pure AI”</b><small>Keeps your microphone on while the site is open. Your browser may send the audio to an online service.</small></div><input class="sw" type="checkbox" data-k="wake"></label></div>
+   <label class="row"><div><b>Listen for “Hey Pure AI”</b><small>The mic is on only while you move the mouse or touch the screen, and closes after 1 second without that. Typing doesn't turn it on. Your browser may send the audio to an online service.</small></div><input class="sw" type="checkbox" data-k="wake"></label></div>
   <div class="acts"><button class="bt pri" data-a="done">Done</button></div>
  </section>
 </div></div>`;
@@ -17941,7 +17959,18 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
   window.__pureAI = () => isOpen() ? close() : open();
   /* hold Tab for about a second (like holding the iPhone side button for Siri). A quick tap of Tab still does what it always did. */
   const HOLD = 1000; let held = null, tabDown = false;
-  const letGo = () => { clearTimeout(held); held = null; tabDown = false; };
+  const letGo = () => { clearTimeout(held); held = null; tabDown = false; step = null; };
+  /* Macs: a first Tab press left to the browser can jump focus out of the page (to the address bar), which loses the hold.
+     So the press is kept here, and a quick tap moves to the next control itself when the key comes up. */
+  let step = null;
+  window.addEventListener("keydown", e => {
+    if(e.key !== "Tab" || e.repeat || !held || e.defaultPrevented) return;      // something else used this Tab (emoji or name suggestions)
+    e.preventDefault(); step = D.activeElement;
+  });
+  function nextControl(from){
+    const all = [...D.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]')].filter(x => x.tabIndex >= 0 && !x.disabled && !x.closest("[inert]") && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden");
+    const i = all.indexOf(from), n = all[i >= 0 ? (i + 1) % all.length : 0]; if(n) n.focus();
+  }
   D.addEventListener("keydown", e => {
     if(e.key === "Escape" && isOpen()){ e.preventDefault(); e.stopPropagation(); close(); return; }
     if(e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey){ if(held) letGo(); return; }
@@ -17951,7 +17980,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     tabDown = true; const was = D.activeElement;
     held = setTimeout(() => { held = null; const opening = !isOpen(); window.__pureAI(); if(opening && isOpen()) back = was; }, HOLD);
   }, true);
-  D.addEventListener("keyup", e => { if(e.key === "Tab") letGo(); }, true);
+  D.addEventListener("keyup", e => { if(e.key !== "Tab") return; const from = held && step; letGo(); if(from) nextControl(from); }, true);
   window.addEventListener("blur", letGo); D.addEventListener("visibilitychange", letGo);
   box.addEventListener("keydown", e => e.stopPropagation());
   q("form").onsubmit = e => { e.preventDefault(); ask(inp.value, false); };
@@ -17967,7 +17996,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
   });
   idle();
 
-  /* ---------- wake word: "Hey Pure AI" / "Pure AI". Off until the person turns on the 👂 button, because it keeps the mic open. ---------- */
+  /* ---------- wake word: "Hey Pure AI" / "Pure AI". Off until the person turns on the 👂 button. ---------- */
   const WAKE = /\b(?:(?:hey|hay|hi|ok|okay)[\s,]+)?(?:pure|pier|peer|pour)[\s-]*(?:a\.?\s?i\.?|eye|aye)(?![a-z])[\s,.!?:-]*/i;
   const top1 = window.top === window;                          // not inside split view's second copy of the page
   let wake = null, wakeOn = false, wakeAfter = 0, wakeFails = 0, mute = 0;
@@ -17976,12 +18005,12 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
   wB.classList.toggle("on", wakeOn);
   function stopWake(){ const w = wake; wake = null; ear.hidden = true; if(w){ w.onresult = w.onerror = w.onend = null; try { w.abort(); } catch(e){} } }
   function startWake(){
-    const w = new SR(); w.lang = navigator.language || "en-US"; w.continuous = true; w.interimResults = false;
+    const w = new SR(); w.lang = navigator.language || "en-US"; w.continuous = true; w.interimResults = true;      // react as soon as the words are heard: the mic may close a second later
     w.onresult = e => {
       for(let i = e.resultIndex; i < e.results.length; i++){
-        if(!e.results[i].isFinal) continue;
+        const final = e.results[i].isFinal;
         const said = e.results[i][0].transcript, m = said.match(WAKE);
-        if(m){ wakeFails = 0; return woke(said.slice(m.index + m[0].length).trim()); }
+        if(m){ wakeFails = 0; return woke(final ? said.slice(m.index + m[0].length).trim() : ""); }      // heard mid-sentence: ask for the question
       }
     };
     w.onerror = e => {
@@ -18001,10 +18030,18 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     const go = () => { if(went || my !== run || !isOpen()) return; went = true; listen(); };
     state("speaking", "Speaking…"); say("Yes? What can I help with?", go); setTimeout(go, 3500);
   }
+  /* the wake word mic is only on while the mouse or touchscreen is in use: it closes after 1 second without that */
+  const IDLE = 1000; let active = 0, idleT = 0;
+  function stir(){
+    active = Date.now(); clearTimeout(idleT); if(!wakeOn) return;
+    idleT = setTimeout(stopWake, IDLE); if(!wake) tickWake();
+  }
+  if(SR) ["pointermove","pointerdown","wheel","touchstart","touchmove"].forEach(t => D.addEventListener(t, stir, { capture: true, passive: true }));     // typing and automatic scrolling don't count
+  window.addEventListener("blur", () => { active = 0; clearTimeout(idleT); stopWake(); });
   function tickWake(){
     const talking = !!window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending);
     if(box.dataset.s === "speaking" && !talking){ if(++mute > 6) idle(); } else mute = 0;     // some browsers never say they finished
-    const want = wakeOn && top1 && !D.hidden && !signedOut() && box.dataset.s === "idle" && !rec && !talking;
+    const want = wakeOn && Date.now() - active < IDLE && top1 && !D.hidden && !signedOut() && box.dataset.s === "idle" && !rec && !talking;
     if(!want){ if(wake) stopWake(); } else if(!wake && Date.now() >= wakeAfter) startWake();
   }
   function setWake(on, tell){
@@ -18012,7 +18049,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     wakeOn = on; wB.classList.toggle("on", on); wakeFails = 0; wakeAfter = 0;
     try { localStorage.setItem("pb_pureai_wake", on ? "1" : "0"); } catch(e){}
     if(!on) stopWake();
-    if(tell){ stopAll(); idle(); qEl.textContent = ""; aEl.textContent = on ? "Wake word on. Say “Hey Pure AI”. Your mic stays on while the site is open, and your browser may send the audio to an online service." : "Wake word off."; }
+    if(tell){ stopAll(); idle(); qEl.textContent = ""; aEl.textContent = on ? "Wake word on. Say “Hey Pure AI” while moving the mouse or touching the page. Your mic closes after 1 second idle, and your browser may send the audio to an online service." : "Wake word off."; }
   }
   ear.onclick = () => setWake(false);
 
@@ -18148,6 +18185,73 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
       }
     }
   }
+  /* ---------- auto translate (off until switched on in Settings): a translation appears under messages in another language.
+     Only on-screen messages from other people in public rooms; only the likely-foreign ones are sent. ---------- */
+  const TR_KEY = "pb_pureai_tr";
+  let trCache = {}, trBusy = false, trNext = 0;
+  const myLang = () => (navigator.language || "en").split("-")[0];
+  try { const c = JSON.parse(localStorage.getItem(TR_KEY)); if(c && c.lang === myLang()) trCache = c.m || {}; } catch(e){}
+  const trSave = () => { const k = Object.keys(trCache); k.slice(0, Math.max(0, k.length - 300)).forEach(x => delete trCache[x]); try { localStorage.setItem(TR_KEY, JSON.stringify({ lang: myLang(), m: trCache })); } catch(e){} };
+  const EN = /^(the|a|an|is|are|am|was|i|you|u|he|she|it|we|they|to|of|and|or|in|on|at|for|my|your|me|this|that|what|how|why|when|who|do|does|did|dont|not|no|yes|be|have|has|can|will|with|so|but|if|just|im|its|go|get|got|like|lol|ok|okay|hey|hi|bro|yeah|idk|omg|wanna|gonna)$/;
+  const FOREIGN = /^(hola|que|qué|como|cómo|estas|estás|gracias|porque|pero|bueno|donde|dónde|quiero|tengo|amigo|bonjour|salut|merci|oui|ich|nicht|danke|ciao|grazie|obrigado|você)$/;
+  function maybeForeign(t){
+    const plain = t.replace(/https?:\/\/\S+|:[\w+-]+:|@\S+/g, " "), words = plain.toLowerCase().match(/\p{L}+/gu) || [];
+    if(!words.length) return false;
+    if(/(?!\p{Script=Latin})\p{L}/u.test(plain)) return true;                           // another alphabet
+    if(myLang() !== "en") return words.length > 1;
+    if(words.some(w => FOREIGN.test(w)) || /[¿¡ñ]/.test(plain)) return true;
+    return words.length > 2 && !words.some(w => EN.test(w));
+  }
+  const trKey = (row, text) => { let h = 0; for(let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return row.id + ":" + h; };
+  function trShow(row, text){
+    let el = row.querySelector(".pa-tr");
+    if(!text){ if(el) el.remove(); return; }
+    if(!el){ const w = row.querySelector(".col > .bwrap"); if(!w) return; el = D.createElement("div"); el.className = "pa-tr"; el.append(D.createElement("b"), D.createTextNode("")); el.firstChild.textContent = "Translated"; w.after(el); }
+    if(el.lastChild.textContent !== text) el.lastChild.textContent = text;
+  }
+  /* translation comes from MyMemory (a free translation service, not Pure AI): one message per request, up to 500 bytes each, about 5,000 characters a day per network address */
+  const TR_API = "https://api.mymemory.translated.net/get", TR_USE = "pb_pureai_tr_use", TR_MAX = 4800;
+  const fit = t => { const enc = new TextEncoder(); if(enc.encode(t).length <= 500) return t; let c = Array.from(t).slice(0, 500); while(enc.encode(c.join("")).length > 497) c.pop(); return c.join("") + "…"; };
+  const unescape_ = t => new DOMParser().parseFromString(String(t).replace(/</g, "&lt;"), "text/html").documentElement.textContent;
+  function trUsed(add){
+    const day = new Date().toDateString(); let u = null; try { u = JSON.parse(localStorage.getItem(TR_USE)); } catch(e){}
+    if(!u || u.day !== day) u = { day, n: 0 };
+    if(add){ u.n += add; try { localStorage.setItem(TR_USE, JSON.stringify(u)); } catch(e){} }
+    return u.n;
+  }
+  async function trSend(item){
+    const text = fit(item.text.replace(/\s+/g, " "));
+    trBusy = true; trNext = Date.now() + 1500; trUsed(text.length);
+    try {
+      const r = await fetch(TR_API + "?q=" + encodeURIComponent(text) + "&langpair=" + encodeURIComponent("Autodetect|" + myLang()), { referrerPolicy: "no-referrer" });
+      const j = await r.json(), d = j.responseData || {}, out = String(d.translatedText || ""), status = +(j.responseStatus || r.status);
+      if(/DISTINCT LANGUAGES/i.test(out + j.responseDetails)){ trCache[item.key] = ""; return trSave(); }          // already in your language
+      if(status === 429 || status === 403 || /MYMEMORY WARNING/i.test(out)){ trNext = Date.now() + 3600000; return; }   // today's free limit is used up
+      if(status !== 200 || !out) { trCache[item.key] = ""; return; }
+      const tr = unescape_(out).trim(), same = x => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      trCache[item.key] = String(d.detectedLanguage || "").split("-")[0].toLowerCase() === myLang() || same(tr) === same(text) ? "" : tr;
+      trSave();
+    } catch(e){ trNext = Date.now() + 60000; }
+    finally { trBusy = false; }
+  }
+  function trTick(){
+    const bx = D.getElementById("box");
+    if(!cfg.tr){ D.querySelectorAll(".msg .pa-tr").forEach(e => e.remove()); return; }
+    if(D.hidden || signedOut() || channel() === "dm" || !shown(bx)) return;             // private chats are never auto-sent
+    const r = bx.getBoundingClientRect(); let next = null;
+    bx.querySelectorAll(".msg.peer[data-ts]:not(.off)").forEach(row => {
+      if(row.dataset.dm) return;
+      const c = row.getBoundingClientRect(); if(!c.height || c.bottom <= r.top || c.top >= r.bottom) return;
+      const text = msgText(row); if(!text || row.querySelector(".pollcard")) return trShow(row, "");
+      const key = trKey(row, text);
+      if(key in trCache) return trShow(row, trCache[key]);
+      trShow(row, "");
+      if(!maybeForeign(text)) return;
+      next = { key, text };                                                               // newest first in line
+    });
+    if(next && !trBusy && Date.now() >= trNext && trUsed() < TR_MAX) trSend(next);
+  }
+  setInterval(trTick, 1500);
   const ICON_PA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 12.0Q23.6 15.1 20.2 16.8Q20.5 20.5 16.8 20.2Q15.1 23.6 12.0 21.5Q8.9 23.6 7.3 20.2Q3.5 20.5 3.8 16.8Q0.4 15.1 2.5 12.0Q0.4 8.9 3.8 7.3Q3.5 3.5 7.2 3.8Q8.9 0.4 12.0 2.5Q15.1 0.4 16.8 3.8Q20.5 3.5 20.2 7.2Q23.6 8.9 21.5 12.0Z"/><path d="M8.5 14.5v-6h7v6M6.5 14.5h11"/></svg>';
   window.__pureAIMsgButton = (row, act) => act.appendChild(iconBtn("pai", "Pure‑AI: summarize and ask about this message", ICON_PA, () => askMessage(row)));
   D.querySelectorAll("#box .msg[data-ts]").forEach(m => { const a = m.querySelector(".bwrap > .act"); if(a && !a.querySelector(".pai") && m.querySelector(".bubble[data-bubble], .vtx")) window.__pureAIMsgButton(m, a); });   // rows drawn before this script ran
@@ -18185,23 +18289,25 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     var pk = V.picker(); vc.querySelector(".pa-vp").appendChild(pk);
     var bc = card("pa-behave", "Behavior",
       row("Read answers aloud", "Pure AI speaks the answer when you asked with your voice.", "<input type=\"checkbox\" id=\"pa-speak\">") +
-      row("Say “Hey Pure AI”", "Wakes Pure AI without the keyboard. Keeps your microphone on while the site is open, and your browser may send the audio to an online service.", "<input type=\"checkbox\" id=\"pa-wake\">") +
+      row("Say “Hey Pure AI”", "Wakes Pure AI without the keyboard. The mic is on only while you move the mouse or touch the screen (it closes after 1 second without that; typing doesn't turn it on), and your browser may send the audio to an online service.", "<input type=\"checkbox\" id=\"pa-wake\">") +
       row("Opening sound", "A short chime when Pure AI opens. Turns off with Read answers aloud.", "<input type=\"checkbox\" id=\"pa-chime\">") +
       row("Floating button", "A small Pure AI button you can drag anywhere. Tap it to open Pure AI. Shows on phones and tablets only.", "<input type=\"checkbox\" id=\"pa-fab\">") +
       row("Hold Tab to open", "Hold Tab for one second anywhere in the chat. A quick tap of Tab still moves between buttons.", "<input type=\"checkbox\" id=\"pa-tab\">") +
+      row("Auto translate messages", "Shows a translation into your browser's language under messages in another language. Likely foreign messages on screen in public rooms are sent to MyMemory, a free translation service. Does not use your AI limit.", "<input type=\"checkbox\" id=\"pa-tr\">") +
       row("Summarize tabs automatically", "When Pure AI is open it summarizes the text on your current tab. Private messages are only summarized when you tap the button.", "<input type=\"checkbox\" id=\"pa-auto\">"));
     var sc2 = card("pa-setup", "Setup", row("Pure AI setup", "Shows the welcome and voice screens again.", "<button type=\"button\" class=\"btn alt\" id=\"pa-redo\">Run setup again</button><button type=\"button\" class=\"btn alt\" id=\"pa-open\">Open Pure AI</button>"));
     [intro, vc, bc, sc2].forEach(function(c){ sc.appendChild(c); });
     var $ = function(i){ return D.getElementById(i); };
     function sync(){
       var c = V.cfg(); $("pa-speak").checked = V.speakOn(); $("pa-wake").checked = V.wakeOn(); $("pa-wake").disabled = !V.canWake();
-      $("pa-chime").checked = !!c.chime; $("pa-tab").checked = !!c.tab; $("pa-auto").checked = !!c.auto; $("pa-fab").checked = !!c.fab; pk.repaint();
+      $("pa-chime").checked = !!c.chime; $("pa-tab").checked = !!c.tab; $("pa-auto").checked = !!c.auto; $("pa-tr").checked = !!c.tr; $("pa-fab").checked = !!c.fab; pk.repaint();
     }
     $("pa-speak").onchange = function(){ V.setSpeak(this.checked); };
     $("pa-wake").onchange = function(){ V.setWake(this.checked); };
     $("pa-chime").onchange = function(){ V.set("chime", this.checked ? 1 : 0); };
     $("pa-fab").onchange = function(){ V.set("fab", this.checked ? 1 : 0); };
     $("pa-tab").onchange = function(){ V.set("tab", this.checked ? 1 : 0); };
+    $("pa-tr").onchange = function(){ V.set("tr", this.checked ? 1 : 0); };
     $("pa-auto").onchange = function(){ V.set("auto", this.checked ? 1 : 0); };
     $("pa-play").onclick = function(){ V.sample(); };
     $("pa-reset").onclick = function(){ var d = V.defaults; ["accent", "v", "pace", "expr"].forEach(function(k){ V.set(k, d[k]); }); pk.repaint(); V.sample(); };
@@ -23090,7 +23196,7 @@ body.lm-edit .lm-btn{pointer-events:none}
   function closeMgr(){ mgr.classList.remove("open"); }
   function openMgr(msg){
     mgr.textContent = "";
-    mgr.appendChild(el("h3", {textContent:"🧩 Layouts"}));
+    var h3 = el("h3", {}); h3.style.cssText = "display:flex;align-items:center;gap:8px"; h3.innerHTML = '<span class="v4i" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="9" rx="2"/><rect x="14" y="3.5" width="6.5" height="5" rx="2"/><rect x="14" y="11.5" width="6.5" height="9" rx="2"/><rect x="3.5" y="15.5" width="7.5" height="5" rx="2"/></svg></span>' + "Layouts"; mgr.appendChild(h3);
     if(!lpLayout()) mgr.appendChild(el("div", {className:"hint", textContent:"Custom layouts work in the Los Purebreds layout. Switch to it in Settings first."}));
     else if(!wide()) mgr.appendChild(el("div", {className:"hint", textContent:"Custom layouts are used on screens wider than " + MINW + "px; phones keep the normal layout."}));
     var std = el("div", {className:"item" + (st.active ? "" : " on")}, [el("span", {className:"nm", textContent:"Standard layout"}), bt("Use", "", function(){ st.active = ""; write(); applyActive(); openMgr(); })]);
@@ -23122,7 +23228,7 @@ body.lm-edit .lm-btn{pointer-events:none}
   /* More menu entry (the menu lives in the header's More button) */
   function addEntry(){
     var m = $("hmore-menu"); if(!m || $("lm-entry")) return;
-    var b = el("button", {type:"button", id:"lm-entry", textContent:"🧩 Layouts"}); b.onclick = function(){ openMgr(); var mm = $("hmore-menu"); if(mm) mm.classList.remove("open"); try{ document.body.click(); }catch(_){} };
+    var b = el("button", {type:"button", id:"lm-entry"}); b.innerHTML = '<span class="v4i" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="9" rx="2"/><rect x="14" y="3.5" width="6.5" height="5" rx="2"/><rect x="14" y="11.5" width="6.5" height="9" rx="2"/><rect x="3.5" y="15.5" width="7.5" height="5" rx="2"/></svg></span>' + "Layouts"; b.title = "Layouts"; b.onclick = function(){ openMgr(); var mm = $("hmore-menu"); if(mm) mm.classList.remove("open"); try{ document.body.click(); }catch(_){} };
     m.appendChild(b);
   }
   addEntry(); if(!$("lm-entry")) setTimeout(addEntry, 1500);
@@ -23765,9 +23871,15 @@ html body #stg.sx .sx-ic{display:none}
 #stg .sx-fr>label:first-child .pbd,#stg .sx-chk .pbd{display:table}
 .v3r{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--sx-sep);flex-wrap:wrap}
 .v3l{display:flex;flex-direction:column;gap:4px;font-size:17px;font-weight:700}.v3l small{font-weight:400;font-size:13px;color:var(--sx-muted);max-width:420px}
-.v3c{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.v3seg{display:flex;padding:4px;border-radius:14px;background:#141416;border:1px solid var(--sx-sep)}
-.v3seg button{border:0;background:none;color:#b4b4bc;font:600 15px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:10px 20px;border-radius:10px;cursor:pointer}
+.v3c{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%}
+.v3c:has(>.v3seg){width:100%}.v3c>.v3seg{flex:1}
+.v3l{min-width:0;max-width:100%}
+#stg.sx .stg-card{box-sizing:border-box;max-width:100%;min-width:0}
+#stg.sx .stg-card .sx-group{min-width:0;max-width:100%}
+/* Los Purebreds draws each card as a bubble: keep the section title inside it */
+html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margin:0 0 6px}
+.v3seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:4px;max-width:100%;box-sizing:border-box;padding:4px;border-radius:14px;background:#141416;border:1px solid var(--sx-sep)}
+.v3seg button{border:0;background:none;color:#b4b4bc;font:600 15px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:10px 14px;border-radius:10px;cursor:pointer;min-width:0}
 .v3seg button.on{background:#1f6feb;color:#fff}
 .v3chip{border:1px solid #34343a;background:none;color:#d8d8de;font:500 15px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:9px 16px;border-radius:999px;cursor:pointer}
 .v3def{display:none}html[data-lay="docs"] .v3def,html[data-lay="canvas"] .v3def{display:inline-block}
@@ -23806,6 +23918,18 @@ html body #stg.sx .sx-ic{display:none}
       row("Accent color",T,"","<div data-k=\"ac\" class=\"v3c\">"+SW.map(function(c){return "<button type=\"button\" class=\"v3sw\" data-v=\""+c+"\" style=\"background:"+c+"\" aria-label=\"Accent "+c+"\"></button>"}).join("")+"</div>")+
       row("Wallpaper dimming",G,"","<input type=\"range\" min=\"0\" max=\"80\" data-k=\"wd\">"));
     sc.insertBefore(qa,sc.firstChild);
+    /* One Appearance card: move the rest of the original Appearance controls in here (same elements, so their handlers keep working) */
+    (function(){
+      var ls0=D.getElementById("layoutsel"),old=ls0&&ls0.closest(".stg-card"),to=qa.querySelector(".sx-group");
+      if(!old||old===qa) return;
+      var from=old.querySelector(":scope > .sx-group")||old;
+      [].slice.call(from.childNodes).forEach(function(n){if(!(n.nodeType===1&&n.tagName==="H3"))to.appendChild(n)});
+      old.remove();
+      /* "Image dimming" was the same setting as "Wallpaper dimming": show it once, below the wallpaper picture */
+      if(wd){var fr=wd.closest(".sx-fr"),lb=fr?null:wd.previousElementSibling;if(fr)fr.style.display="none";else{wd.style.display="none";if(lb&&lb.tagName==="LABEL")lb.style.display="none"}}
+      var dim=qa.querySelector("[data-k=wd]"),wi=D.getElementById("wimg");
+      if(dim&&wi){var at=wi.closest(".sx-fr")||wi.closest(".stg-row");if(at&&at.parentNode===to)to.insertBefore(dim.closest(".v3r"),at.nextSibling)}
+    })();
     sc.appendChild(card("v3-si","account","Sign-in on this device",row("Sign me in automatically",T,"Skips the Welcome back screen next time.","<input type=\"checkbox\" id=\"v3-auto\">")));
     sc.appendChild(card("v3-snd","sound","Sound",row("Mute effect sounds",T,"Silences the jumpscare, game and splat effects. Music and videos you press play on are not affected.","<input type=\"checkbox\" id=\"v3-mute\">")));
     sc.appendChild(card("v3-sync","sync","Where your settings live",
@@ -23820,6 +23944,7 @@ html body #stg.sx .sx-ic{display:none}
     }
     function fire(el,ts){ts.forEach(function(t){el.dispatchEvent(new Event(t,{bubbles:true}))})}
     function dirty(){stg.dataset.dirty="1"}
+    if(wc)wc.addEventListener("input",sync);
     qa.addEventListener("click",function(e){
       var b=e.target.closest("button[data-v]");if(!b)return;var k=b.parentNode.dataset.k,v=b.dataset.v;
       if(k==="lay")applyLayout(v);
@@ -23897,6 +24022,7 @@ html body #stg.sx .sx-ic{display:none}
       r.addEventListener("click",function(e){if(!e.target.closest("#ch"))tog(false)});
       r.addEventListener("keydown",function(e){if(e.key==="Escape"&&!pm.hidden){e.stopPropagation();tog(false);pb.focus()}});
       $("#go").onclick=function(){close();if(window.__pbSignIn)window.__pbSignIn()};
+      if(!err&&window.top!==window.self&&window.name==="pb-split"){var n0=0,iv0=setInterval(function(){if(!host.isConnected||++n0>50)return clearInterval(iv0);if(window.__pbSignIn){clearInterval(iv0);window.__autoJoined=true;close();if(!window.__entering)window.__pbSignIn()}},100)}
       if(err)$("#er").textContent=err;
       if($("#of"))$("#of").onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};
       $("#sw").onclick=function(){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload()};
@@ -25437,7 +25563,25 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <style id="split-css">
 #split-btn{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:900;display:none;writing-mode:vertical-rl;padding:12px 4px;border:0;border-radius:10px 0 0 10px;background:var(--accent,#4f8cf7);color:var(--on-accent,#fff);font:700 12px/1.2 Inter,system-ui,sans-serif;cursor:pointer;opacity:.75}
 #split-btn:hover,#split-btn:focus-visible{opacity:1}
-#split-pane{position:fixed;top:0;right:0;bottom:0;z-index:2000;display:flex;background:#0b0e18}
+#split-pane{position:fixed;z-index:2000;display:flex;background:#0b0e18}
+/* data-pos = where the second tab sits */
+#split-pane[data-pos=right]{top:0;right:0;bottom:0}
+#split-pane[data-pos=left]{top:0;left:0;bottom:0;flex-direction:row-reverse}
+#split-pane[data-pos=bottom]{left:0;right:0;bottom:0;flex-direction:column}
+#split-pane[data-pos=top]{left:0;right:0;top:0;flex-direction:column-reverse}
+#split-pane:is([data-pos=top],[data-pos=bottom]) .sp-div{width:auto;height:8px;cursor:row-resize}
+#split-pane .sp-col{min-height:0}
+#split-pane .sp-tools{display:flex;gap:4px;align-items:center}
+#split-pane .sp-mv{border:0;border-radius:8px;min-width:30px;padding:4px 0;background:#2a2f40;color:#fff;font:inherit;cursor:pointer}
+#split-pane .sp-mv.on{background:#1f6feb}
+#split-pane .sp-mv:disabled{opacity:.35;cursor:default}
+#split-pane .sp-x{margin-left:6px}
+#split-menu{position:fixed;right:34px;top:50%;transform:translateY(-50%);z-index:901;display:flex;flex-direction:column;gap:4px;min-width:170px;padding:8px;border-radius:14px;background:#1c1c20;border:1px solid #34343a;box-shadow:0 16px 40px #000a;color:#f2f2f4;font:600 13px/1.2 Inter,system-ui,sans-serif}
+#split-menu[hidden]{display:none}
+#split-menu b{padding:4px 8px 6px;font-size:12px;color:#9a9aa3}
+#split-menu button{display:flex;gap:10px;align-items:center;border:0;border-radius:9px;padding:10px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+#split-menu button:hover,#split-menu button:focus-visible{background:#2a2f40}
+#split-menu button:disabled{opacity:.35;cursor:default;background:none}
 #split-pane .sp-div{flex:none;width:8px;cursor:col-resize;background:#2a2f40;touch-action:none}
 #split-pane .sp-div:hover,#split-pane .sp-div:focus-visible,html.sp-drag #split-pane .sp-div{background:#5865f2}
 #split-pane .sp-col{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -25447,7 +25591,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html.sp-drag{cursor:col-resize;user-select:none}
 html.sp-drag #split-pane iframe,html.sp-drag body iframe{pointer-events:none}
 /* the left side gets narrower; the transform keeps its pop-ups and floating bars inside it */
-html.split body{width:var(--sp-left) !important;max-width:var(--sp-left) !important;min-width:0 !important;margin-right:0 !important;transform:translateZ(0);overflow:hidden}
+html.split body{min-width:0 !important;transform:translateZ(0);overflow:hidden}
+html.split.sp-h body:not(#_x){width:var(--sp-main) !important;max-width:var(--sp-main) !important;margin-right:0 !important}
+html.split.sp-left body:not(#_x):not(#_y){margin-left:var(--sp-size) !important}
+html.split.sp-v body:not(#_x):not(#_y){height:var(--sp-main) !important;min-height:0 !important;max-height:var(--sp-main) !important;margin-bottom:0 !important}
+html.split.sp-top body:not(#_x):not(#_y):not(#_z){margin-top:var(--sp-size) !important}
+html.sp-drag.sp-v{cursor:row-resize}
 html.split.sp-narrow body:not(#_x):not(#_y) #sb{display:none !important}
 /* Canvas: its side columns would leave no room for the chat in a narrow half */
 html.split body.lay-canvas:not(#_x){--cv-rsw:0px}
@@ -25472,11 +25621,18 @@ html.split.sp-tiny body.lay-canvas:not(#_x) #cv-bar{margin-left:24px !important}
     },400);
     return;
   }
-  var btn=D.createElement("button"); btn.type="button"; btn.id="split-btn"; btn.textContent="◫ Split view"; btn.title="Show two tabs side by side";
+  var btn=D.createElement("button"); btn.type="button"; btn.id="split-btn"; btn.textContent="◫ Split view"; btn.title="Show two tabs at once"; btn.setAttribute("aria-haspopup","menu"); btn.setAttribute("aria-expanded","false");
   H.appendChild(btn);
-  function wanted(){ try{ return +localStorage.getItem(KEY)||0.5; }catch(e){ return 0.5; } }
-  var share=wanted();   // how much of the window the right side takes
-  function fits(){ return window.innerWidth>=MIN*2+8; }
+  var POS=[["left","←","Left"],["right","→","Right"],["top","↑","Top"],["bottom","↓","Bottom"]], PKEY="pb_split_pos", HKEY="pb_split_h", MINV=200;
+  function num(k){ try{ return +localStorage.getItem(k)||0.5; }catch(e){ return 0.5; } }
+  var shares={h:num(KEY), v:num(HKEY)};   // how much of the window the second tab takes, side by side (h) and stacked (v)
+  var want="right"; try{ var sp=localStorage.getItem(PKEY); if(POS.some(function(p){ return p[0]===sp; })) want=sp; }catch(e){}
+  var pos=want;
+  function vert(p){ return p==="top"||p==="bottom"; }
+  function fits(p){ return vert(p)?window.innerHeight>=MINV*2+8:window.innerWidth>=MIN*2+8; }
+  function any(){ return fits("right")||fits("bottom"); }
+  // the chosen side, or the nearest one that fits (for example after turning a phone)
+  function usable(){ if(fits(want)) return want; var alt={left:"top",right:"bottom",top:"left",bottom:"right"}[want]; return fits(alt)?alt:null; }
   function desktop(){ try{ return !!localStorage.getItem("pb_desktop"); }catch(e){ return false; } }
   function stayAtEnd(change){   // resizing re-wraps the messages: if you were on the newest one, stay there
     var b=D.getElementById("box"), end=!!b&&b.clientHeight>0&&b.scrollHeight-b.scrollTop-b.clientHeight<40; change(); if(end) b.scrollTop=b.scrollHeight;
@@ -25484,31 +25640,57 @@ html.split.sp-tiny body.lay-canvas:not(#_x) #cv-bar{margin-left:24px !important}
   function size(){ stayAtEnd(resize); }
   function resize(){
     if(!pane) return;
-    if(!fits()){ close(); return; }
-    var W=window.innerWidth, r=Math.round(Math.max(MIN,Math.min(W-MIN,W*share)));
-    pane.style.width=r+"px"; H.style.setProperty("--sp-left",(W-r)+"px"); H.classList.toggle("sp-narrow",W-r<760); H.classList.toggle("sp-tiny",W-r<620);
+    var p=usable();
+    if(!p){ var f=D.activeElement; if(f&&/^(INPUT|TEXTAREA|IFRAME)$/.test(f.tagName)) return; close(); return; }   // an on-screen keyboard must not close it
+    pos=p;
+    var v=vert(p), W=window.innerWidth, T=window.innerHeight, all=v?T:W, min=v?MINV:MIN, r=Math.round(Math.max(min,Math.min(all-min,all*shares[v?"v":"h"]))), main=all-r, mw=v?W:main;
+    pane.dataset.pos=p; pane.style.width=v?"":r+"px"; pane.style.height=v?r+"px":"";
+    H.style.setProperty("--sp-main",main+"px"); H.style.setProperty("--sp-size",r+"px");
+    H.classList.toggle("sp-h",!v); H.classList.toggle("sp-v",v); H.classList.toggle("sp-left",p==="left"); H.classList.toggle("sp-top",p==="top");
+    H.classList.toggle("sp-narrow",mw<760); H.classList.toggle("sp-tiny",mw<620);
+    var dv=pane.querySelector(".sp-div"); dv.setAttribute("aria-orientation",v?"horizontal":"vertical");
+    [].forEach.call(pane.querySelectorAll(".sp-mv"),function(m){ var on=m.dataset.pos===p; m.classList.toggle("on",on); m.setAttribute("aria-pressed",on?"true":"false"); m.disabled=!fits(m.dataset.pos); });
+  }
+  function place(p){   // moving the tab only changes styles, so it does not reload
+    want=p; try{ localStorage.setItem(PKEY,p); }catch(e){}
+    if(!pane) return open();
+    size(); window.dispatchEvent(new Event("resize"));
   }
   function open(){
-    if(pane||!fits()) return;
+    if(pane||!usable()) return;
     var now="main"; try{ now=curCh; }catch(e){}
     var other=(now==="main"||now==="home"||now==="dm")?"games":"main";
     pane=D.createElement("div"); pane.id="split-pane";
-    var div=D.createElement("div"); div.className="sp-div"; div.tabIndex=0; div.setAttribute("role","separator"); div.setAttribute("aria-orientation","vertical"); div.title="Drag to resize";
+    var div=D.createElement("div"); div.className="sp-div"; div.tabIndex=0; div.setAttribute("role","separator"); div.title="Drag to resize";
     var col=D.createElement("div"); col.className="sp-col";
     var bar=D.createElement("div"); bar.className="sp-bar"; var t=D.createElement("span"); t.textContent="Split view";
-    var x=D.createElement("button"); x.type="button"; x.className="sp-x"; x.textContent="✕ Close"; x.onclick=close; bar.append(t,x);
+    var tools=D.createElement("div"); tools.className="sp-tools";
+    POS.forEach(function(q){ var m=D.createElement("button"); m.type="button"; m.className="sp-mv"; m.dataset.pos=q[0]; m.textContent=q[1]; m.title="Move to "+q[2].toLowerCase(); m.setAttribute("aria-label",m.title); m.onclick=function(){ place(q[0]); }; tools.appendChild(m); });
+    var x=D.createElement("button"); x.type="button"; x.className="sp-x"; x.textContent="✕ Close"; x.onclick=close; tools.appendChild(x); bar.append(t,tools);
     var f=D.createElement("iframe"); f.name="pb-split"; f.title="Second tab"; f.setAttribute("allow","fullscreen; clipboard-write; autoplay; microphone; camera");
     f.src=location.href.split("#")[0]+"#dtch="+other;
     col.append(bar,f); pane.append(div,col); H.appendChild(pane); stayAtEnd(function(){ H.classList.add("split"); resize(); }); show();
-    function done(){ H.classList.remove("sp-drag"); try{ localStorage.setItem(KEY,String(share)); }catch(e){} }
+    function axis(){ return vert(pos)?"v":"h"; }
+    function set(n){ shares[axis()]=Math.max(0.2,Math.min(0.8,n)); size(); }
+    function done(){ H.classList.remove("sp-drag"); try{ localStorage.setItem(KEY,String(shares.h)); localStorage.setItem(HKEY,String(shares.v)); }catch(e){} }
     div.addEventListener("pointerdown",function(e){ e.preventDefault(); div.setPointerCapture(e.pointerId); H.classList.add("sp-drag"); });
-    div.addEventListener("pointermove",function(e){ if(!H.classList.contains("sp-drag")) return; share=Math.max(0.2,Math.min(0.8,(window.innerWidth-e.clientX)/window.innerWidth)); size(); });
+    div.addEventListener("pointermove",function(e){ if(!H.classList.contains("sp-drag")) return; var W=window.innerWidth, T=window.innerHeight; set(pos==="right"?(W-e.clientX)/W:pos==="left"?e.clientX/W:pos==="bottom"?(T-e.clientY)/T:e.clientY/T); });
     div.addEventListener("pointerup",done); div.addEventListener("pointercancel",done);
-    div.addEventListener("keydown",function(e){ if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight") return; e.preventDefault(); share=Math.max(0.2,Math.min(0.8,share+(e.key==="ArrowLeft"?0.03:-0.03))); size(); done(); });
+    div.addEventListener("keydown",function(e){
+      var grow={right:"ArrowLeft",left:"ArrowRight",bottom:"ArrowUp",top:"ArrowDown"}[pos], shrink={right:"ArrowRight",left:"ArrowLeft",bottom:"ArrowDown",top:"ArrowUp"}[pos];
+      if(e.key!==grow&&e.key!==shrink) return; e.preventDefault(); set(shares[axis()]+(e.key===grow?0.03:-0.03)); done();
+    });
   }
-  function close(){ if(!pane) return; pane.remove(); pane=null; stayAtEnd(function(){ H.classList.remove("split","sp-narrow","sp-tiny","sp-drag"); H.style.removeProperty("--sp-left"); }); show(); window.dispatchEvent(new Event("resize")); }
-  function show(){ var v=(!pane&&fits()&&gateGone()&&!desktop())?"block":"none"; if(btn.style.display!==v) btn.style.display=v; if(pane&&(desktop()||!gateGone())) close(); }
-  btn.onclick=open;
+  function close(){ if(!pane) return; pane.remove(); pane=null; stayAtEnd(function(){ H.classList.remove("split","sp-h","sp-v","sp-left","sp-top","sp-narrow","sp-tiny","sp-drag"); H.style.removeProperty("--sp-main"); H.style.removeProperty("--sp-size"); }); show(); window.dispatchEvent(new Event("resize")); }
+  var menu=D.createElement("div"); menu.id="split-menu"; menu.hidden=true; menu.setAttribute("role","menu");
+  var head=D.createElement("b"); head.textContent="Put the second tab on"; menu.appendChild(head);
+  POS.forEach(function(q){ var m=D.createElement("button"); m.type="button"; m.setAttribute("role","menuitem"); m.dataset.pos=q[0]; m.textContent=q[1]+"  "+q[2]; m.onclick=function(){ toggle(false); place(q[0]); }; menu.appendChild(m); });
+  H.appendChild(menu);
+  function toggle(on){ menu.hidden=!on; btn.setAttribute("aria-expanded",on?"true":"false"); if(on) [].forEach.call(menu.querySelectorAll("button"),function(m){ m.disabled=!fits(m.dataset.pos); }); }
+  D.addEventListener("pointerdown",function(e){ if(!menu.hidden&&!menu.contains(e.target)&&e.target!==btn) toggle(false); },true);
+  D.addEventListener("keydown",function(e){ if(e.key==="Escape"&&!menu.hidden){ toggle(false); btn.focus(); } });
+  function show(){ var v=(!pane&&any()&&gateGone()&&!desktop())?"block":"none"; if(btn.style.display!==v) btn.style.display=v; if(v==="none"&&!menu.hidden) toggle(false); if(pane&&(desktop()||!gateGone())) close(); }
+  btn.onclick=function(){ toggle(menu.hidden); };
   window.addEventListener("resize",function(){ size(); show(); });
   setInterval(show,1000); show();
 })();
@@ -25518,6 +25700,8 @@ html.split.sp-tiny body.lay-canvas:not(#_x) #cv-bar{margin-left:24px !important}
 .v4i{display:inline-flex;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none;pointer-events:none}
 .v4i svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .v4i.f svg{fill:currentColor}
+#sp-btn .ec,#sp-btn.on .eo{display:none}
+#sp-btn.on .ec{display:inline}
 html body #tray{align-items:center !important;gap:10px !important;padding:8px calc(12px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px)) !important;background:transparent !important;border-top:0 !important}
 html body #tray#tray .pill{order:3;flex:1 1 0 !important;min-width:0;display:flex;align-items:center;gap:2px;min-height:44px !important;padding:0 8px 0 18px !important;border-radius:999px !important;background:rgba(60,52,44,.82) !important;border:1px solid rgba(255,255,255,.06) !important;color:#f3ece3;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 html body #tray .pill input{flex:1 1 0;min-width:0;background:none !important;border:0 !important;outline:0 !important;box-shadow:none !important;color:inherit;font-size:17px}
@@ -25656,6 +25840,8 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
     var want=["vbtn","ph-btn","emo-btn","sp-btn"].map(function(id){return document.getElementById(id);}).concat(plus,send).filter(Boolean);
     var next=null;
     for(var i=want.length-1;i>=0;i--){var e=want[i];if(e.parentNode!==pill||e.nextElementSibling!==next)pill.insertBefore(e,next);next=e;}
+    var eye=document.querySelector("#sp-btn .v4i");      /* spoiler eye: open while off, closed while on (CSS follows the button's "on" class) */
+    if(eye&&!eye.querySelector(".eo"))eye.innerHTML='<svg viewBox="0 0 24 24"><g class="eo"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g><g class="ec"><path d="M3 10c2.2 3.2 5.2 4.8 9 4.8s6.8-1.6 9-4.8M12 15v3.2M7 13.8l-1.7 2.8M17 13.8l1.7 2.8"/></g></svg>';
     if(plus&&!plus.querySelector(".v4i")&&plus.textContent.trim()==="+"){plus.textContent="";plus.appendChild(svg("➕"));}
   }
   function start(){
@@ -25730,7 +25916,7 @@ html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_
 html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important}
 html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#main,#home,#hdrwrap,#box,#tray,#games){background:transparent !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h){--lg-fill:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 46%,rgba(255,255,255,.05) 100%),rgba(20,29,52,.38);--side:rgba(16,23,40,.5) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h){--lg-fill:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 46%,rgba(255,255,255,.05) 100%),rgba(20,29,52,var(--gl-main,.54));--side:rgba(16,23,40,var(--gl-main,.54)) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#sb,#hdr,#tray .pill,#cam-btn){-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #sb{margin:10px 0 10px 10px !important;border-left:1px solid rgba(255,255,255,.04) !important}
 /* top tabs keep their size on hover: the dock zoom made them overlap and get cut off by the tab strip */
@@ -25747,6 +25933,615 @@ html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-title,.ct-who,.ct-subs button,#ct-set){color:#fff !important;background:rgba(12,18,34,.72) !important;border-color:rgba(255,255,255,.18) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) .ct-who{padding:5px 11px;border-radius:999px}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:#06285f !important;background:#a8c7ff !important;text-shadow:none !important;opacity:1 !important}
+/* spoilers keep the Los Purebreds bubble: only what's inside is blurred */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble{filter:none !important;color:transparent !important;-webkit-text-fill-color:transparent !important;text-shadow:0 0 11px rgba(228,233,247,.9) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .spbox>.bubble{text-shadow:0 0 11px rgba(6,40,95,.9) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble>*{filter:blur(9px);color:rgba(150,165,200,.9) !important;-webkit-text-fill-color:currentColor !important;text-shadow:none !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .sptag{color:#06285f;text-shadow:0 0 5px #fff,0 0 5px #fff}
+</style>
+<style id="alive-css">
+/* ---------- small "alive" animations. Icons only (never the buttons' own transforms); off with reduced motion, idle loops off in Chromebook mode ---------- */
+@media (prefers-reduced-motion:no-preference){
+#tray .v4i svg,#tray .v4i svg *{transform-box:fill-box;transform-origin:center}
+/* spoiler eye: blinks when switched, and now and then while open */
+#sp-btn .eo{animation:alBlink 6s 1.5s infinite}
+#sp-btn.on .ec{animation:alShut .35s ease-out}
+@keyframes alBlink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes alShut{from{transform:translateY(-4px) scaleY(2.2)}to{transform:none}}
+/* emoji face: winks while the emoji search is open */
+#emo-btn .wk{display:none}
+#emo-btn .er{animation:alBlink 7s 3s infinite}
+#emo-btn:hover .v4i svg{animation:alTilt .6s ease}
+body.al-emo #emo-btn .er{display:none}
+body.al-emo #emo-btn .wk{display:inline;animation:alWink .35s cubic-bezier(.3,1.6,.5,1)}
+body.al-emo #emo-btn .mo{transform:scale(1.15,1.5)}
+#emo-btn .mo{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+body.al-emo #emo-btn .v4i svg{animation:alTilt .6s ease}
+@keyframes alWink{from{transform:scaleY(3)}to{transform:none}}
+@keyframes alTilt{30%{transform:rotate(-16deg) scale(1.12)}65%{transform:rotate(10deg)}}
+/* mic, photos, camera, plus, send */
+#vbtn:hover .v4i svg{animation:alTilt .6s ease}
+#vbtn.rec .v4i{animation:alTalk .7s ease-in-out infinite alternate}
+@keyframes alTalk{to{transform:scale(1.22)}}
+#ph-btn:hover .v4i circle{animation:alSun .7s ease}
+@keyframes alSun{0%{transform:translateY(6px);opacity:0}100%{transform:none;opacity:1}}
+#cam-btn:hover .v4i circle{animation:alLens .5s ease}
+@keyframes alLens{45%{transform:scale(.35)}}
+#tray label.plus .v4i{transition:rotate .3s cubic-bezier(.3,1.7,.5,1)}
+body.al-plus #tray label.plus .v4i{rotate:135deg}
+#sendbtn.al-go svg{animation:alFly .45s ease}
+@keyframes alFly{40%{transform:translateY(-130%);opacity:0}41%{transform:translateY(130%);opacity:0}}
+/* everywhere else: icons hop when pressed, wiggle under the mouse; reactions and badges pop in */
+.al-pop :is(.v4i,img,svg){animation:alHop .45s cubic-bezier(.3,1.5,.5,1)}
+@keyframes alHop{35%{translate:0 -5px;scale:1.18}70%{translate:0 1px;scale:.95}}
+.act button:hover svg{animation:alTilt .5s ease}
+#hdr-set:hover,.stg-btn:hover .v4i{animation:alSpin .7s ease}
+@keyframes alSpin{to{rotate:180deg}}
+#chtabs button:hover img{animation:alTilt .55s ease}
+.msg .rx > *{animation:alIn .35s cubic-bezier(.3,1.7,.5,1)}
+@keyframes alIn{from{scale:.3;opacity:0}}
+#sbdm .row-ch,#inbox .ib-row,#plusmenu button{transition:translate .18s ease,background .15s}
+#sbdm .row-ch:hover,#inbox .ib-row:hover,#plusmenu button:hover{translate:4px 0}
+}
+html.cb #sp-btn .eo,html.cb #emo-btn .er{animation:none}
+</style>
+<script id="alive-js">
+(function(){
+  var d = document, B = d.body;
+  function face(){                       // split the smiley into parts that can move
+    var i = d.querySelector("#emo-btn .v4i"); if(!i || i.querySelector(".mo")) return;
+    i.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path class="el" d="M9 9.5h.01"/><path class="er" d="M15 9.5h.01"/><path class="wk" d="M13.4 10q1.6-1.8 3.2 0"/><path class="mo" d="M8.5 14a4.5 4.5 0 0 0 7 0"/></svg>';
+  }
+  function watch(id, cls){
+    var el = d.getElementById(id); if(!el) return;
+    var f = function(){ B.classList.toggle(cls, getComputedStyle(el).display !== "none" && !el.classList.contains("closing")); };
+    new MutationObserver(f).observe(el, { attributes: true, attributeFilter: ["style", "class"] }); f();
+  }
+  watch("emo-panel", "al-emo"); watch("plusmenu", "al-plus");
+  var tray = d.getElementById("tray"); if(tray) new MutationObserver(face).observe(tray, { childList: true, subtree: true });
+  face();
+  d.addEventListener("click", function(e){
+    var b = e.target.closest && e.target.closest("button,#vbtn,#emo-btn,#gif-btn,label.plus,.row-ch,.hm-it"); if(!b) return;
+    var c = b.id === "sendbtn" ? "al-go" : "al-pop";
+    b.classList.remove(c); void b.offsetWidth; b.classList.add(c); setTimeout(function(){ b.classList.remove(c); }, 500);
+  }, true);
+})();
+</script>
+<style id="v6-motion-css">
+/* ======================================================================
+   v6: hide / show message bar (Los Purebreds layout) + extra "alive" motion
+   - The message bar slides away and a small handle stays behind (Ctrl + . also toggles it).
+   - Motion only uses opacity, translate, scale and rotate, so it never fights the older transform rules.
+   - Everything that moves is switched off with "reduce motion"; idle loops are also off in Chromebook mode.
+   ====================================================================== */
+:root{--v6-ez:cubic-bezier(.22,1,.36,1);--v6-spring:cubic-bezier(.34,1.56,.64,1)}
+
+/* ---------- message bar handle ---------- */
+#tray-hwrap{display:none;position:relative;height:0;flex:none;z-index:8;pointer-events:none}
+html[data-lay="lp"] #tray-hwrap{display:block}
+html body:is(.in-home,.in-ctab,.in-draw,.in-games,.in-shame,.in-tier) #tray-hwrap{display:none !important}
+html #tray-hwrap #tray-handle{all:unset;box-sizing:border-box;position:absolute;left:50%;bottom:2px;translate:-50% 0;pointer-events:auto;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:0;height:18px;min-width:46px;padding:0 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.14);background:rgba(18,26,46,.62);color:#d6e2ff;
+  font:600 12px/1 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.2px;white-space:nowrap;opacity:.4;
+  -webkit-backdrop-filter:blur(12px) saturate(1.5);backdrop-filter:blur(12px) saturate(1.5);box-shadow:0 4px 14px rgba(0,0,0,.28);
+  transition:opacity .25s var(--v6-ez),bottom .4s var(--v6-ez),height .35s var(--v6-ez),padding .35s var(--v6-ez),background .25s,gap .3s var(--v6-ez),scale .25s var(--v6-spring)}
+#tray-handle svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:rotate .45s var(--v6-spring)}
+#tray-handle .th-l{max-width:0;opacity:0;overflow:hidden;transition:max-width .4s var(--v6-ez),opacity .25s}
+html #tray-hwrap:hover #tray-handle,html #tray-hwrap #tray-handle:focus-visible{opacity:1;background:rgba(30,44,78,.78)}
+html #tray-hwrap #tray-handle:focus-visible{outline:2px solid #a8c7ff;outline-offset:2px}
+html #tray-hwrap #tray-handle:hover{scale:1.06}
+html #tray-hwrap #tray-handle:active{scale:.94}
+/* bar hidden: the handle becomes a visible "Message bar" pill near the bottom edge */
+html body.hide-tray #tray-hwrap #tray-handle{bottom:calc(14px + env(safe-area-inset-bottom,0px));height:34px;padding:0 16px 0 12px;gap:6px;opacity:1;
+  background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(20,29,52,.7);border-color:rgba(255,255,255,.2)}
+body.hide-tray #tray-handle svg{rotate:180deg}
+body.hide-tray #tray-handle .th-l{max-width:150px;opacity:1}
+
+/* the bar itself (Los Purebreds layout only) */
+html[data-lay="lp"] body #tray#tray{max-height:420px;
+  transition:max-height .42s var(--v6-ez),margin .42s var(--v6-ez),padding .42s var(--v6-ez),border-width .3s,opacity .3s var(--v6-ez) .06s,translate .5s var(--v6-spring),visibility 0s,background-color .35s,color .35s,border-color .35s}
+html[data-lay="lp"] body.hide-tray #tray#tray{max-height:0 !important;min-height:0 !important;margin-top:0 !important;margin-bottom:0 !important;padding-top:0 !important;padding-bottom:0 !important;
+  border-width:0 !important;opacity:0;translate:0 30px;overflow:hidden;visibility:hidden;pointer-events:none;
+  transition:max-height .42s var(--v6-ez),margin .42s var(--v6-ez),padding .42s var(--v6-ez),border-width .3s,opacity .2s,translate .42s var(--v6-ez),visibility 0s linear .42s}
+html[data-lay="lp"] body #box{transition:padding-bottom .42s var(--v6-ez)}
+html[data-lay="lp"] body.hide-tray #box{padding-bottom:62px !important}
+@media (prefers-reduced-motion:reduce){
+  html[data-lay="lp"] body #tray#tray,html[data-lay="lp"] body.hide-tray #tray#tray,#tray-handle,#tray-handle svg,#tray-handle .th-l,html[data-lay="lp"] body #box{transition:none !important}
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion:no-preference){
+
+/* click ripple: a soft ring where you press (drawn on its own layer, never touches the button) */
+.v6-rip{position:fixed;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;pointer-events:none;z-index:2147483000;
+  background:radial-gradient(circle,color-mix(in srgb,var(--accent,#a8c7ff) 60%,transparent) 0,color-mix(in srgb,var(--accent,#a8c7ff) 22%,transparent) 45%,transparent 70%);
+  animation:v6Rip .65s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes v6Rip{from{scale:.4;opacity:.95}to{scale:9;opacity:0}}
+
+/* new messages slide in from their own side with a little overshoot */
+html[data-lay="lp"] .msg.me.pop{transform-origin:100% 100%;animation:v6MsgMe .55s cubic-bezier(.2,1.15,.3,1)}
+html[data-lay="lp"] .msg.peer.pop{transform-origin:0 100%;animation:v6MsgPeer .55s cubic-bezier(.2,1.15,.3,1)}
+@keyframes v6MsgMe{from{opacity:0;translate:30px 14px;scale:.88}to{opacity:1;translate:0 0;scale:1}}
+@keyframes v6MsgPeer{from{opacity:0;translate:-30px 14px;scale:.88}to{opacity:1;translate:0 0;scale:1}}
+html[data-lay="lp"] .msg:not(.sys) .bubble{transition:filter .2s,transform .2s,translate .3s var(--v6-spring),box-shadow .3s}
+html[data-lay="lp"] .msg:not(.sys):hover .bubble{translate:0 -1px}
+.msg .rx .chip{transition:scale .2s var(--v6-spring),background-color .2s,border-color .2s}
+.msg .rx .chip:hover{scale:1.12}
+.msg .rx .chip:active{scale:.92}
+.act button{transition:translate .2s var(--v6-spring),scale .2s var(--v6-spring),background-color .2s}
+.act button:hover{translate:0 -2px;scale:1.12}
+.act button:active{scale:.9}
+
+/* send button wakes up when there is something to send */
+#tray .pill #sendbtn{transition:scale .35s var(--v6-spring),opacity .25s,filter .2s,background-color .2s}
+#tray .pill:not(.has-text) #sendbtn{scale:.8;opacity:.5}
+#tray .pill.has-text #sendbtn{animation:v6SendIn .5s var(--v6-spring)}
+@keyframes v6SendIn{0%{scale:.6;rotate:-30deg}60%{scale:1.18;rotate:6deg}100%{scale:1;rotate:0deg}}
+#tray .pill input::placeholder{transition:color .3s,opacity .3s}
+#tray .pill input:focus::placeholder{opacity:.45}
+
+/* "someone is typing" rises in, with three dots that count */
+#typing:not(:empty){animation:v6Rise .3s var(--v6-ez)}
+#typing:not(:empty)::after{content:"...";display:inline-block;width:1.2em;overflow:hidden;vertical-align:bottom;white-space:nowrap;animation:v6Dots 1.2s steps(4,end) infinite}
+@keyframes v6Dots{from{width:0}to{width:1.2em}}
+@keyframes v6Rise{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+
+/* top of a chat: icon floats, title and lines draw in */
+#topbanner .ti-icon{animation:v6Float 6s ease-in-out infinite}
+#topbanner .ti-name{animation:v6Rise .7s var(--v6-ez) .1s backwards}
+#topbanner .ti-doc{animation:v6Rise .7s var(--v6-ez) .22s backwards}
+#topbanner .ti-date{animation:v6Rise .7s var(--v6-ez) .34s backwards}
+#topbanner .ti-line{animation:v6Line .9s var(--v6-ez) .15s backwards}
+@keyframes v6Line{from{scale:0 1;opacity:0}}
+@keyframes v6Float{0%,100%{translate:0 0}50%{translate:0 -5px}}
+
+/* switching between tabs: the new view glides in */
+.v6-view #main > :not(#hdrwrap):not(#tray):not(#tray-hwrap):not(#typing):not(#replybar):not(#attach):not(#emo-sug):not(#toast):not(.hm-toast){animation:v6View .42s var(--v6-ez)}
+@keyframes v6View{from{opacity:0;translate:0 16px;scale:.992}to{opacity:1;translate:0 0;scale:1}}
+
+/* signing in: top bar drops, rows file in, message bar rises */
+.v6-boot #hdr{animation:v6Drop .7s var(--v6-ez) backwards}
+.v6-boot #sb .row-ch,.v6-boot #sb .prow{animation:v6RowIn .55s var(--v6-ez) backwards;animation-delay:calc(var(--n,0) * 45ms + 120ms)}
+html[data-lay="lp"] .v6-boot #tray#tray{animation:v6Rise2 .7s var(--v6-ez) .25s backwards}
+@keyframes v6Drop{from{opacity:0;translate:0 -22px}to{opacity:1;translate:0 0}}
+@keyframes v6RowIn{from{opacity:0;translate:-22px 0}to{opacity:1;translate:0 0}}
+@keyframes v6Rise2{from{opacity:0;translate:0 26px}to{opacity:1;translate:0 0}}
+
+/* home: mascot bobs, banner and tiles pop in one after another, icons wiggle under the pointer */
+#home .hm-mascot{animation:v6Float 5s ease-in-out infinite}
+.v6-home #home .hm-mascot{animation:v6MascotIn .9s var(--v6-spring) backwards,v6Float 5s ease-in-out .9s infinite}
+.v6-home #home .hm-banner{animation:v6Rise .6s var(--v6-ez) .15s backwards}
+.v6-home #home .hm-grid > *{animation:v6Tile .6s var(--v6-spring) backwards;animation-delay:calc(var(--n,0) * 55ms + 200ms)}
+.v6-home #home .hm-top{animation:v6Drop .6s var(--v6-ez) backwards}
+@keyframes v6MascotIn{from{opacity:0;scale:.5;rotate:-12deg;translate:0 -20px}to{opacity:1;scale:1;rotate:0deg;translate:0 0}}
+@keyframes v6Tile{from{opacity:0;scale:.6;translate:0 22px}to{opacity:1;scale:1;translate:0 0}}
+#home .hm-ic{transition:scale .3s var(--v6-spring),translate .3s var(--v6-spring)}
+#home:not(.editing) .hm-it:hover .hm-ic{scale:1.1;translate:0 -4px;animation:v6Wig .55s ease}
+#home:not(.editing) .hm-it:active .hm-ic{scale:.92;translate:0 0}
+@keyframes v6Wig{25%{rotate:-7deg}60%{rotate:6deg}}
+
+/* people and dots */
+.oav{transition:translate .25s var(--v6-spring),scale .25s var(--v6-spring)}
+.oav:hover{translate:0 -3px;scale:1.15}
+#sbroster .prow .pav,#sbdm .prow .pav{transition:scale .25s var(--v6-spring)}
+#sbroster .prow:hover .pav,#sbdm .prow:hover .pav{scale:1.1}
+.ib-dot{animation:v6Ping 2.2s ease-out infinite}
+@keyframes v6Ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent,#a8c7ff) 60%,transparent)}70%,100%{box-shadow:0 0 0 8px transparent}}
+
+/* handle nudges now and then while the bar is hidden, so it is easy to find */
+body.hide-tray #tray-hwrap #tray-handle .th-l{animation:none}
+body.hide-tray #tray-hwrap:not(:hover) #tray-handle svg{animation:v6Nudge 3.2s ease-in-out 1.2s infinite}
+@keyframes v6Nudge{0%,80%,100%{translate:0 0}88%{translate:0 -3px}94%{translate:0 0}}
+}
+html.cb #topbanner .ti-icon,html.cb #home .hm-mascot,html.cb .ib-dot,html.cb #tray-handle svg,html.cb #typing::after{animation:none !important}
+</style>
+<script id="v6-motion-js">
+(function(){
+  "use strict";
+  var D = document, H = D.documentElement, B = D.body, KEY = "pb_hide_tray";
+  var RM = window.matchMedia ? matchMedia("(prefers-reduced-motion:reduce)") : { matches:false };
+  function $(id){ return D.getElementById(id); }
+
+  /* ---------- hide / show the message bar ---------- */
+  var tray = $("tray"), btn = null, hidden = false;
+  try{ hidden = localStorage.getItem(KEY) === "1"; }catch(e){}
+  function paintHandle(){
+    if(!btn) return;
+    btn.setAttribute("aria-expanded", hidden ? "false" : "true");
+    var t = hidden ? "Show message bar" : "Hide message bar";
+    btn.title = t + " (Ctrl + .)"; btn.setAttribute("aria-label", t);
+    btn.querySelector(".th-l").textContent = hidden ? "Message bar" : "";
+  }
+  function closePanels(){            // emoji / GIF panels belong to the bar: close them with it
+    ["emo-panel","gif-panel","emo-sug"].forEach(function(id){
+      var p = $(id); if(p && getComputedStyle(p).display !== "none"){
+        try{ D.body.dispatchEvent(new MouseEvent("mousedown",{ bubbles:true })); D.body.dispatchEvent(new MouseEvent("click",{ bubbles:true })); }catch(e){}
+      }
+    });
+  }
+  function setHidden(h, save, focusInput){
+    hidden = !!h;
+    B.classList.toggle("hide-tray", hidden);
+    if(hidden) closePanels();
+    if(save){ try{ localStorage.setItem(KEY, hidden ? "1" : "0"); }catch(e){} }
+    paintHandle();
+    if(!hidden && focusInput && window.matchMedia && matchMedia("(hover:hover)").matches){
+      setTimeout(function(){ var i = $("inp"); if(i && !i.disabled && i.offsetParent !== null) try{ i.focus({ preventScroll:true }); }catch(e){} }, 360);
+    }
+    setTimeout(function(){ try{ window.dispatchEvent(new Event("resize")); }catch(e){} }, 440);
+  }
+  if(tray && tray.parentNode){
+    var wrap = D.createElement("div"); wrap.id = "tray-hwrap";
+    wrap.innerHTML = '<button type="button" id="tray-handle" aria-controls="tray"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span class="th-l"></span></button>';
+    tray.parentNode.insertBefore(wrap, tray);
+    btn = wrap.firstChild;
+    btn.addEventListener("click", function(){ setHidden(!hidden, true, true); });
+    B.classList.toggle("hide-tray", hidden);
+    paintHandle();
+    /* replying (or opening the photo tray) needs the bar: bring it back for that moment */
+    ["replybar","attach"].forEach(function(id){
+      var el = $(id); if(!el) return;
+      new MutationObserver(function(){ if(hidden && el.classList.contains("on")) setHidden(false, false, false); }).observe(el, { attributes:true, attributeFilter:["class"] });
+    });
+    D.addEventListener("keydown", function(e){
+      if((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "." || e.code === "Period")){
+        if(!H.getAttribute("data-lay") || H.getAttribute("data-lay") !== "lp") return;
+        e.preventDefault(); setHidden(!hidden, true, true);
+      }
+    });
+  }
+
+  /* ---------- helpers for the staggered entrances ---------- */
+  function number(list){ Array.prototype.forEach.call(list, function(el, i){ el.style.setProperty("--n", Math.min(i, 14)); }); }
+  function flag(cls, ms, before){
+    if(RM.matches) return;
+    if(before) try{ before(); }catch(e){}
+    B.classList.remove(cls); void B.offsetWidth; B.classList.add(cls);
+    clearTimeout(flag["t" + cls]); flag["t" + cls] = setTimeout(function(){ B.classList.remove(cls); }, ms);
+  }
+
+  /* ---------- tab / view changes ---------- */
+  function viewKey(){ return Array.prototype.filter.call(B.classList, function(c){ return c.indexOf("in-") === 0; }).join(" "); }
+  var lastView = viewKey();
+  new MutationObserver(function(){
+    var v = viewKey(); if(v === lastView) return;
+    var isHome = /(^| )in-home( |$)/.test(v);
+    lastView = v;
+    if(isHome) flag("v6-home", 1500, function(){ number(D.querySelectorAll("#home .hm-grid > *")); });
+    else flag("v6-view", 520);
+  }).observe(B, { attributes:true, attributeFilter:["class"] });
+
+  /* ---------- after signing in ---------- */
+  var gate = $("gate"), booted = false;
+  function boot(){
+    if(booted) return; booted = true;
+    flag("v6-boot", 1600, function(){ number(D.querySelectorAll("#sb .row-ch, #sb .prow")); });
+  }
+  if(gate){
+    var hiddenGate = function(){ return getComputedStyle(gate).display === "none"; };
+    if(hiddenGate()) setTimeout(boot, 300);
+    else new MutationObserver(function(){ if(hiddenGate()) setTimeout(boot, 120); }).observe(gate, { attributes:true, attributeFilter:["style","class"] });
+  }
+
+  /* ---------- click ripple ---------- */
+  var HIT = "button,[role=button],.hm-it,.row-ch,.prow,.ib-row,.plus,label.plus,#emo-btn,#sp-btn,#gif-btn,#cam-btn,#ph-btn,#vbtn,.stg-btn,.btn,.cepick,.stpick";
+  D.addEventListener("pointerdown", function(e){
+    if(RM.matches || (e.button && e.button > 0)) return;
+    var t = e.target && e.target.closest && e.target.closest(HIT);
+    if(!t || t.disabled || t.id === "tray-handle") return;
+    var r = D.createElement("i"); r.className = "v6-rip";
+    r.style.left = e.clientX + "px"; r.style.top = e.clientY + "px";
+    B.appendChild(r); setTimeout(function(){ if(r.parentNode) r.parentNode.removeChild(r); }, 700);
+  }, true);
+})();
+</script>
+<style id="v7-glass-css">
+/* ======================================================================
+   v7: glass opacity slider (Settings > Appearance > Glass opacity) + more solid glass where there is text
+   --gl-main = panels, top bar, sidebar, bubbles    --gl-pop = menus, pop-ups, dialogs (always more solid, they sit over text)
+   Both are set from the slider in <script id="v7-glass-js"> (saved as pb_glass_op, 0-100, this device only).
+   ====================================================================== */
+html[data-lay="lp"] body[data-theme="imessage"] :is(#hmore-menu,#onpop,#plusmenu,#emo-panel,#gif-panel,#emo-sug,.act,#dinvp,#replybar,#typing:not(:empty),.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard){
+  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 50%,rgba(255,255,255,.07) 100%),rgba(14,21,38,var(--gl-pop,.82))}
+/* the More menu, the Online list and the message hover pill had a plain see-through background: chat text showed through them */
+html[data-lay="lp"] body[data-theme="imessage"] :is(#hmore-menu,#onpop,.act){background:var(--lg-fill) !important;color:#eef3ff;
+  border:1px solid rgba(255,255,255,.16) !important;box-shadow:var(--lg-rim,inset 1px 1px 0 rgba(255,255,255,.1)),0 14px 36px rgba(0,0,0,.45) !important;
+  -webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5)}
+html[data-lay="lp"] body[data-theme="imessage"] #hmore-menu{border-radius:18px;padding:7px}
+html[data-lay="lp"] body[data-theme="imessage"] #hmore-menu button{opacity:1 !important;color:#eef3ff !important;text-shadow:none}
+html[data-lay="lp"] body[data-theme="imessage"] #hmore-menu button:hover{background:rgba(255,255,255,.12) !important}
+html[data-lay="lp"] body[data-theme="imessage"] #hmore-menu button :is(span,b,i,small,.lbl){color:#eef3ff !important;opacity:1 !important}
+#hmore-menu .v4i{width:18px;height:18px;flex:none}
+/* a little extra contrast for text that sits on the glass */
+html[data-lay="lp"] body[data-theme="imessage"] :is(#sb,#hdr,#tray .pill){text-shadow:0 1px 2px rgba(0,0,0,.28)}
+html[data-lay="lp"] body[data-theme="imessage"] #box .msg.peer:not(.sys) .bubble{color:#f1f5ff}
+/* the slider card */
+#stg .gl-prev{position:relative;margin:6px 0 2px;padding:18px 16px;border-radius:16px;overflow:hidden;color:#eef3ff;font-size:14px;line-height:1.4;
+  background:radial-gradient(90% 120% at 10% 0%,#3a6cd8 0,transparent 60%),radial-gradient(80% 120% at 100% 100%,#8a5cf0 0,transparent 60%),linear-gradient(135deg,#13203f,#0b1226)}
+#stg .gl-prev .gl-c{position:relative;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.16);box-shadow:inset 1px 1px 0 rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.3);
+  background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),rgba(20,29,52,var(--gl-main,.54));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#stg .gl-sl{display:flex;align-items:center;gap:10px;width:100%;min-width:220px}
+#stg .gl-sl input[type=range]{flex:1;min-width:0;accent-color:var(--accent,#a8c7ff)}
+#stg .gl-sl .gl-e{font-size:12px;opacity:.7;white-space:nowrap}
+#stg .gl-sl output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+@media (prefers-reduced-transparency:reduce){html{--gl-main:1 !important;--gl-pop:1 !important}}
+</style>
+<script id="v7-glass-js">
+(function(){
+  "use strict";
+  var D = document, H = D.documentElement, K = "pb_glass_op", DEF = 50;
+  function get(){ try{ var v = parseInt(localStorage.getItem(K), 10); return isFinite(v) ? Math.max(0, Math.min(100, v)) : DEF; }catch(e){ return DEF; } }
+  function apply(v){
+    var p = v / 100;
+    H.style.setProperty("--gl-main", (0.18 + 0.72 * p).toFixed(3));   /* panels: 18% .. 90% */
+    H.style.setProperty("--gl-pop",  (0.62 + 0.38 * p).toFixed(3));   /* menus / pop-ups: 62% .. 100% */
+  }
+  function set(v, save){ v = Math.max(0, Math.min(100, Math.round(v))); apply(v); if(save){ try{ localStorage.setItem(K, String(v)); }catch(e){} } return v; }
+  apply(get());
+  window.__pbGlass = { get: get, set: function(v){ return set(v, true); } };
+
+  /* Settings > Appearance > Glass opacity (ids start with pa- so it saves instantly and never shows the unsaved-changes bar) */
+  var sc = D.querySelector(".stg-scroll"); if(!sc) return;
+  var c = D.createElement("div"); c.className = "stg-card"; c.id = "pa-glasscard"; c.dataset.pbcat = "appearance"; c.dataset.sx = "1";
+  c.innerHTML = '<h3>Glass opacity</h3><div class="sx-group">' +
+    '<div class="gl-prev"><div class="gl-c">Sample text on glass. Slide to the right if words are hard to read.</div></div>' +
+    '<div class="v3r"><div class="v3l">Glass opacity<span class="pbd y">This device only</span><small>Left is clearer glass, right is more solid. Menus and pop-ups stay a bit more solid than panels so text on them is always readable.</small></div>' +
+    '<div class="v3c"><div class="gl-sl"><span class="gl-e">Clear</span><input type="range" id="pa-glass" min="0" max="100" step="1" aria-label="Glass opacity"><span class="gl-e">Solid</span><output id="pa-glass-v" for="pa-glass"></output></div>' +
+    '<button type="button" class="btn alt" id="pa-glass-reset">Reset</button></div></div></div>';
+  sc.appendChild(c);
+  var r = D.getElementById("pa-glass"), o = D.getElementById("pa-glass-v");
+  function paint(){ var v = get(); r.value = v; o.textContent = v + "%"; }
+  r.addEventListener("input", function(){ var v = set(+r.value, false); o.textContent = v + "%"; });
+  r.addEventListener("change", function(){ set(+r.value, true); });
+  D.getElementById("pa-glass-reset").onclick = function(){ set(DEF, true); paint(); };
+  paint();
+  var stg = D.getElementById("stg");
+  if(stg) new MutationObserver(function(){ if(stg.classList.contains("open")) paint(); }).observe(stg, { attributes:true, attributeFilter:["class"] });
+})();
+</script>
+<style id="v10-life-css">
+/* ======================================================================
+   v10: "lively" layer: extra animations + small synthesized sound effects (Settings > Sound / Appearance)
+   Animations use the Web Animations API on translate / scale / rotate / opacity, so older CSS is left alone.
+   ====================================================================== */
+#stg .v3l .pbd{align-self:flex-start}
+.fx-bit{position:fixed;left:0;top:0;pointer-events:none;z-index:2147483600;will-change:transform,opacity;line-height:1}
+.fx-sl{display:flex;align-items:center;gap:10px;min-width:200px}
+.fx-sl input{flex:1;min-width:0;accent-color:var(--accent,#1f6feb)}
+.fx-sl output{min-width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+</style>
+<script id="v10-life-js">
+(function(){
+  "use strict";
+  var D = document, H = D.documentElement, B = D.body, W = window;
+  var framed = W.top !== W.self;                       // split view / desktop windows: no "new message" sound twice
+  var RM = W.matchMedia ? matchMedia("(prefers-reduced-motion:reduce)") : {matches:false};
+  function $(i){ return D.getElementById(i); }
+  function get(k, d){ try{ var v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } }
+  function put(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+  var CFG = {snd:"pb_fx_snd", vol:"pb_fx_vol", type:"pb_fx_type", hover:"pb_fx_hover", anim:"pb_fx_anim", bits:"pb_fx_bits"};
+  var DEF = {snd:"1", vol:"50", type:"1", hover:"0", anim:"1", bits:"1"};
+  function opt(n){ return get(CFG[n], DEF[n]); }
+  function soundOn(){ return opt("snd") === "1" && get("pb_mute", "0") !== "1" && !D.hidden; }
+  function animOn(){ return opt("anim") === "1" && !RM.matches; }
+  function light(){ return H.classList.contains("cb"); }
+
+  /* ================= sounds (made in the browser, no files) ================= */
+  var ac = null, out = null, last = {};
+  function unlock(){
+    if(!soundOn()) return;
+    try{
+      if(!ac){ var A = W.AudioContext || W.webkitAudioContext; if(!A) return; ac = new A(); out = ac.createGain(); out.connect(ac.destination); }
+      if(ac.state === "suspended") ac.resume();
+    }catch(e){}
+  }
+  /* one note: [start Hz, end Hz, delay s, length s, loudness, wave] */
+  function note(n){
+    var t = ac.currentTime + n[2], o = ac.createOscillator(), g = ac.createGain();
+    o.type = n[5] || "sine"; o.frequency.setValueAtTime(n[0], t); o.frequency.exponentialRampToValueAtTime(n[1], t + n[3]);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(n[4], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + n[3]);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + n[3] + 0.03);
+  }
+  var SOUNDS = {
+    tap:   [[520,340,0,.07,.16,"triangle"]],
+    tab:   [[440,660,0,.09,.13],[880,990,.05,.08,.07]],
+    open:  [[330,660,0,.16,.13],[660,990,.07,.14,.07]],
+    close: [[600,300,0,.15,.12]],
+    on:    [[520,520,0,.06,.13,"triangle"],[780,780,.065,.09,.13,"triangle"]],
+    off:   [[780,780,0,.06,.11,"triangle"],[480,480,.065,.09,.11,"triangle"]],
+    send:  [[380,1150,0,.14,.17],[1400,1800,.09,.09,.05]],
+    recv:  [[784,784,0,.14,.15],[1175,1175,.1,.24,.13]],
+    pop:   [[300,900,0,.09,.2]],
+    win:   [[523,523,0,.12,.13,"triangle"],[659,659,.08,.12,.13,"triangle"],[784,784,.16,.12,.13,"triangle"],[1047,1047,.24,.28,.13,"triangle"]],
+    key:   [[1500,900,0,.025,.045,"triangle"]],
+    hover: [[1250,1250,0,.03,.03]],
+    slide: [[900,900,0,.03,.05]],
+    bad:   [[220,160,0,.16,.12,"square"],[180,130,.1,.18,.1,"square"]]
+  };
+  var GAP = {key:35, hover:70, slide:60, recv:350, send:200, tap:40};
+  function play(name){
+    if(!soundOn() || !ac || ac.state !== "running" || !SOUNDS[name]) return false;
+    var now = Date.now(); if(now - (last[name] || 0) < (GAP[name] || 60)) return false; last[name] = now;
+    try{ out.gain.value = Math.max(0, Math.min(1, (+opt("vol") || 0) / 100)) * 1.4; SOUNDS[name].forEach(note); }catch(e){ return false; }
+    return true;
+  }
+
+  /* ================= animation helpers ================= */
+  function anim(el, frames, o){ if(!animOn() || !el || !el.animate) return; try{ el.animate(frames, o); }catch(e){} }
+  var EZ = "cubic-bezier(.22,1,.36,1)", SPRING = "cubic-bezier(.34,1.56,.64,1)";
+  function squish(el){ anim(el, [{scale:"1"},{scale:".9"},{scale:"1.08"},{scale:"1"}], {duration:340, easing:"ease-out"}); }
+  function wiggle(el){ anim(el, [{rotate:"0deg"},{rotate:"-12deg"},{rotate:"10deg"},{rotate:"-5deg"},{rotate:"0deg"}], {duration:480, easing:"ease-in-out"}); }
+  function popIn(el, delay){ anim(el, [{opacity:0, scale:".86", translate:"0 12px"},{opacity:1, scale:"1", translate:"0 0"}], {duration:380, delay:delay || 0, easing:SPRING, fill:"backwards"}); }
+  function riseIn(el, delay){ anim(el, [{opacity:0, translate:"0 18px"},{opacity:1, translate:"0 0"}], {duration:420, delay:delay || 0, easing:EZ, fill:"backwards"}); }
+  function seen(el){ if(!el || !el.getClientRects().length) return false; var s = getComputedStyle(el); return s.visibility !== "hidden" && s.display !== "none"; }
+  function stagger(list, step){ var n = 0; Array.prototype.forEach.call(list, function(el){ if(n < (light() ? 6 : 18) && seen(el)) riseIn(el, n++ * (step || 35)); }); }
+
+  /* sparkles and confetti */
+  var live = 0;
+  function burst(x, y, kind){
+    if(!animOn() || opt("bits") !== "1") return;
+    var n = kind === "confetti" ? 28 : 10; if(light()) n = Math.ceil(n / 3);
+    var col = ["#4f8cf7","#ff5fa2","#ffd35c","#5ee0a0","#a98bff","#ff8a4c"];
+    for(var i = 0; i < n && live < 90; i++){
+      var p = D.createElement("i"); p.className = "fx-bit";
+      var s = 5 + Math.random() * 6, a = Math.PI * 2 * (i / n) + Math.random() * .5, r = (kind === "confetti" ? 70 : 30) + Math.random() * (kind === "confetti" ? 90 : 28);
+      p.style.cssText = "width:" + s + "px;height:" + (kind === "confetti" ? s * 1.6 : s) + "px;background:" + col[i % col.length] + ";border-radius:" + (kind === "confetti" ? "2px" : "50%");
+      B.appendChild(p); live++;
+      var dx = Math.cos(a) * r, dy = Math.sin(a) * r, fall = kind === "confetti" ? 110 : 12;
+      var an = p.animate([
+        {transform:"translate(" + x + "px," + y + "px) rotate(0deg) scale(1)", opacity:1},
+        {transform:"translate(" + (x + dx) + "px," + (y + dy) + "px) rotate(" + (Math.random() * 360) + "deg) scale(1)", opacity:1, offset:.55},
+        {transform:"translate(" + (x + dx * 1.15) + "px," + (y + dy + fall) + "px) rotate(" + (Math.random() * 720) + "deg) scale(.2)", opacity:0}
+      ], {duration:(kind === "confetti" ? 1200 : 600) + Math.random() * 250, easing:"cubic-bezier(.2,.7,.4,1)"});
+      an.onfinish = an.oncancel = (function(el){ return function(){ el.remove(); live--; }; })(p);
+    }
+  }
+  function mid(el){ var r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+
+  /* ================= what reacts to what ================= */
+  var HIT = "button,[role=button],[role=menuitem],summary,.hm-it,.row-ch,.prow,.ib-row,label.plus,#emo-btn,#sp-btn,#gif-btn,#cam-btn,#ph-btn,#vbtn,.chip,.lpb,.th,#emo-grid span,#emo-tabs span";
+  function target(e){ var p = e.composedPath ? e.composedPath()[0] : e.target; return p && p.closest ? p : (e.target && e.target.closest ? e.target : null); }
+
+  var MENUS = ["hmore-menu","onpop","plusmenu","emo-panel","gif-panel","split-menu"];
+  function menuState(){ return MENUS.map(function(i){ var m = $(i); return !!m && seen(m); }); }
+  var before = menuState();
+  D.addEventListener("pointerdown", function(){ unlock(); before = menuState(); }, true);
+  D.addEventListener("keydown", unlock, true);
+
+  D.addEventListener("click", function(e){
+    if(!e.isTrusted) return;                                          // the app clicks hidden buttons itself: stay quiet then
+    unlock();
+    var t = target(e); if(!t) return;
+    var el = t.closest(HIT); if(!el || el.disabled) return;
+    var at = e.clientX || e.clientY ? [e.clientX, e.clientY] : mid(el), name = "tap";
+    if(el.closest("#chtabs,.sx-list,#split-menu,.sp-tools,#emo-tabs") || el.matches(".row-ch,.ib-row,.hm-it,.cv-ni")) name = "tab";
+    if(el.matches("#sendbtn")) name = "";                              // the message arriving on screen makes the sound
+    if(el.matches("#hdr-set,#stg-toggle,#cl-open")) name = "open";
+    if(el.matches("#stgx,#stgcancel,.sp-x,.sx-back")) name = "close";
+    if(el.closest(".rx,#emo-grid")){ name = "pop"; burst(at[0], at[1]); }
+    if(el.matches(".popt")){ name = "win"; burst(at[0], at[1], "confetti"); }
+    if(el.matches("#save")){ name = "win"; burst(at[0], at[1], "confetti"); }
+    if(el.matches("#sendbtn")){ burst(at[0], at[1]); anim(el, [{translate:"0 0"},{translate:"0 -16px", opacity:0},{translate:"0 14px", opacity:0},{translate:"0 0", opacity:1}], {duration:420, easing:EZ}); }
+    else if(!el.matches(".row-ch,.ib-row,.prow,.th")) squish(el);
+    else anim(el, [{translate:"0 0"},{translate:"7px 0"},{translate:"0 0"}], {duration:320, easing:SPRING});
+    if(el.closest("#chtabs")) wiggle(el.querySelector("img,svg,.ti,.ic") || el.firstElementChild);
+    /* a menu that just opened or closed gets its own sound and motion */
+    var was = before;
+    setTimeout(function(){
+      var now = menuState(), moved = "";
+      now.forEach(function(v, i){ if(v && !was[i]){ moved = "open"; var m = $(MENUS[i]); popIn(m); if(i !== 3 && i !== 4) stagger(m.querySelectorAll("button,.prow"), 28); } else if(!v && was[i] && !moved) moved = "close"; });
+      before = now;
+      if(moved) play(moved); else if(name) play(name);
+    }, 30);
+  }, true);
+
+  D.addEventListener("change", function(e){
+    if(!e.isTrusted) return; var t = target(e); if(!t) return;
+    if(t.type === "checkbox" || t.type === "radio"){ play(t.checked ? "on" : "off"); squish(t); if(t.checked){ var m = mid(t); burst(m[0], m[1]); } }
+    else if(t.tagName === "SELECT" || t.type === "color") play("on");
+    else if(t.type === "file") play("pop");
+  }, true);
+  D.addEventListener("input", function(e){ if(!e.isTrusted) return; var t = target(e); if(t && t.type === "range") play("slide"); }, true);
+  D.addEventListener("keydown", function(e){
+    if(!e.isTrusted || e.repeat || e.ctrlKey || e.metaKey || e.altKey || opt("type") !== "1") return;
+    var t = target(e); if(!t || t.type === "password" || !(t.tagName === "TEXTAREA" || t.isContentEditable || (t.tagName === "INPUT" && /^(text|search|url|email|)$/.test(t.getAttribute("type") || "")))) return;
+    if(e.key.length === 1 || e.key === "Backspace") play("key");
+  }, true);
+
+  /* hover: small lift and wiggle with a mouse */
+  var over = null;
+  D.addEventListener("pointerover", function(e){
+    if(e.pointerType !== "mouse") return;
+    var t = target(e), el = t && t.closest(HIT + ",.bubble,.av,#topbanner .ti-icon");
+    if(el === over) return; over = el; if(!el || el.disabled) return;
+    if(el.matches("#emo-grid span,#emo-tabs span,.av,#topbanner .ti-icon,#cam-btn,#ph-btn,#emo-btn,#vbtn,label.plus")) wiggle(el);
+    else if(el.matches("#chtabs button,.stg-btn,.v3sw,.v3seg button,.sx-row")) anim(el, [{translate:"0 0"},{translate:"0 -3px"},{translate:"0 0"}], {duration:300, easing:SPRING});
+    if(!el.matches(".bubble,.av") && opt("hover") === "1") play("hover");
+  }, true);
+
+  /* ---------- new messages (only brand-new ones carry .pop) ---------- */
+  function watch(id, fn){ var el = $(id); if(el) new MutationObserver(function(list){ list.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes, function(n){ if(n.nodeType === 1) fn(n); }); }); }).observe(el, {childList:true}); }
+  watch("box", function(n){
+    if(!n.classList.contains("msg") || !n.classList.contains("pop")) return;
+    var mine = n.classList.contains("me");
+    if(H.getAttribute("data-lay") !== "lp") popIn(n);                    // the Los Purebreds layout already has its own slide
+    setTimeout(function(){
+      if(mine) play("send");
+      else if(!framed && !n.classList.contains("mentioned") && get("pb_notify_snd", "") !== "1"){ if(play("recv")) wiggle(n.querySelector(".av")); }   // mentions and notification beeps already make noise
+    }, 60);
+  });
+
+  /* ---------- changing tab: the new page's pieces arrive one after another ---------- */
+  function view(){ return Array.prototype.filter.call(B.classList, function(c){ return c.indexOf("in-") === 0; }).join(" "); }
+  var lastView = view();
+  new MutationObserver(function(){
+    var v = view(); if(v === lastView) return; lastView = v;
+    setTimeout(function(){ stagger(D.querySelectorAll("#main .pollcard, #main button:not(#chtabs button):not(#hdr button):not(#tray button):not(.act button):not(#home button), #box > .img, #box .msg:nth-last-child(-n+8)"), 30); }, 40);
+  }).observe(B, {attributes:true, attributeFilter:["class"]});
+
+  /* ---------- settings pages, split view, pop-ups ---------- */
+  var stg = $("stg");
+  if(stg){
+    new MutationObserver(function(){ setTimeout(function(){ if(!stg.classList.contains("open")) return; stagger(stg.querySelectorAll(".stg-card:not(.sx-off)"), 60); }, 30); }).observe(stg, {attributes:true, attributeFilter:["data-page"]});
+    new MutationObserver(function(){ if(stg.classList.contains("open") && !stg.dataset.fxo){ stg.dataset.fxo = "1"; stagger(stg.querySelectorAll(".sx-list .sx-row"), 28); } else if(!stg.classList.contains("open")) delete stg.dataset.fxo; }).observe(stg, {attributes:true, attributeFilter:["class"]});
+  }
+  new MutationObserver(function(list){ list.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes, function(n){
+    if(n.id !== "split-pane") return;
+    var p = n.dataset.pos, from = p === "left" ? "-100% 0" : p === "top" ? "0 -100%" : p === "bottom" ? "0 100%" : "100% 0";
+    anim(n, [{translate:from, opacity:.4},{translate:"0 0", opacity:1}], {duration:420, easing:EZ});
+  }); }); }).observe(H, {childList:true});
+  ["toast","pbnote"].forEach(function(id){ watch(id, popIn); });
+  watch("online", function(n){ popIn(n); });
+
+  /* ---------- signing in gets a little fanfare (once) ---------- */
+  var gate = $("gate"), hailed = false;
+  if(gate && !framed){
+    var wasShown = getComputedStyle(gate).display !== "none";
+    new MutationObserver(function(){
+      var shown = getComputedStyle(gate).display !== "none";
+      if(wasShown && !shown && !hailed){ hailed = true; if(play("win")) burst(innerWidth / 2, innerHeight / 3, "confetti"); }
+      wasShown = shown;
+    }).observe(gate, {attributes:true, attributeFilter:["style","class"]});
+  }
+  W.addEventListener("offline", function(){ play("bad"); });
+  W.__pbFx = {play:function(n){ unlock(); return play(n); }, burst:burst};
+
+  /* ================= Settings switches (ids start with pa- so they save at once) ================= */
+  var sc = D.querySelector(".stg-scroll"); if(!sc) return;
+  function card(id, cat, title, rows){ var c = D.createElement("div"); c.className = "stg-card"; c.id = id; c.dataset.pbcat = cat; c.dataset.sx = "1"; c.innerHTML = "<h3>" + title + '</h3><div class="sx-group">' + rows + "</div>"; sc.appendChild(c); }
+  function row(label, sub, ctl){ return '<div class="v3r"><div class="v3l">' + label + (label === "Try it" ? "" : '<span class="pbd y">This device only</span>') + '<small>' + sub + '</small></div><div class="v3c">' + ctl + "</div></div>"; }
+  function box(n){ return '<input type="checkbox" id="pa-fx-' + n + '" aria-label="' + n + '">'; }
+  card("pa-fxsnd", "sound", "Sound effects",
+    row("Sound effects", "Little sounds for taps, tabs, menus and messages.", box("snd")) +
+    row("Effects volume", "How loud those sounds are.", '<div class="fx-sl"><input type="range" id="pa-fx-vol" min="0" max="100" aria-label="Effects volume"><output id="pa-fx-volv"></output></div>') +
+    row("Typing clicks", "A soft tick as you type.", box("type")) +
+    row("Hover ticks", "A tiny tick when the mouse passes over buttons.", box("hover")) +
+    row("Try it", "Plays the new-message sound.", '<button type="button" class="btn alt" id="pa-fx-test">Play</button>'));
+  card("pa-fxani", "appearance", "Animations",
+    row("Lively animations", "Bounces, wiggles and slide-ins around the site.", box("anim")) +
+    row("Sparkles and confetti", "Bursts when you send, react, vote or save.", box("bits")));
+  function paint(){
+    ["snd","type","hover","anim","bits"].forEach(function(n){ $("pa-fx-" + n).checked = opt(n) === "1"; });
+    $("pa-fx-vol").value = opt("vol"); $("pa-fx-volv").textContent = opt("vol") + "%";
+  }
+  ["snd","type","hover","anim","bits"].forEach(function(n){ $("pa-fx-" + n).addEventListener("change", function(){ put(CFG[n], this.checked ? "1" : "0"); if(n === "snd" && this.checked){ unlock(); setTimeout(function(){ play("on"); }, 80); } }); });
+  $("pa-fx-vol").addEventListener("input", function(){ put(CFG.vol, this.value); $("pa-fx-volv").textContent = this.value + "%"; });
+  $("pa-fx-test").addEventListener("click", function(){ unlock(); setTimeout(function(){ last.recv = 0; play("recv"); }, 60); });
+  paint();
+  if(stg) new MutationObserver(function(){ if(stg.classList.contains("open")) paint(); }).observe(stg, {attributes:true, attributeFilter:["class"]});
+})();
+</script>
+<style id="v11-plus-css">
+/* the "make a new tab" button: a true circle, in the middle of the top bar, same space on both sides, plus sign dead centre */
+html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-theme="gdocs"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button.ct-plus.on-mod:not(#_x):not(#_y):not(#_z):not(#_w){
+  display:grid !important;place-items:center;align-self:center !important;flex:none !important;position:relative;
+  width:32px !important;height:32px !important;min-width:32px !important;min-height:32px !important;max-height:32px !important;
+  margin:0 28px 0 8px !important;padding:0 !important;border-radius:50% !important;box-sizing:border-box;font-size:0 !important}
+html:not(.watch) body #chtabs button.ct-plus.on-mod:not(#_x):not(#_y):not(#_z):not(#_w) *{display:none !important}
+html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-theme="gdocs"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button.ct-plus.on-mod:not(#_x):not(#_y):not(#_z):not(#_w)::before{
+  content:"" !important;display:block !important;position:absolute;left:50%;top:50%;translate:-50% -50%;width:14px;height:14px;margin:0;
+  background:linear-gradient(currentColor,currentColor) center/14px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 14px no-repeat !important}
 </style>
 </body>
 </html>

@@ -32,6 +32,23 @@ The **Canvas** layout copies the school Canvas look: a dark navigation rail on t
 
 Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each has its own reset). Any image or audio file works: the image is shrunk and the sound is converted to its first 5 seconds (mono WAV), so both stay under the 1 MB chat frame limit. They are saved on the owner's device and sent along with every jumpscare (Jumpscare everyone, a single person's Scare button, and Preview). Without a custom file the default `assets/jumpscare/` files are used.
 
+## Hide / show the message bar and extra motion (Los Purebreds layout)
+
+`<style id="v6-motion-css">` / `<script id="v6-motion-js">` at the very end of `source/index.html`.
+
+- **Message bar toggle.** A small chevron handle sits just above the message bar. Click it (or press **Ctrl + .** / **Cmd + .**) and the bar slides away, the chat grows into the space, and a "Message bar" pill stays at the bottom to bring it back. The choice is remembered on this device (`pb_hide_tray`). Your half-typed draft is kept, the emoji / GIF panels close with the bar, and the bar comes back by itself when you start a reply or open the photo tray. Los Purebreds layout only (`html[data-lay="lp"]`); Home, Games, Draw, Tiers, Shame and custom tabs have no message bar, so no handle shows there.
+- **Motion added:** click ripple on buttons, rows and tiles; messages slide in from their own side; reaction chips and the hover pill spring; the send button wakes up when you type; "is typing" counts its dots; the top-of-chat banner draws in and its icon floats; views glide in when you change tab; the top bar, sidebar rows and message bar file in after sign-in; Home tiles pop in one by one, the mascot bobs and tile icons wiggle on hover; avatars lift on hover; the inbox "new" dot pings.
+- All of it uses `opacity`, `translate`, `scale` and `rotate` only, so it doesn't fight the older `transform` rules. It is off with the OS "reduce motion" setting, and the idle loops are off in Chromebook mode. Tune timings with `--v6-ez` / `--v6-spring` at the top of the block.
+
+## Glass opacity slider, Layouts icon, Shorts icon
+
+`<style id="v7-glass-css">` / `<script id="v7-glass-js">` at the end of `source/index.html`.
+
+- **Settings → Appearance → Glass opacity** is a slider (0-100, default 50, saved on this device as `pb_glass_op`, applies at once, has a live preview and a Reset button). It sets two CSS variables on `<html>`: `--gl-main` (sidebar, top bar, bubbles, message bar: 18% to 90% fill) and `--gl-pop` (More menu, Online list, hover pill, plus / emoji / GIF menus, dialogs: 62% to 100%, always more solid because they sit over text). With "reduce transparency" on in the OS, both become fully solid. `window.__pbGlass.set(n)` does the same from code.
+- The More menu, the Online list and the message hover pill used a see-through background, so chat text showed through them; they now use the glass fill with a blur. The default panel opacity is also higher than before (it was 38%, now 54%).
+- **Layouts** (More menu and the Layouts window) uses a custom outline icon (`ICON` in `<script id="lm-js">`) instead of the puzzle emoji.
+- **PureTube Shorts** row heading uses a drawn Shorts icon (a rounded clip with a play triangle, CSS mask, accent colour) instead of the "▮▶" characters (`#utview .pt-row h4::before`).
+
 ## Liquid glass (Los Purebreds layout)
 
 `<style id="v5-glass-css">` at the end of `source/index.html` turns the Los Purebreds layout into frosted, fairly opaque glass: sidebar, header, chat bubbles, home tiles, menus, dialogs and the message bar get a blurred backdrop, a lit rim and a soft shadow, on top of the animated wallpaper. It only applies to the Los Purebreds layout (Docs, Canvas and the others are untouched). To tune it, edit the `--lg-fill` (tint / opacity), `--lg-blur` (frost) and `--lg-rim` (edge light) variables at the top of that block. With "reduce transparency" turned on in the OS, the blur is dropped and the panels become solid.
@@ -46,9 +63,19 @@ All of it lives in `<script id="pureai-js">` and `<script id="pureai-settings-js
 - **Settings → Pure AI (BETA)** (page registered in `PAGES` in `<script id="sx-js">`): voice picker, Read answers aloud, "Hey Pure AI" wake word, opening sound, Hold Tab to open, Run setup again, Open Pure AI. These save right away and never show the unsaved-changes bar (their control ids start with `pa-`, see the dirty check in `<script id="v3-js">`).
 - **Tabs and messages.** Pure AI detects the open tab, summarizes the text on screen (switch: **Summarize tabs automatically**) and follows you when you change tabs. Private messages are only sent after you tap **Summarize tab**; Settings and hidden spoilers are never read. The hover/tap menu of each text message and voice transcript has a Pure‑AI button that summarizes it and lets you ask follow-up questions.
 - **Quick buttons.** **Catch me up** (public rooms since your last visit, time kept in `pb_pureai_seen`; first time: the last day). On a message: **Explain**, **Translate**, **Make a reply** (suggestions go in the message box, never sent for you). With a draft typed: **Fix spelling**, **Friendlier**, **Shorter**.
+- **Auto translate** (Settings → Pure AI, off by default): translations appear under other people's foreign-language messages in public rooms. Uses the MyMemory translation service, not the AI: one message per request (500 bytes max), stopping at 4,800 characters a day per device; results are cached in `pb_pureai_tr`.
+- **Wake word mic** is on only while the page is being used: it closes after 1 second without mouse or touch input. Typing and scrolling by the page itself never turn it on.
 - Saved on this device only: `pb_pureai_cfg` (JSON: `setup`, `accent`, `v`, `pace`, `expr`, `chime`, `tab`), plus the older `pb_pureai_voice` and `pb_pureai_wake`.
 - **Floating button** (touch screens only, `(hover:none)` or `(pointer:coarse)`): a small Pure AI logo button. Tap opens Pure AI, drag moves it (it snaps to the nearest side and the spot is saved in `pb_pureai_fab`). It hides while Pure AI or the setup sheet is open, and glows faster while Pure AI listens, thinks or speaks. The logo itself (`assets/pure_ai_logo.svg`) animates on its own. Turn it off in Settings → Pure AI (BETA) → Floating button (`pb_pureai_cfg.fab`).
 - `window.__pureAIVoice` exposes the voice engine (`say`, `sample`, `dots`, `setup`, ...) if you want to reuse it elsewhere.
+
+## Animations and sound effects
+
+`<style id="v10-life-css">` / `<script id="v10-life-js">` at the end of `source/index.html`. Taps, tabs, menus, switches, typing, sent and received messages, reactions and votes get a small sound and motion; sending, reacting, voting and saving also throw sparkles or confetti. Sounds are generated with Web Audio (no files) and start after the first tap or key press, as browsers require. Switches: Settings → Sound → **Sound effects** (`pb_fx_snd`, `pb_fx_vol`, `pb_fx_type`, `pb_fx_hover`) and Settings → Appearance → **Animations** (`pb_fx_anim`, `pb_fx_bits`). **Mute effect sounds** silences them too, and the OS "reduce motion" setting turns the animations off. Edit the `SOUNDS` table to change how they sound.
+
+## Split view
+
+The **Split view** button on the right edge asks where to put the second tab: Left, Right, Top or Bottom. The arrows in the pane's bar move it later without reloading it, and the divider resizes it. The choice is saved on this device (`pb_split_pos`). Side by side needs a window at least 688 px wide; stacked needs one at least 408 px tall. Code: `<style id="split-css">` / `<script id="split-js">`.
 
 ## Start screens and Settings (3.0)
 
@@ -347,3 +374,7 @@ What the ID is for: tracking an account to a device, and guarding the **saved-pa
 
 In the Canvas layout, the Chat Room (and any room or private message) shows the inbox in the left column, the same Rooms + Private messages list as the Los Purebreds layout, with search and the **+** buttons, instead of the old tab list. The ☰ button at the top left of the page hides and shows it (on narrow screens it slides in over the page). Other tabs keep the course-navigation list, and every tab is still under **Tabs** in the left rail. Code: `fillCnInbox` in `canvas-js`, and `window.__inbox.fill` from the inbox module.
 
+
+## Small animations
+
+`<style id="alive-css">` and `<script id="alive-js">` at the end of `source/index.html`: the spoiler eye blinks, the emoji face winks while the emoji search is open, the + turns, send flies, and icons hop or wiggle. Off with "reduce motion"; idle blinking is off in Chromebook mode.
