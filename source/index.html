@@ -3798,22 +3798,29 @@ label.plus.open{transform:rotate(45deg)}
   const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
   /* =============== pending accounts: a NEW account (a name with no password yet) must be approved by an owner, even for people who know the room code =============== */
   // Existing accounts log in exactly as before. Only creating one is held back: the host keeps the request (name + the hash of the password they chose),
-  // owners get the list (owners only, never mods or members) and press Approve or Deny in the Owner panel. Approving creates the account with the password
-  // the person picked, so they just join again with the same name + password. Requests expire after 14 days. Owners keep a copy (pb_pend) so a new host can carry on.
+  // owners and mods get the list (never regular members) and press Approve or Deny in the Owner panel. Approving creates the account with the password
+  // the person picked, so they just join again with the same name + password. Requests expire after 14 days. Owners and mods keep a copy (pb_pend) so a new host can carry on.
   const PEND_MAX=50, PEND_TTL=14*86400000;
   const pendOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&typeof e.v==="string"&&HEX.test(e.v)&&+e.ts>0&&Date.now()-e.ts<PEND_TTL;
   const pendClean=a=>(Array.isArray(a)?a:[]).filter(pendOk).map(e=>({n:String(e.n),d:String(e.d||e.n).slice(0,12),v:e.v,ts:+e.ts})).slice(0,PEND_MAX);
   let pend=[]; try{ pend=pendClean(JSON.parse(load("pb_pend","[]"))); }catch(e){ pend=[]; }
   const savePend=()=>save("pb_pend",JSON.stringify(pend));
   const pendFor=l=>pend.find(e=>e.n===l);
-  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); const m={t:"PN",i:newId(),list:pend}; (only?[only]:conns.filter(c=>c.ok2&&c.admin)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners only, never broadcast
+  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); const m={t:"PN",i:newId(),list:pend}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners + mods only, never broadcast
   function dropPend(l){ const n=pend.length; pend=pend.filter(e=>e.n!==l); if(pend.length!==n){ savePend(); return true; } return false; }
   function addPend(l,shown,v){
     pend=pendClean(pend); pend.push({n:l,d:String(shown||l).trim().slice(0,12),v,ts:Date.now()}); savePend(); pushPend();
     const t="📝 "+String(shown||l).trim().slice(0,12)+" wants to create an account. Open the Owner panel to approve or deny it.";
-    conns.forEach(c=>{ if(c.ok2&&c.admin){ try{ c.send({t:"E",i:newId(),msg:t}); }catch(e){} } });
-    if(adminMode){ try{ sys(t); }catch(e){} }
+    conns.forEach(c=>{ if(isStaffConn(c)){ try{ c.send({t:"E",i:newId(),msg:t}); }catch(e){} } });
+    if(staffNow()){ try{ sys(t); }catch(e){} }
   }
+  function pendApprove(l,say){
+    const e=pendFor(l); if(!e) return say("That request is already gone.");
+    if(own(reg.acc,l)){ dropPend(l); pushPend(); return say('"'+e.d+'" already has an account.'); }
+    if(reg.bans.includes(l)){ dropPend(l); pushPend(); return say('"'+e.d+'" is banned, so the request was removed.'); }
+    reg.acc[l]=e.v; logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
+  }
+  function pendDeny(l,say){ const e=pendFor(l); if(!e) return say("That request is already gone."); dropPend(l); pushPend(); say('Denied "'+e.d+'". The name is free again.'); }
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
   // Accounts that existed before the tracker (no creation date known) get an entry too, so every account can be tracked, not just new ones.
@@ -3955,16 +3962,8 @@ label.plus.open{transform:rotate(45deg)}
       if(m.u===uid) applyRename(nn); else { const c=conn(m.u); c.allow=nl; c.send({t:"Z",i:newId(),n:nn}); }
       say(old+" is now "+nn+".");
     }
-    else if(m.a==="pendok"){
-      const l=low(m.name), e=pendFor(l); if(!e) return say("That request is already gone.");
-      if(own(reg.acc,l)){ dropPend(l); pushPend(); return say('"'+e.d+'" already has an account.'); }
-      if(reg.bans.includes(l)){ dropPend(l); pushPend(); return say('"'+e.d+'" is banned, so the request was removed.'); }
-      reg.acc[l]=e.v; logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
-    }
-    else if(m.a==="penddeny"){
-      const l=low(m.name), e=pendFor(l); if(!e) return say("That request is already gone.");
-      dropPend(l); pushPend(); say('Denied "'+e.d+'". The name is free again.');
-    }
+    else if(m.a==="pendok") pendApprove(low(m.name),say);
+    else if(m.a==="penddeny") pendDeny(low(m.name),say);
     else if(m.a==="resetaid"){
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!own(reg.aid,l)) return say('"'+l+'" has no Account ID yet. They get one the next time they log in.');
@@ -3974,7 +3973,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!reg.mods.includes(l)){ if(reg.mods.length>=50) return say("That's the maximum number of mods (50)."); reg.mods.push(l); }
       commit();
-      conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>pushAccLog(c));
+      conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ pushAccLog(c); pushPend(c); });
       conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ try{ c.send({t:"E",i:newId(),msg:"You're now a moderator. Open ⚙ settings → 🛡 Mod panel."}); }catch(e){} });
       if(!adminMode&&low(usr)===l) sys("You're now a moderator. Open ⚙ settings → 🛡 Mod panel.");
       say('"'+l+'" is now a mod'+(own(reg.acc,l)?".":" (nobody has registered that name yet — whoever registers it first becomes the mod)."));
@@ -4065,6 +4064,8 @@ label.plus.open{transform:rotate(45deg)}
     const name=f.conn?f.conn.userName:usr;
     if(f.conn&&(!f.conn.ok2||f.conn.denied)) return;
     if(!reg.mods.includes(low(name))){ if(m.a==="ce"&&m.op==="del") return ceOp(m,f,false,say,name); return say("You're not a moderator."); }   // ex-mods can still remove stickers they made
+    if(m.a==="pendok") return pendApprove(low(m.name),say);
+    if(m.a==="penddeny") return pendDeny(low(m.name),say);
     if(m.a==="announce"){
       if(reg.mao) return say("Owners have turned mod announcements off");
       const text=String(m.text||"").trim().slice(0,300), dur=annDur(m.dur), col=annCol(m.col); if(!text) return say("Type an announcement first.");
@@ -4360,7 +4361,8 @@ label.plus.open{transform:rotate(45deg)}
         if(d.k===ADMIN_KEY) from.admin=true;
         if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s;
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); pushPend(from); } }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); pushPend(from); }
+        else if(reg.mods.includes(low(nm))) pushPend(from); }
       }
       else if(!from.ok2) return;
       else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
@@ -4399,7 +4401,7 @@ label.plus.open{transform:rotate(45deg)}
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
       if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
-      if(d.t==="PN"){ if(adminMode&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); try{ window.__pbPendRefresh(); }catch(e){} } return; }
+      if(d.t==="PN"){ if(staffNow()&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); try{ window.__pbPendRefresh(); }catch(e){} } return; }
       if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
@@ -5026,23 +5028,28 @@ label.plus.open{transform:rotate(45deg)}
         rb.onclick=()=>{ const n=prompt("Whose Account ID should be reset? Type the account name.\nThey get a new ID the next time they log in with their password."); if(n&&n.trim()) adminDo({a:"resetaid",name:n.trim()}); }; ow.appendChild(rb); } }
   })();
 
-  /* ---- Owner panel: pending account requests ---- */
+  /* ---- Owner + Mod panels: pending account requests ---- */
   (function(){
-    const box=$("amb"); if(!box) return;
-    const w=mk("div"), h=mk("h4","","📝 Pending accounts"), list=mk("div"); list.id="ampend"; w.append(h,list); box.insertBefore(w,box.firstChild);
+    const secs=[$("amb"),$("mmb")].filter(Boolean).map(box=>{
+      const w=mk("div"), h=mk("h4","","📝 Pending accounts"), list=mk("div"); w.append(h,list); box.insertBefore(w,box.firstChild); return {h,list};
+    });
+    const act=m=>{ if(adminMode) adminDo(m); else modDo(m); };
     window.__pbPendRefresh=function(){
-      if(!adminMode&&!isHost) return;
+      if(!staffNow()&&!isHost) return;
       pend=pendClean(pend);
-      h.textContent="📝 Pending accounts"+(pend.length?" ("+pend.length+")":"");
-      if(!pend.length){ list.replaceChildren(mk("div","none","No one is waiting for an account.")); return; }
-      list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
-        const r=mk("div","arow"); r.append(mk("span","an",e.d+" · "+new Date(e.ts).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})));
-        const ok=mk("button","","Approve"), no=mk("button","red","Deny"); ok.type=no.type="button";
-        ok.onclick=()=>adminDo({a:"pendok",name:e.n}); no.onclick=()=>adminDo({a:"penddeny",name:e.n});
-        r.append(ok,no); return r;
-      }));
+      secs.forEach(({h,list})=>{
+        h.textContent="📝 Pending accounts"+(pend.length?" ("+pend.length+")":"");
+        if(!pend.length){ list.replaceChildren(mk("div","none","No one is waiting for an account.")); return; }
+        list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
+          const r=mk("div","arow"); r.append(mk("span","an",e.d+" · "+new Date(e.ts).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})));
+          const ok=mk("button","","Approve"), no=mk("button","red","Deny"); ok.type=no.type="button";
+          ok.onclick=()=>act({a:"pendok",name:e.n}); no.onclick=()=>act({a:"penddeny",name:e.n});
+          r.append(ok,no); return r;
+        }));
+      });
     };
     window.__pbPendRefresh();
+    const mb=$("modbtn"); if(mb) mb.addEventListener("click",()=>window.__pbPendRefresh());
   })();
 
   /* =============== OWNER / MOD tags (+ hide in settings) =============== */
@@ -5892,11 +5899,17 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(txt){ o.t = "tx"; o.tx = tx; o.fs = cl(s.fs, 8, 600); o.bd = s.bd ? 1 : 0; const r = angOf(s.r); if(r) o.r = r; }
     return o;
   }
+  // device clocks differ: a new action must always sort after everything already on the board (and after its last clear)
+  const nowTs = st => Math.max(Date.now(), (st.clr || 0) + 1, Math.min(st.maxTs || 0, Date.now() + 86400000) + 1);
+  let redrawF = 0;                    // many changes in one frame = one repaint
+  const redrawSoon = () => { if(!redrawF) redrawF = requestAnimationFrame(() => { redrawF = 0; redraw(); }); };
+  let orderT = 0;                     // strokes drawn at the same time are painted on top right away, then put in order once things calm down
+  const reorderSoon = () => { clearTimeout(orderT); orderT = setTimeout(redrawSoon, 700); };
   function reindex(st){ st.byId = new Map(st.strokes.map(s => [s.id, s])); }
   function addStroke(st, s){          // keeps strokes ordered by time so every browser replays the same picture
     let lo = 0, hi = st.strokes.length;
     while(lo < hi){ const m = (lo + hi) >> 1, a = st.strokes[m]; if(a.ts < s.ts || (a.ts === s.ts && a.id <= s.id)) lo = m + 1; else hi = m; }
-    st.strokes.splice(lo, 0, s); st.byId.set(s.id, s); return lo === st.strokes.length - 1;
+    st.strokes.splice(lo, 0, s); st.byId.set(s.id, s); if(s.ts > (st.maxTs || 0)) st.maxTs = s.ts; return lo === st.strokes.length - 1;
   }
   function cap(st){
     { let ni = 0; for(let i = st.strokes.length - 1; i >= 0; i--) if(st.strokes[i].t === "i" && ++ni > MAXIMG) st.strokes.splice(i, 1); }
@@ -6067,11 +6080,11 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       const s = cleanStroke(raw); if(!s || s.ts <= st.clr || st.gone.has(s.id) || st.byId.has(s.id)) return;
       addStroke(st, s); changed = true;
     });
-    if(changed){ cap(st); if(st === S) redraw(); persistSoon(st); }
+    if(changed){ cap(st); if(st === S) redrawSoon(); persistSoon(st); }
     return changed;
   }
   function who(t){ const e = $$("dwho"); e.textContent = t; clearTimeout(whoT); whoT = setTimeout(() => { e.textContent = ""; }, 1800); }
-  function rm(st, id){ if(!st.byId.has(id)) return; st.strokes = st.strokes.filter(s => s.id !== id); st.gone.add(id); reindex(st); if(st === S) redraw(); persistSoon(st); }
+  function rm(st, id){ if(!st.byId.has(id)) return; st.strokes = st.strokes.filter(s => s.id !== id); st.gone.add(id); reindex(st); if(st === S) redrawSoon(); persistSoon(st); }
   function applyClr(st, t){ if(st.id && subs[st.id] && t > (subs[st.id].clr || 0)){ subs[st.id].clr = t; saveSubs(); } st.clr = Math.max(st.clr, t); st.strokes = st.strokes.filter(s => s.ts > st.clr); st.gone.clear(); st.mine = []; st.redoS = []; st.opHist.clear(); reindex(st); if(st === S){ redraw(); updBtns(); } persistSoon(st); }
 
   /* ---------- everyone's cursors (only people on the board you're looking at) ---------- */
@@ -6101,13 +6114,18 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(!s){ s = { id: d.s, o: d.f, n: nm, c: d.c, w: cl(d.w, 1, 80), ts, p: [] }; atEnd = addStroke(st, s); }
       else if(s.o !== d.f || s.t) return false;
       for(let i = 0; i + 1 < d.pts.length && s.p.length < 8000; i += 2) s.p.push(cl(d.pts[i], 0, W), cl(d.pts[i + 1], 0, H));
-      if(cs){ if(atEnd) paint(s, old); else redraw(); who("✏️ " + nm + " is drawing…"); } else flag();
+      if(cs){ paint(s, old); if(!atEnd) reorderSoon(); const L = s.p.length; showCursor(d.f, nm, s.p[L - 2], s.p[L - 1], 1); who("✏️ " + nm + " is drawing…"); } else flag();
       persistSoon(st); return true;
     }
     if(d.k === "s"){                           // a finished stroke / fill / shape
-      const s = cleanStroke(d.s); if(!s || s.ts <= st.clr || st.gone.has(s.id) || st.byId.has(s.id)) return false;
+      const s = cleanStroke(d.s); if(!s || s.ts <= st.clr || st.gone.has(s.id)) return false;
+      const have = st.byId.get(s.id);
+      if(have){                                // the finished copy of a pen line: fills in any pieces that got lost on the way
+        if(have.t || s.t || have.o !== d.f || s.p.length <= have.p.length) return false;
+        have.p = s.p; if(cs) redrawSoon(); persistSoon(st); return true;
+      }
       s.o = d.f; s.n = nm; const atEnd = addStroke(st, s);
-      if(cs){ if(atEnd) paint(s, 0); else redraw(); who((s.t === "f" ? "🪣 " : s.t === "h" ? "🔷 " : s.t === "tx" ? "🔤 " : "✏️ ") + nm + (s.t === "f" ? " filled an area" : s.t === "h" ? " drew a shape" : s.t === "tx" ? " added text" : " drew")); } else flag();
+      if(cs){ if(atEnd) paint(s, 0); else redrawSoon(); who((s.t === "f" ? "🪣 " : s.t === "h" ? "🔷 " : s.t === "tx" ? "🔤 " : "✏️ ") + nm + (s.t === "f" ? " filled an area" : s.t === "h" ? " drew a shape" : s.t === "tx" ? " added text" : " drew")); } else flag();
       persistSoon(st); return true;
     }
     if(d.k === "u"){
@@ -6123,23 +6141,51 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       return true;
     }
     if(d.k === "clr"){
-      const t = +d.ts || 0; if(t > Date.now() + 60000) return false;
+      const t = +d.ts || 0; if(t > Date.now() + 86400000) return false;
       applyClr(st, t || Date.now()); if(cs) who("🗑 " + nm + " cleared the board"); else flag();
       return true;
     }
     return false;
   }
 
-  /* ----- the public board (works exactly like before) ----- */
+  /* ----- catching up: the host takes in what each guest has and passes anything new on to everybody else ----- */
+  function hostMerge(st, d, bid, fromConn){
+    if((fromConn.snapN = (fromConn.snapN || 0) + 1) > 300) return;
+    const had = new Set(st.byId.keys()), gone = new Set(st.gone), clr = st.clr;
+    if(!merge(st, d)) return;
+    const add = st.strokes.filter(s => !had.has(s.id)), del = [...st.gone].filter(g => !gone.has(g));
+    if(!add.length && !del.length && st.clr === clr) return;
+    snapParts({ strokes: add, gone: new Set(del), clr: st.clr, byId: new Map() }).forEach(part => {
+      const o = Object.assign({ t: "D", i: newId(), f: uid, n: usr }, part); if(bid) o.b = bid;
+      conns.forEach(c => { if(c !== fromConn && c.open && c.uid) c.send(o); });
+    });
+  }
+  function sendBoardTo(conn, st){             // one shared sub-tab, host <-> guest
+    (window.heavy || (f => f()))(() => { try { if(conn.open && conn.uid) snapParts(st).forEach(part => conn.send(Object.assign({ t: "D", i: newId(), f: uid, n: usr, b: st.id }, isHost ? {} : { to: conn.uid }, part))); } catch(e){} });
+  }
+  function hostList(d, fromConn){             // a guest knows about sub-tabs I may never have seen (I just became host)
+    let added = 0;
+    (Array.isArray(d.del) ? d.del : []).slice(0, 200).forEach(b => { if(okSub(b) && (subOwner(b) === fromConn.uid || fromConn.admin) && !subDel[b]){ if(subs[b]) delSub(b); else subDel[b] = Date.now(); added++; } });
+    (Array.isArray(d.list) ? d.list : []).slice(0, MAXSUB).forEach(e => { if(e && okSub(e.b) && addSub(e.b, e.n, e.on, e.ts)) added++; });
+    if(added){ saveSubs(); conns.forEach(c => { if(c.open && c.uid) sendSubList(c); }); }
+  }
+  function shareBack(){                       // guest: once per connection, give the host my sub-tab list and their drawings
+    const c = conns[0]; if(!c || !c.open || c.sharedSubs) return; c.sharedSubs = 1;
+    sendSubList(c);
+    subList().forEach(b => { const st = states.get(b); if(st.strokes.length || st.gone.size) sendBoardTo(c, st); });
+  }
+
+  /* ----- the public board ----- */
   function onPub(d, fromConn){
     const host = isHost;
-    if(d.k === "sl"){ if(!host) applyList(d); return; }          // the host's list of shared sub-tabs
+    if(d.k === "sl"){ if(host) hostList(d, fromConn); else { applyList(d); shareBack(); } return; }          // the list of shared sub-tabs
     if(d.k === "snap"){
-      if(host){ if(fromConn.snapIn) return; fromConn.snapIn = 1; if(merge(P, d)) snapObjs(P).forEach(o => send(o, fromConn)); }
+      if(host) hostMerge(P, d, "", fromConn);
       else {
-        const had = P.strokes.length > 0;
+        const c = conns[0], first = !!c && !c.gaveBack, had = P.strokes.length > 0 || P.gone.size > 0;
+        if(c) c.gaveBack = 1;
         merge(P, d);
-        if(had && P.strokes.length){ try { snapObjs(P).forEach(o => conns.forEach(c => c.open && c.send(o))); } catch(e){} }   // give the host anything it was missing
+        if(first && had){ try { snapObjs(P).forEach(o => conns.forEach(c => c.open && c.send(o))); } catch(e){} }   // give the host anything it was missing
       }
       return;
     }
@@ -6244,10 +6290,10 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(k === "sd"){ if(fu === owner || hostChecked || !isHost) delSub(b); return; }   // guests only ever get this from the host, which already checked the sender is the maker or an owner
     const st = states.get(b); if(!st) return;
     if(k === "clr" && fu !== owner) return;                                          // only the owner wipes a sub-tab
-    if(k === "snap"){ merge(st, fu === owner ? d : Object.assign({}, d, { clr: 0 })); return; }     // other people can't clear it by sending a picture
+    if(k === "snap"){ const x = fu === owner ? d : Object.assign({}, d, { clr: 0 }), from = isHost && conns.find(c => c.uid === fu); if(from) hostMerge(st, x, b, from); else merge(st, x); return; }     // other people can't clear it by sending a picture
     if(k === "sr"){
       const mine = owner === uid, ownerOn = mine || (lastRoster || []).some(e => e.c === owner);
-      if(st.strokes.length && (mine || !ownerOn)){ const to = fu; setTimeout(() => snapParts(st).forEach(pt => sendD(Object.assign(pt, { to }), b)), 100 + Math.random() * 600); }
+      if(st.strokes.length && (mine || isHost || !ownerOn)){ const to = fu; setTimeout(() => snapParts(st).forEach(pt => sendD(Object.assign(pt, { to }), b)), 100 + Math.random() * 600); }
       return;
     }
     applyMsg(st, d, String(d.n || "Someone").slice(0, 12));
@@ -6338,7 +6384,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       return;
     }
     _h(d, from);
-    if(isHost && d && d.t === "P" && from.ok2 && !from.denied && !from.bsent){ from.bsent = 1; sendSnap(from); sendSubList(from); }   // newcomer gets the current public board
+    if(isHost && d && d.t === "P" && from.ok2 && !from.denied && !from.bsent){ from.bsent = 1; sendSnap(from); sendSubList(from); subList().forEach(b => { const st = states.get(b); if(st.strokes.length || st.gone.size) sendBoardTo(from, st); }); }   // newcomer gets the current public board
     if(!isHost && d && d.t === "R") setTimeout(afterConnect, 900);
   };
 
@@ -6384,7 +6430,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function abortDraw(){
     if(lz) lzCancel();
     if(cur) end();
-    if(shp){ cx.drawImage(base, 0, 0); shp = null; base = null; }
+    if(shp){ shp = null; base = null; redraw(); }
   }
   function openBoard(id){
     if(!states.has(id)) id = "";
@@ -6502,11 +6548,11 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function redo(){
     const o = S.redoS.pop(); if(!o) return;
     if(o.__op){ redoOp(o); updBtns(); return; }
-    const s = Object.assign({}, o, { id: mkId(), ts: Date.now(), o: uid, n: usr });     // comes back on top as a fresh stroke
+    const s = Object.assign({}, o, { id: mkId(), ts: nowTs(S), o: uid, n: usr });     // comes back on top as a fresh stroke
     if(addStroke(S, s)) paint(s, 0); else redraw(); S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns();
   }
   $$("dundo").onclick = undo; $$("dredo").onclick = redo;
-  const clearBoard = () => { const t = Date.now(); applyClr(S, t); sendD({ k: "clr", ts: t }); };
+  const clearBoard = () => { const t = nowTs(S); applyClr(S, t); sendD({ k: "clr", ts: t }); };
   $$("dclr").onclick = () => { if(okSub(S.id) && subOwner(S.id) !== uid) return; if(!confirm(okSub(S.id) ? "Clear this sub-tab for everyone?" : S.id ? "Clear your private board for everyone on it?" : "Clear the whole drawing board for everyone?")) return; clearBoard(); };
   $$("dsend").onclick = () => {                         // forward the drawing as a photo, no file saved
     const k = Math.min(1, 1200 / W), c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k);
@@ -6583,7 +6629,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(!text){ if(S.byId.has(old.id)){ applyX(S, [old.id], [], uid, usr); sendOps([old.id], []); pushOp([], [copyS(old)]); S.redoS = []; persistSoon(S); updBtns(); } return; }
       if(text === old.tx && e.fs === old.fs && e.bd === (old.bd ? 1 : 0) && e.c === old.c) return;
     } else if(!text) return;
-    const s = cleanStroke({ id: mkId(), o: uid, n: usr, c: e.c, w: 1, ts: Date.now(), t: "tx", p: [e.x, e.y], tx: text, fs: e.fs, bd: e.bd, r: e.r });
+    const s = cleanStroke({ id: mkId(), o: uid, n: usr, c: e.c, w: 1, ts: nowTs(S), t: "tx", p: [e.x, e.y], tx: text, fs: e.fs, bd: e.bd, r: e.r });
     if(!s){ say("Couldn't add that text."); return; }
     S.redoS = [];
     if(old && S.byId.has(old.id)){ applyX(S, [old.id], [s], uid, usr); sendOps([old.id], [s]); pushOp([s.id], [copyS(old)]); }
@@ -6599,7 +6645,8 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     sendD({ k: "p", s: cur.id, c: cur.c, w: cur.w, ts: cur.ts, pts: pend }); pend = [];
   }
   function sendCursor(x, y, drawing){
-    const now = Date.now(); if(now - lastC < 100) return; lastC = now;
+    if(cur) return;                       // the line itself already shows where I am
+    const now = Date.now(); if(now - lastC < 120) return; lastC = now;
     sendD({ k: "c", x, y, d: drawing ? 1 : 0 });
   }
   const muteCheck = () => { if(window.__pbMuted && window.__pbMuted(usr)){ sys("You're muted by an owner."); return true; } return false; };
@@ -6614,9 +6661,9 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   }
   function finishShape(){
     if(!shp) return; const s0 = shp; shp = null;
-    cx.drawImage(base, 0, 0); base = null;
+    base = null; redraw();
     if(Math.abs(s0.x2 - s0.x1) + Math.abs(s0.y2 - s0.y1) < 4) return;       // just a click: no shape
-    const s = { id: mkId(), o: uid, n: usr, c: color, w: size, ts: Date.now(), t: "h", sh: shapeKind, fl: shapeFill && FILLABLE.has(shapeKind) ? 1 : 0, p: [s0.x1, s0.y1, s0.x2, s0.y2] };
+    const s = { id: mkId(), o: uid, n: usr, c: color, w: size, ts: nowTs(S), t: "h", sh: shapeKind, fl: shapeFill && FILLABLE.has(shapeKind) ? 1 : 0, p: [s0.x1, s0.y1, s0.x2, s0.y2] };
     if(addStroke(S, s)) paint(s, 0); else redraw();
     S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns();
   }
@@ -6630,7 +6677,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(tool === "text"){ if(ed) closeEd(true); tx0 = { x, y }; return; }
     S.redoS = [];
     if(tool === "fill"){
-      const s = { id: mkId(), o: uid, n: usr, c: color, w: 1, ts: Date.now(), t: "f", p: [x, y] };
+      const s = { id: mkId(), o: uid, n: usr, c: color, w: 1, ts: nowTs(S), t: "f", p: [x, y] };
       if(addStroke(S, s)) paint(s, 0); else redraw(); S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns(); return;
     }
     try { cv.setPointerCapture(e.pointerId); } catch(x2){}
@@ -6638,7 +6685,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       base = document.createElement("canvas"); base.width = W; base.height = H; base.getContext("2d").drawImage(cv, 0, 0);
       shp = { x1: x, y1: y, x2: x, y2: y }; updBtns(); return;
     }
-    cur = { id: mkId(), o: uid, n: usr, c: tool === "erase" ? "#ffffff" : color, w: tool === "erase" ? Math.min(80, size * 2.5) : size, ts: Date.now(), p: [x, y] };
+    cur = { id: mkId(), o: uid, n: usr, c: tool === "erase" ? "#ffffff" : color, w: tool === "erase" ? Math.min(80, size * 2.5) : size, ts: nowTs(S), p: [x, y] };
     S.mine.push(cur.id);
     if(addStroke(S, cur)) paint(cur, 0); else redraw();
     pend = [x, y]; flush(); updBtns();
@@ -6669,13 +6716,13 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     });
     if(cur.p.length > old){ paint(cur, old); if(!flushT) flushT = setTimeout(flush, 45); }
   });
-  function end(){ if(!cur) return; flush(); cur = null; persistSoon(S); }
+  function end(){ if(!cur) return; flush(); sendD({ k: "s", s: cur }); cur = null; persistSoon(S); redrawSoon(); }
   const up = () => {
     if(tx0){ const t = tx0; tx0 = null; const hit = topText(t.x, t.y); setTimeout(() => { if(tool === "text" && !ed) openEd(t.x, t.y, hit); }, 60); return; }      // a short wait so the click can't steal the focus back
     if(lz) lassoUp(); else if(shp) finishShape(); else end();
   };
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ cx.drawImage(base, 0, 0); shp = null; base = null; } else end(); });
+  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ shp = null; base = null; redraw(); } else end(); });
   cv.addEventListener("pointerleave", () => { $$("dloupe").style.display = "none"; if(!cur && !shp){ lastC = 0; sendD({ k: "c", off: 1 }); } });
 
   /* ---------- lasso maths: a selection is a frame (centre, angle, half-width, half-height); moving / resizing / rotating the frame maps every item inside it ---------- */
@@ -6795,7 +6842,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       URL.revokeObjectURL(url);
       const r = shrink(im); if(!r){ say("That picture is too detailed to add. Try a smaller one."); return; }
       const k = Math.min(1, W * 0.6 / r.w, H * 0.6 / r.h);
-      const c = cleanStroke({ id: mkId(), o: uid, n: usr, c: "#000000", w: 1, ts: Date.now(), t: "i", p: [W / 2, H / 2], iw: r.w * k, ih: r.h * k, r: 0, im: r.u });
+      const c = cleanStroke({ id: mkId(), o: uid, n: usr, c: "#000000", w: 1, ts: nowTs(S), t: "i", p: [W / 2, H / 2], iw: r.w * k, ih: r.h * k, r: 0, im: r.u });
       if(!c) { say("Couldn't add that picture."); return; }
       S.redoS = []; if(addStroke(S, c)) paint(c, 0); else redraw();
       S.mine.push(c.id); sendD({ k: "s", s: c }); persistSoon(S); updBtns();
@@ -6835,7 +6882,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     const k = (clip.cnt[S.id] || 0) + (S.id === clip.from ? 1 : 0); clip.cnt[S.id] = (clip.cnt[S.id] || 0) + 1;
     const f = frameOf(clip.items.map(s => ({ s }))), step = k ? 28 * (((k - 1) % 8) + 1) : 0;   // same spot on another board, a little offset when it would land on top of itself
     const f2 = cloneF(f); f2.C = clampC([f.C[0] + step, f.C[1] + step]);
-    const M = mapOf(f, f2), base = Date.now(), adds = [];
+    const M = mapOf(f, f2), base = nowTs(S), adds = [];
     clip.items.forEach((s, i) => { const t = xform(s, M); t.id = mkId(); t.o = uid; t.n = usr; t.ts = base + i; const c = cleanStroke(t); if(c) adds.push(c); });
     if(!adds.length){ say("Couldn't paste that."); return; }
     closeEd(true); S.redoS = [];
@@ -7043,7 +7090,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(owner){ s.o = owner; s.n = nm; }
       addStroke(st, s); ch = true;
     });
-    if(ch){ cap(st); if(st === S) redraw(); persistSoon(st); }
+    if(ch){ cap(st); if(st === S) redrawSoon(); persistSoon(st); }
     return ch;
   }
   function sendOps(dels, adds){                           // split into messages that are never too big
@@ -7056,7 +7103,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   const markId = () => "x" + mkId().slice(1);
   const pushOp = (newIds, olds) => { const m = markId(); S.opHist.set(m, { newIds, olds }); S.mine.push(m); };
   function commitDrag(){
-    const f0 = sel.f0, f1 = sel.f, M = mapOf(f0, f1), base = Date.now();
+    const f0 = sel.f0, f1 = sel.f, M = mapOf(f0, f1), base = nowTs(S);
     const items = sel.items.slice().sort((a, b) => a.s.ts - b.s.ts), adds = [], dels = [], olds = [], nit = [];
     items.forEach((it, k) => {
       const t = xform(it.s, M); t.id = mkId(); t.o = uid; t.n = usr; t.ts = base + k;
@@ -7090,7 +7137,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function redoOp(o){
     const olds = o.del.map(id => S.byId.get(id)).filter(Boolean).map(copyS);
     if(o.del.length && !olds.length) return;
-    const adds = o.add.map((s, k) => Object.assign(copyS(s), { id: mkId(), ts: Date.now() + k, o: uid, n: usr }));
+    const adds = o.add.map((s, k) => Object.assign(copyS(s), { id: mkId(), ts: nowTs(S) + k, o: uid, n: usr }));
     applyX(S, o.del, adds, uid, usr); sendOps(o.del, adds); pushOp(adds.map(a => a.id), olds);
   }
 
@@ -7116,7 +7163,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     else invp.style.display = "none";
   };
 
-  window.__pbBoardClear = () => { const t = Date.now(); applyClr(P, t); sendD({ k: "clr", ts: t }, ""); };   // owner panel: clears the PUBLIC board only
+  window.__pbBoardClear = () => { const t = nowTs(P); applyClr(P, t); sendD({ k: "clr", ts: t }, ""); };   // owner panel: clears the PUBLIC board only
   buildSelect(); chrome(); updPrev(); updBtns();
   states.forEach(st => loadBoard(st));
 })();
@@ -15562,55 +15609,122 @@ body.in-home #home{display:flex}
 })();
 </script>
 <style id="ai-css">
-/* ===== AI sub-tab (Games & Media): ask questions, same look as the Games tab ===== */
-#games #aiview{display:none;flex:1;min-height:0;flex-direction:column;color:var(--text)}
+/* ===== AI sub-tab (Games & Media): sidebar (new chat, search, models, chats) + centered "Hi, what's on your mind?" ===== */
+/* "#games #aiview" below is replaced by "#games #aiview" so these rules out-rank the theme rules that style every button and input. */
+#games #aiview{--ai-bg:#0b0813;--ai-fg:#f4effc;--ai-mut:#a79fbf;--ai-acc:#bd8df6;--ai-acc-d:#6d4aa0;--ai-line:rgba(255,255,255,.13);--ai-fill:rgba(255,255,255,.04);--ai-sel:rgba(189,141,246,.16)}
+#games #aiview{display:none;flex:1;min-height:0;flex-direction:column;position:relative;overflow:hidden;color:var(--ai-fg);background:var(--ai-bg);font-family:inherit}
 #games.sub-ai #aiview{display:flex}
 #games.sub-ai > .gm-bar,#games.sub-ai > .gm-scroll{display:none}
-#aiview .ai-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px 18px 18px;-webkit-overflow-scrolling:touch}
-#aiview .ai-wrap{max-width:820px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:14px}
-#aiview .ai-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#aiview .ai-row .sp{flex:1}
-#aiview .ai-chip{border:1px solid var(--line);background:var(--row);color:var(--text);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;transition:border-color .15s,filter .15s}
-#aiview .ai-chip:hover{border-color:var(--accent);filter:brightness(1.15)}
-#aiview .ai-chip.on{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
-#aiview .ai-pill{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-#aiview .ai-pill i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
-#aiview .ai-pill.ok i{background:#35c26b}#aiview .ai-pill.ok{color:var(--text)}
-#aiview .ai-pill.bad i{background:#ff5c52}#aiview .ai-pill.bad{color:var(--text)}
-#aiview .ai-msgs{flex:1;min-height:260px;display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--row) 55%,transparent)}
-#aiview .ai-empty{margin:auto;text-align:center;padding:24px 8px;max-width:460px}
-#aiview .ai-eic{width:56px;height:56px;margin:0 auto 14px;border-radius:14px;background:color-mix(in srgb,var(--accent) 18%,var(--row));border:1px solid var(--line);display:grid;place-items:center;font-size:24px;color:var(--accent)}
-#aiview .ai-empty h3{margin:0 0 6px;font-size:18px;font-weight:800}
-#aiview .ai-empty p{margin:0 0 14px;font-size:14px;color:var(--muted)}
-#aiview .ai-ex{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-#aiview .ai-m{display:flex;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--row)}
-#aiview .ai-m.bot{background:color-mix(in srgb,var(--accent) 9%,var(--row))}
-#aiview .ai-av{flex:none;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:13px;font-weight:800;background:color-mix(in srgb,var(--accent) 22%,var(--side));color:var(--text)}
-#aiview .ai-m.me .ai-av{background:var(--side)}
-#aiview .ai-bd{flex:1;min-width:0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
-#aiview .ai-bd p{margin:0 0 8px}#aiview .ai-bd p:last-child{margin-bottom:0}
-#aiview .ai-bd code{padding:1px 6px;border-radius:6px;background:var(--side);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
-#aiview .ai-bd pre{margin:8px 0;padding:12px 14px;border-radius:10px;background:var(--side);border:1px solid var(--line);overflow-x:auto}
-#aiview .ai-bd pre code{padding:0;background:none;font-size:13px;line-height:1.45;white-space:pre}
-#aiview .ai-err{color:#ff8f87}
-#aiview .ai-dots{display:inline-flex;gap:4px;vertical-align:middle}
-#aiview .ai-dots i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:aiDot 1s infinite ease-in-out}
-#aiview .ai-dots i:nth-child(2){animation-delay:.15s}#aiview .ai-dots i:nth-child(3){animation-delay:.3s}
+#games #aiview::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 55% 42% at 58% 58%,rgba(126,80,214,.30),transparent 72%),radial-gradient(ellipse 90% 55% at 50% 108%,rgba(92,48,160,.22),transparent 70%),radial-gradient(ellipse 40% 35% at 8% 4%,rgba(120,40,70,.10),transparent 70%)}
+#games #aiview > *{position:relative}
+#games #aiview button{appearance:none;-webkit-appearance:none;font-family:inherit;box-shadow:none;text-shadow:none;margin:0}
+#games #aiview svg{display:block;flex:none}
+
+/* sub-tab bar, as a pill */
+#games #aiview .gm-bar{flex-wrap:nowrap;gap:2px;width:fit-content;max-width:calc(100% - 24px);margin:12px 14px 0;padding:4px;border:1px solid var(--ai-line);border-radius:999px;background:var(--ai-fill);overflow-x:auto;scrollbar-width:none}
+#games #aiview .gm-bar::-webkit-scrollbar{display:none}
+#games #aiview .gm-bar .gm-title{width:auto;min-width:0;height:34px;padding:0 15px;flex:none;border:0;border-radius:999px;background:transparent;color:var(--ai-mut);font-size:14px;font-weight:600;filter:none;transform:none}
+#games #aiview .gm-bar .gm-title:hover{color:var(--ai-fg);background:rgba(255,255,255,.07);filter:none}
+#games #aiview .gm-bar .gm-title.on{background:var(--ai-acc);color:#1b0f2e}
+
+/* layout */
+#games #aiview .ai-app{flex:1;min-height:0;display:flex}
+#games #aiview .ai-side{flex:none;width:276px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:14px 12px 12px;min-height:0}
+#games #aiview .ai-app.side-off .ai-side{display:none}
+#games #aiview .ai-top{display:flex;align-items:center;gap:10px}
+#games #aiview .ai-new{flex:1;min-width:0;height:42px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--ai-line);border-radius:12px;background:var(--ai-fill);color:var(--ai-fg);font-size:15px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
+#games #aiview .ai-new:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24)}
+#games #aiview .ai-ib{flex:none;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:transparent;color:var(--ai-mut);cursor:pointer;transition:background .15s,color .15s}
+#games #aiview .ai-ib:hover{background:rgba(255,255,255,.08);color:var(--ai-fg)}
+#games #aiview .ai-find{display:flex;align-items:center;gap:10px;height:40px;box-sizing:border-box;padding:0 14px;border:1px solid var(--ai-line);border-radius:12px;color:var(--ai-mut);transition:border-color .15s}
+#games #aiview .ai-find:focus-within{border-color:var(--ai-acc)}
+#games #aiview .ai-find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;box-shadow:none;color:var(--ai-fg);font-family:inherit;font-size:15px}
+#games #aiview .ai-find input::placeholder{color:var(--ai-mut)}
+#games #aiview .ai-find input::-webkit-search-cancel-button{display:none}
+#games #aiview .ai-sidescroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -4px;padding:0 4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#games #aiview .ai-sec{margin:12px 6px 6px;font-size:12.5px;font-weight:600;color:var(--ai-mut)}
+#games #aiview .ai-sec:first-child{margin-top:4px}
+#games #aiview .ai-models{display:flex;flex-direction:column;gap:2px}
+#games #aiview .ai-mod{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:36px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ai-fg);font-size:14px;text-align:left;cursor:pointer;transition:background .15s}
+#games #aiview .ai-mod:hover{background:rgba(255,255,255,.06)}
+#games #aiview .ai-mod i{flex:none;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--ai-mut)}
+#games #aiview .ai-mod.on{background:var(--ai-sel)}
+#games #aiview .ai-mod.on i{border:4px solid var(--ai-acc)}
+#games #aiview .ai-mod b{font-weight:600}
+#games #aiview .ai-mod span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ai-mut);font-size:12.5px}
+#games #aiview .ai-list{display:flex;flex-direction:column;gap:2px}
+#games #aiview .ai-ch{display:flex;align-items:center;border-radius:10px;transition:background .15s}
+#games #aiview .ai-ch:hover{background:rgba(255,255,255,.06)}
+#games #aiview .ai-ch.on{background:var(--ai-sel)}
+#games #aiview .ai-chb{flex:1;min-width:0;height:36px;padding:0 10px;border:0;background:transparent;color:var(--ai-fg);font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+#games #aiview .ai-chx{flex:none;min-width:30px;height:30px;margin-right:3px;padding:0 6px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--ai-mut);font-size:12.5px;font-weight:600;cursor:pointer;opacity:0;transition:opacity .15s,background .15s,color .15s}
+#games #aiview .ai-ch:hover .ai-chx,#games #aiview .ai-chx:focus-visible,#games #aiview .ai-ch.arm .ai-chx{opacity:1}
+#games #aiview .ai-chx:hover{background:rgba(255,255,255,.1);color:var(--ai-fg)}
+#games #aiview .ai-ch.arm .ai-chx{background:rgba(255,92,82,.18);color:#ff9d96}
+#games #aiview .ai-none{margin:4px 8px;font-size:13px;color:var(--ai-mut)}
+#games #aiview .ai-st{flex:none;display:flex;align-items:center;gap:8px;margin:0 6px;font-size:12.5px;color:var(--ai-mut)}
+#games #aiview .ai-st i{width:8px;height:8px;border-radius:50%;background:var(--ai-mut)}
+#games #aiview .ai-st.ok i{background:#35c26b}#games #aiview .ai-st.ok{color:var(--ai-fg)}
+#games #aiview .ai-st.bad i{background:#ff5c52}#games #aiview .ai-st.bad{color:var(--ai-fg)}
+
+/* main column */
+#games #aiview .ai-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+#games #aiview .ai-main.is-empty{justify-content:center;padding-bottom:7vh}
+#games #aiview .ai-mini{position:absolute;top:12px;left:12px;z-index:3;display:none;gap:4px}
+#games #aiview .ai-app.side-off .ai-mini{display:flex}
+#games #aiview .ai-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#games #aiview .ai-main.is-empty .ai-scroll{display:none}
+#games #aiview .ai-msgs{box-sizing:border-box;width:100%;max-width:760px;margin:0 auto;padding:26px 22px 10px;display:flex;flex-direction:column;gap:24px}
+#games #aiview .ai-app.side-off .ai-msgs{padding-top:60px}
+#games #aiview .ai-m{display:flex;gap:12px;min-width:0}
+#games #aiview .ai-m.me{align-self:flex-end;max-width:82%;padding:10px 16px;border:1px solid rgba(189,141,246,.3);border-radius:20px 20px 6px 20px;background:var(--ai-sel)}
+#games #aiview .ai-av{flex:none;width:28px;height:28px;margin-top:1px;border-radius:50%;display:grid;place-items:center;color:#1b0f2e;background:linear-gradient(140deg,#d6b5fb,#9a68e6)}
+#games #aiview .ai-bd{flex:1;min-width:0;font-size:15.5px;line-height:1.6;overflow-wrap:anywhere}
+#games #aiview .ai-m.me .ai-bd{line-height:1.5}
+#games #aiview .ai-bd p{margin:0 0 10px}#games #aiview .ai-bd p:last-child{margin-bottom:0}
+#games #aiview .ai-bd code{padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.09);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+#games #aiview .ai-bd pre{margin:10px 0;padding:13px 15px;border-radius:12px;background:rgba(0,0,0,.38);border:1px solid var(--ai-line);overflow-x:auto}
+#games #aiview .ai-bd pre code{padding:0;background:none;font-size:13px;line-height:1.5;white-space:pre}
+#games #aiview .ai-err{color:#ff9d96}
+#games #aiview .ai-dots{display:inline-flex;gap:4px;vertical-align:middle;padding:9px 0}
+#games #aiview .ai-dots i{width:6px;height:6px;border-radius:50%;background:var(--ai-mut);animation:aiDot 1s infinite ease-in-out}
+#games #aiview .ai-dots i:nth-child(2){animation-delay:.15s}#games #aiview .ai-dots i:nth-child(3){animation-delay:.3s}
 @keyframes aiDot{0%,80%,100%{opacity:.25}40%{opacity:1}}
-#aiview .ai-comp{border:1px solid var(--line);border-radius:14px;background:var(--row);padding:12px 14px;display:flex;flex-direction:column;gap:8px;transition:border-color .15s,box-shadow .15s}
-#aiview .ai-comp:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
-#aiview textarea{width:100%;box-sizing:border-box;resize:none;border:0;outline:0;background:transparent;color:var(--text);font-family:inherit;font-size:15px;line-height:1.45;min-height:44px;max-height:180px}
-#aiview textarea::placeholder{color:var(--muted)}
-#aiview .ai-hint{font-size:12px;color:var(--muted)}
-#aiview .ai-btns{display:flex;gap:10px}
-#aiview .ai-btn{flex:1;border:1px solid var(--line);background:var(--side);color:var(--text);border-radius:10px;padding:11px 14px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:filter .15s,border-color .15s,transform .15s}
-#aiview .ai-btn:hover{filter:brightness(1.15);border-color:var(--accent)}
-#aiview .ai-btn:active{transform:scale(.98)}
-#aiview .ai-btn.pri{background:var(--accent);border-color:transparent;color:var(--on-accent,#fff)}
-#aiview .ai-btn:disabled{opacity:.5;cursor:default;filter:none}
-#aiview :is(.ai-chip,.ai-btn,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(max-width:600px){#aiview .ai-scroll{padding:8px 10px 12px}#aiview .ai-btns{flex-direction:column}}
-@media(prefers-reduced-motion:reduce){#aiview .ai-dots i{animation:none}}
+
+/* greeting + composer */
+#games #aiview .ai-dock{box-sizing:border-box;width:100%;max-width:760px;margin:0 auto;padding:6px 22px 14px}
+#games #aiview .ai-hi{margin:0 0 26px;text-align:center;font-size:clamp(28px,4vw,42px);font-weight:600;letter-spacing:-.02em;line-height:1.15;color:transparent;background:linear-gradient(90deg,#fff 0,#fff 58%,#c895f8 100%);-webkit-background-clip:text;background-clip:text}
+#games #aiview .ai-main:not(.is-empty) .ai-hi{display:none}
+#games #aiview .ai-note{margin:-12px 0 16px;text-align:center;font-size:14px;color:#ff9d96}
+#games #aiview .ai-note:empty{display:none}
+#games #aiview .ai-comp{display:flex;align-items:flex-end;gap:6px;padding:8px 8px 8px 10px;border:1px solid var(--ai-line);border-radius:30px;background:rgba(112,76,172,.26);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 40px rgba(20,8,48,.45);transition:border-color .15s,box-shadow .15s}
+#games #aiview .ai-comp:focus-within{border-color:rgba(189,141,246,.7);box-shadow:0 10px 40px rgba(20,8,48,.45),0 0 0 3px rgba(189,141,246,.2)}
+#games #aiview .ai-plus{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ai-mut);cursor:pointer;transition:background .15s,color .15s}
+#games #aiview .ai-plus:hover{background:rgba(255,255,255,.1);color:var(--ai-fg)}
+#games #aiview .ai-comp textarea{flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:0;box-shadow:none;background:transparent;color:var(--ai-fg);font-family:inherit;font-size:16px;line-height:24px;height:40px;min-height:40px;max-height:180px;padding:8px 6px}
+#games #aiview .ai-comp textarea::placeholder{color:var(--ai-mut)}
+#games #aiview .ai-send{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--ai-acc-d);color:#1b0f2e;cursor:default;transition:background .15s,transform .15s}
+#games #aiview .ai-comp.has .ai-send{background:var(--ai-acc);cursor:pointer}
+#games #aiview .ai-comp.has .ai-send:hover{filter:brightness(1.08)}
+#games #aiview .ai-send:active{transform:scale(.94)}
+#games #aiview .ai-foot{margin:10px 0 0;text-align:center;font-size:12px;color:var(--ai-mut)}
+#games #aiview :is(.ai-new,.ai-ib,.ai-mod,.ai-chb,.ai-chx,.ai-plus,.ai-send,.gm-title):focus-visible,#games #aiview .ai-comp textarea:focus-visible{outline:2px solid var(--ai-acc);outline-offset:2px}
+#games #aiview .ai-comp textarea:focus-visible{outline:0}
+#games #aiview .ai-scrim{display:none}
+
+@media(max-width:760px){
+  #games #aiview{--ai-side-w:min(300px,86%)}
+  #games #aiview .ai-side{position:absolute;z-index:6;top:0;bottom:0;left:0;width:var(--ai-side-w);background:#120d1f;border-right:1px solid var(--ai-line);box-shadow:12px 0 40px rgba(0,0,0,.5)}
+  #games #aiview .ai-app:not(.side-off) .ai-scrim{display:block;position:absolute;inset:0;z-index:5;background:rgba(5,3,10,.55)}
+  #games #aiview .ai-app.side-off .ai-side{display:none}
+  #games #aiview .ai-mini{top:8px;left:8px}
+  #games #aiview .ai-main.is-empty{padding-bottom:3vh}
+  #games #aiview .ai-msgs{padding:60px 14px 10px}
+  #games #aiview .ai-dock{padding:6px 12px 12px}
+  #games #aiview .ai-m.me{max-width:90%}
+  #games #aiview .ai-chx{opacity:1}
+}
+@media(prefers-reduced-motion:reduce){#games #aiview .ai-dots i{animation:none}#games #aiview *{transition:none!important}}
 </style>
 <script id="ai-js">
 (function(){
@@ -15618,7 +15732,20 @@ body.in-home #home{display:flex}
   const API = "/api/ai", $ = id => document.getElementById(id);
   const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
   let MODELS = [["fast", "Fast · Llama 3.1 8B"], ["smart", "Smart · Llama 3.3 70B"], ["gemma", "Gemma 4 26B"], ["llama4", "Llama 4 Scout"], ["gptoss", "GPT-OSS 120B"], ["qwen", "Qwen 3.8 27B"]];   // replaced by the Worker's real list once it answers
-  const EXAMPLES = ["What is 1 + 1?", "What is Gentoo Linux?", "Explain photosynthesis simply"];
+  const KEY_CHATS = "pb_ai_chats", KEY_MODEL = "pb_ai_model", KEY_SIDE = "pb_ai_side", MAX_CHATS = 40, MAX_MSGS = 100;
+  const lsGet = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  const lsSet = (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} };
+  const svg = p => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+  const ICON = {
+    compose: svg('<path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.5 3.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/>'),
+    side: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path d="M15.5 9.5l-2.5 2.5 2.5 2.5"/>'),
+    sideOpen: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path d="M13 9.5l2.5 2.5-2.5 2.5"/>'),
+    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    up: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+    stop: svg('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>'),
+    spark: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>')
+  };
 
   const view = el("div"); view.id = "aiview";
   view.innerHTML =
@@ -15631,27 +15758,71 @@ body.in-home #home{display:flex}
       '<button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button>' +
       '<button type="button" class="gm-title gm-sub on" data-sub="ai" title="Ask questions">🤖 AI</button>' +
     '</div>' +
-    '<div class="ai-scroll" id="ai-scroll"><div class="ai-wrap">' +
-      '<div class="ai-row" role="radiogroup" aria-label="Model" id="ai-chips"><span class="sp"></span><span class="ai-pill" id="ai-st"><i></i><span>Checking</span></span></div>' +
-      '<div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>' +
-      '<div class="ai-comp"><textarea id="ai-in" rows="1" maxlength="4000" placeholder="Message…" aria-label="Message"></textarea>' +
-        '<div class="ai-hint">Enter to send · Shift+Enter for a new line · Answers come from what the AI learned, not the live web, so double-check anything important.</div>' +
-        '<div class="ai-btns"><button type="button" class="ai-btn" id="ai-clear">Clear chat</button><button type="button" class="ai-btn pri" id="ai-send">Send</button></div></div>' +
-    '</div></div>';
+    '<div class="ai-app" id="ai-app">' +
+      '<aside class="ai-side" id="ai-side" aria-label="Chats and models">' +
+        '<div class="ai-top"><button type="button" class="ai-new" id="ai-new">' + ICON.compose + '<span>New chat</span></button>' +
+          '<button type="button" class="ai-ib" id="ai-hide" aria-label="Hide sidebar" title="Hide sidebar">' + ICON.side + '</button></div>' +
+        '<label class="ai-find">' + ICON.search + '<input type="search" id="ai-q" placeholder="Search chats" autocomplete="off" aria-label="Search chats"></label>' +
+        '<div class="ai-sidescroll">' +
+          '<div class="ai-sec">Model</div><div class="ai-models" role="radiogroup" aria-label="Model" id="ai-chips"></div>' +
+          '<div class="ai-sec">Chats</div><div class="ai-list" id="ai-list"></div>' +
+        '</div>' +
+        '<div class="ai-st" id="ai-st"><i></i><span>Checking</span></div>' +
+      '</aside>' +
+      '<div class="ai-scrim" id="ai-scrim"></div>' +
+      '<section class="ai-main is-empty" id="ai-main">' +
+        '<div class="ai-mini"><button type="button" class="ai-ib" id="ai-show" aria-label="Show sidebar" title="Show sidebar">' + ICON.sideOpen + '</button>' +
+          '<button type="button" class="ai-ib" id="ai-new2" aria-label="New chat" title="New chat">' + ICON.compose + '</button></div>' +
+        '<div class="ai-scroll" id="ai-scroll"><div class="ai-msgs" id="ai-msgs" aria-live="polite"></div></div>' +
+        '<div class="ai-dock">' +
+          '<h2 class="ai-hi">Hi, what\'s on your mind?</h2>' +
+          '<div class="ai-note" id="ai-note"></div>' +
+          '<div class="ai-comp" id="ai-comp">' +
+            '<button type="button" class="ai-plus" id="ai-plus" aria-label="Insert a code block" title="Insert a code block">' + ICON.plus + '</button>' +
+            '<textarea id="ai-in" rows="1" maxlength="4000" placeholder="Ask anything" aria-label="Message"></textarea>' +
+            '<button type="button" class="ai-send" id="ai-send" aria-label="Send" title="Send">' + ICON.up + '</button>' +
+          '</div>' +
+          '<p class="ai-foot">AI can be wrong and can\'t search the web, so double-check anything important.</p>' +
+        '</div>' +
+      '</section>' +
+    '</div>';
   gv.appendChild(view);
 
-  const msgs = $("ai-msgs"), inp = $("ai-in"), sendBtn = $("ai-send"), scroll = $("ai-scroll");
-  let model = "fast", history = [], busy = false, ctl = null, ready = null;
+  const app = $("ai-app"), main = $("ai-main"), msgs = $("ai-msgs"), inp = $("ai-in"), sendBtn = $("ai-send"), scroll = $("ai-scroll"), comp = $("ai-comp");
+  const narrow = () => window.matchMedia("(max-width:760px)").matches;
+  let model = lsGet(KEY_MODEL) || "fast", busy = false, ctl = null, ready = null;
 
-  /* model chips */
+  /* saved chats (this device only) */
+  let chats = [];
+  try{ const a = JSON.parse(lsGet(KEY_CHATS) || "[]"); if(Array.isArray(a)) chats = a.filter(c => c && typeof c.id === "string" && Array.isArray(c.msgs)); }catch(e){}
+  let cur = null;                                   // the open chat; null = a new chat that has no message yet
+  function persist(){
+    chats = chats.filter(c => c.msgs.length).sort((a, b) => b.t - a.t).slice(0, MAX_CHATS);
+    lsSet(KEY_CHATS, JSON.stringify(chats));
+  }
+
+  /* sidebar open / closed */
+  function side(open, remember){
+    app.classList.toggle("side-off", !open);
+    if(remember !== false && !narrow()) lsSet(KEY_SIDE, open ? "1" : "0");
+  }
+  side(narrow() ? false : lsGet(KEY_SIDE) !== "0", false);
+  $("ai-hide").onclick = () => side(false);
+  $("ai-show").onclick = () => side(true);
+  $("ai-scrim").onclick = () => side(false);
+  view.addEventListener("keydown", e => { if(e.key === "Escape" && narrow() && !app.classList.contains("side-off")){ side(false); } });
+
+  /* models */
   const chips = $("ai-chips");
   function chipsBuild(){
-    chips.querySelectorAll(".ai-chip").forEach(c => c.remove());
+    chips.replaceChildren();
     if(!MODELS.some(m => m[0] === model)) model = MODELS[0][0];
     MODELS.forEach(([id, label]) => {
-      const b = el("button", "ai-chip" + (id === model ? " on" : ""), label); b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", id === model);
-      b.onclick = () => { model = id; chips.querySelectorAll(".ai-chip").forEach(c => { const on = c === b; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); }); };
-      chips.insertBefore(b, chips.querySelector(".sp"));
+      const parts = String(label).split(" · "), b = el("button", "ai-mod" + (id === model ? " on" : "")); b.type = "button";
+      b.setAttribute("role", "radio"); b.setAttribute("aria-checked", id === model); b.title = label;
+      b.append(el("i"), el("b", null, parts[0])); if(parts[1]) b.append(el("span", null, parts[1]));
+      b.onclick = () => { model = id; lsSet(KEY_MODEL, id); chips.querySelectorAll(".ai-mod").forEach(c => { const on = c === b; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); }); };
+      chips.appendChild(b);
     });
   }
   chipsBuild();
@@ -15673,27 +15844,72 @@ body.in-home #home{display:flex}
     });
   }
   const near = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 140;
+  const syncEmpty = () => main.classList.toggle("is-empty", !msgs.children.length);
   function card(who, text){
-    const m = el("div", "ai-m " + (who === "me" ? "me" : "bot")), av = el("div", "ai-av", who === "me" ? "You" : "AI"), bd = el("div", "ai-bd");
-    m.append(av, bd); if(text != null) render(bd, text); msgs.appendChild(m); return bd;
-  }
-  function empty(){
-    msgs.replaceChildren();
-    const e = el("div", "ai-empty"), ic = el("div", "ai-eic", "✦"), h = el("h3", null, "Ask anything"), p = el("p", null, "Ask a question or paste code."), ex = el("div", "ai-ex");
-    EXAMPLES.forEach(t => { const b = el("button", "ai-chip", t); b.type = "button"; b.onclick = () => send(t); ex.appendChild(b); });
-    e.append(ic, h, p, ex); msgs.appendChild(e);
+    const m = el("div", "ai-m " + (who === "me" ? "me" : "bot")), bd = el("div", "ai-bd");
+    if(who !== "me"){ const av = el("div", "ai-av"); av.innerHTML = ICON.spark.replace('width="20" height="20"', 'width="16" height="16"'); m.appendChild(av); }
+    m.appendChild(bd); if(text != null) render(bd, text); msgs.appendChild(m); syncEmpty(); return bd;
   }
   const delta = j => (j && typeof j.response === "string") ? j.response : (j && j.choices && j.choices[0] && j.choices[0].delta && typeof j.choices[0].delta.content === "string") ? j.choices[0].delta.content : "";
-  const setBusy = b => { busy = b; sendBtn.textContent = b ? "Stop" : "Send"; };
+
+  function syncSend(){
+    const has = busy || !!inp.value.trim();
+    comp.classList.toggle("has", has);
+    sendBtn.innerHTML = busy ? ICON.stop : ICON.up;
+    const l = busy ? "Stop" : "Send"; sendBtn.setAttribute("aria-label", l); sendBtn.title = l;
+  }
+  const setBusy = b => { busy = b; syncSend(); };
+  function grow(){ inp.style.height = "auto"; inp.style.height = Math.min(Math.max(inp.scrollHeight, 40), 180) + "px"; }
+
+  /* chat list + search */
+  const listEl = $("ai-list"), qEl = $("ai-q");
+  let armTimer = 0;
+  function renderList(){
+    const q = qEl.value.trim().toLowerCase();
+    const rows = chats.filter(c => !q || c.title.toLowerCase().indexOf(q) >= 0 || c.msgs.some(m => String(m.content).toLowerCase().indexOf(q) >= 0)).sort((a, b) => b.t - a.t);
+    listEl.replaceChildren();
+    if(!rows.length){ listEl.appendChild(el("div", "ai-none", q ? "No chats match." : "No chats yet.")); return; }
+    rows.forEach(c => {
+      const r = el("div", "ai-ch" + (cur && cur.id === c.id ? " on" : "")), b = el("button", "ai-chb", c.title), x = el("button", "ai-chx", "✕");
+      b.type = x.type = "button"; b.title = c.title; x.setAttribute("aria-label", "Delete chat"); x.title = "Delete chat";
+      b.onclick = () => openChat(c.id);
+      x.onclick = e => {
+        e.stopPropagation();
+        if(!r.classList.contains("arm")){ listEl.querySelectorAll(".ai-ch.arm").forEach(o => { o.classList.remove("arm"); o.lastChild.textContent = "✕"; }); r.classList.add("arm"); x.textContent = "Delete?"; clearTimeout(armTimer); armTimer = setTimeout(() => { r.classList.remove("arm"); x.textContent = "✕"; }, 3500); return; }
+        removeChat(c.id);
+      };
+      r.append(b, x); listEl.appendChild(r);
+    });
+  }
+  qEl.addEventListener("input", renderList);
+
+  function stop(){ if(ctl) ctl.abort(); }
+  function newChat(){
+    stop(); cur = null; msgs.replaceChildren(); syncEmpty(); renderList(); inp.value = ""; grow(); syncSend();
+    if(narrow()) side(false); inp.focus();
+  }
+  function openChat(id){
+    const c = chats.find(x => x.id === id); if(!c) return;
+    stop(); cur = c; msgs.replaceChildren(); c.msgs.forEach(m => card(m.role === "user" ? "me" : "bot", m.content));
+    syncEmpty(); renderList(); scroll.scrollTop = scroll.scrollHeight; if(narrow()) side(false);
+  }
+  function removeChat(id){
+    chats = chats.filter(c => c.id !== id); persist();
+    if(cur && cur.id === id) newChat(); else renderList();
+  }
+  $("ai-new").onclick = newChat; $("ai-new2").onclick = newChat;
 
   async function send(text){
     text = (text == null ? inp.value : text).trim(); if(!text || busy) return;
-    if(!history.length) msgs.replaceChildren();
-    inp.value = ""; inp.style.height = ""; history.push({ role: "user", content: text }); card("me", text);
+    if(!cur){ cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.replace(/\s+/g, " ").slice(0, 60), msgs: [], t: Date.now() }; }
+    if(chats.indexOf(cur) < 0) chats.unshift(cur);
+    const hist = cur.msgs;
+    inp.value = ""; grow(); hist.push({ role: "user", content: text }); card("me", text); renderList();
     const bd = card("bot", null); bd.innerHTML = '<span class="ai-dots"><i></i><i></i><i></i></span>'; scroll.scrollTop = scroll.scrollHeight;
     setBusy(true); ctl = new AbortController(); let out = "";
+    const mine = cur;
     try{
-      const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: history.slice(-12) }), signal: ctl.signal });
+      const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: hist.slice(-12) }), signal: ctl.signal });
       if(!r.ok){ let j = null; try{ j = await r.json(); }catch(e){} throw new Error((j && j.error) || (r.status === 404 ? "This site's Worker doesn't have the AI route yet. Deploy the new src/worker.js and wrangler.jsonc, then reload." : "Something went wrong (" + r.status + ").")); }
       if((r.headers.get("content-type") || "").indexOf("event-stream") >= 0){
         const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
@@ -15707,29 +15923,36 @@ body.in-home #home{display:flex}
           }
         }
       } else { const j = await r.json(); out = delta(j) || ""; render(bd, out); }
-      if(!out.trim()){ bd.textContent = "No answer came back. Try asking again."; bd.classList.add("ai-err"); history.pop(); }
-      else history.push({ role: "assistant", content: out });
+      if(!out.trim()){ bd.textContent = "No answer came back. Try asking again."; bd.classList.add("ai-err"); hist.pop(); }
+      else hist.push({ role: "assistant", content: out });
     }catch(e){
-      if(e && e.name === "AbortError"){ if(out.trim()) history.push({ role: "assistant", content: out }); else { bd.textContent = "Stopped."; history.pop(); } }
-      else { bd.textContent = (e && e.message) || "Couldn't reach the AI."; bd.classList.add("ai-err"); history.pop(); }
+      if(e && e.name === "AbortError"){ if(out.trim()) hist.push({ role: "assistant", content: out }); else { bd.textContent = "Stopped."; hist.pop(); } }
+      else { bd.textContent = (e && e.message) || "Couldn't reach the AI."; bd.classList.add("ai-err"); hist.pop(); }
     }
-    ctl = null; setBusy(false); scroll.scrollTop = scroll.scrollHeight;
+    if(hist.length > MAX_MSGS) hist.splice(0, hist.length - MAX_MSGS);
+    mine.t = Date.now(); persist(); if(cur === mine) renderList();
+    ctl = null; setBusy(false); if(cur === mine) scroll.scrollTop = scroll.scrollHeight;
   }
 
   sendBtn.onclick = () => { if(busy && ctl) ctl.abort(); else send(); };
-  $("ai-clear").onclick = () => { if(ctl) ctl.abort(); history = []; empty(); };
-  inp.addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); send(); } });
-  inp.addEventListener("input", () => { inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 180) + "px"; });
+  $("ai-plus").onclick = () => {
+    const a = inp.selectionStart, b = inp.selectionEnd, v = inp.value, pre = (a && v[a - 1] !== "\n") ? "\n" : "";
+    inp.value = v.slice(0, a) + pre + "```\n" + v.slice(a, b) + "\n```" + v.slice(b);
+    const pos = a + pre.length + 4; inp.focus(); inp.setSelectionRange(pos, pos + (b - a)); grow(); syncSend();
+  };
+  inp.addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); if(!busy) send(); } });
+  inp.addEventListener("input", () => { grow(); syncSend(); });
 
   /* is the AI set up on this Worker? */
   async function check(){
-    const st = $("ai-st"), set = (c, t) => { st.className = "ai-pill " + c; st.lastChild.textContent = t; };
+    const st = $("ai-st"), note = $("ai-note"), set = (c, t) => { st.className = "ai-st " + c; st.lastChild.textContent = t; };
     try{ const r = await fetch(API, { cache: "no-store" }), j = await r.json().catch(() => null);
-      if(r.ok && j && j.ok){ set("ok", "Ready"); ready = true; if(Array.isArray(j.models) && j.models.length){ MODELS = j.models.map(m => [m.id, m.label]); chipsBuild(); } } else { set("bad", "Not set up"); ready = false; if(!history.length){ const p = msgs.querySelector(".ai-empty p"); if(p) p.textContent = (j && j.error) || "The AI isn't available on this site yet."; } } }
-    catch(e){ set("bad", "Offline"); ready = false; }
+      if(r.ok && j && j.ok){ set("ok", "Ready"); ready = true; note.textContent = ""; if(Array.isArray(j.models) && j.models.length){ MODELS = j.models.map(m => [m.id, m.label]); chipsBuild(); } }
+      else { set("bad", "Not set up"); ready = false; note.textContent = (j && j.error) || "The AI isn't available on this site yet."; } }
+    catch(e){ set("bad", "Offline"); ready = false; note.textContent = "Can't reach the AI right now."; }
   }
-  empty();
-  new IntersectionObserver(es => { if(es[0].isIntersecting && ready === null) check(); }).observe(view);
+  renderList(); syncSend();
+  new IntersectionObserver(es => { if(!es[0].isIntersecting) return; const on = view.querySelector(".gm-bar .on"); if(on) on.scrollIntoView({ inline: "center", block: "nearest" }); if(ready === null) check(); }).observe(view);
 })();
 </script>
 
@@ -24934,16 +25157,16 @@ html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{text-align:center;font-size
 /* ---- icon centring: every icon sits in the exact middle of its circle / square ---- */
 :is(#inbox,.ib-sheet) .ib-sec button.ib-plus{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:0}
 :is(#inbox,.ib-sheet) .ib-sec button.ib-plus svg{display:block;width:18px;height:18px;margin:0;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.ib-host .ib-hide,#ib-show{display:flex;align-items:center;justify-content:center;line-height:0}
-.ib-host .ib-hide svg,#ib-show svg{display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.ib-hide,#ib-show{display:flex;align-items:center;justify-content:center;line-height:0}
+.ib-hide svg,#ib-show svg{display:block;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 :is(#sendbtn,.act button,#ib-head button,#inbox .ib-ed,.v4i) svg{display:block}
 .v4i{align-items:center;justify-content:center;vertical-align:middle}
 .v4i svg{margin:auto}
 /* top-bar tabs: every tab is the same width, so the icons are evenly spaced instead of following the label lengths */
 html[data-lay="lp"]:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.ct-plus):not(#_x):not(#_y){min-width:88px;align-items:center;justify-content:flex-start;text-align:center}
 .ib-host{position:relative}
-.ib-host .ib-hide{position:absolute;top:4px;right:6px;z-index:3;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#d8d8e0;cursor:pointer}
-.ib-host .ib-hide:hover{background:rgba(255,255,255,.2);color:#fff}
+.ib-hide{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:60;width:18px;height:52px;padding:0;border:1px solid rgba(255,255,255,.14);border-left:0;border-radius:0 12px 12px 0;background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;cursor:pointer;display:none}   /* sits on the OUTSIDE of the bar's right edge, centered on it; placed by script */
+.ib-hide:hover{background:rgba(255,255,255,.2);color:#fff}
 #ib-show{display:none}
 @media(min-width:601px){html[data-lay="lp"] body.hide-sb.ib #ib-show{display:flex;position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:60;width:20px;height:56px;padding:0;border:1px solid rgba(255,255,255,.14);border-left:0;border-radius:0 12px 12px 0;background:rgba(255,255,255,.1);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 html[data-lay="lp"] body.hide-sb.ib #ib-show:hover{background:rgba(255,255,255,.22)}}
@@ -25007,6 +25230,34 @@ html[data-lay="lp"] body.ib:not(.in-home):not(.in-ctab):not(.in-draw):not(.in-ga
 #ib-head .ib-menu{position:absolute;right:20px;top:58px;z-index:30;min-width:180px;background:#1d1d25;border:1px solid #2b2b35;border-radius:14px;padding:6px;box-shadow:0 10px 30px #0008}
 #ib-head .ib-menu button{width:100%;padding:10px 12px;border-radius:10px;font-size:15px;text-align:left}
 #ib-head .ib-menu button:hover{background:#2a2a34}
+.ib-ss .ib-ssp{display:flex;flex-direction:column;width:min(560px,100%);height:min(86vh,760px);max-height:none;padding:0;overflow:hidden;border-radius:26px}
+.ib-ss .ib-sstop{position:relative;display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;padding:16px 18px 6px}
+.ib-ss .ib-sst{flex:1;text-align:center;display:flex;flex-direction:column;line-height:1.25}.ib-ss .ib-sst b{font-size:17px}.ib-ss .ib-sst span{font-size:12px;color:#a6a6b2}
+.ib-ss .ib-ssx{position:absolute;left:18px;top:16px;background:none;border:0;color:#c7c7d1;font:inherit;font-size:15px;cursor:pointer;padding:4px 2px}
+.ib-ss .ib-sbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 16px 8px;padding:6px 10px;min-height:42px;border-radius:12px;background:#26262e;border:1px solid #33333e}
+.ib-ss .ib-sbar:focus-within{border-color:#5b5bd6}
+.ib-ss .ib-sbar input{flex:1 1 90px;min-width:90px;height:30px;margin:0;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:#f2f2f5;font:inherit;font-size:16px;outline:none!important;padding:0!important}
+.ib-ss .ib-sbc{display:none;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:0;background:#4a4a56;color:#fff;font-size:11px;cursor:pointer;padding:0}
+.ib-ss .ib-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 4px 3px 10px;border-radius:999px;background:#4b4bc0;color:#fff;font-size:13px}
+.ib-ss .ib-chip b{font-weight:600;opacity:.8}.ib-ss .ib-chip button{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:0;border-radius:50%;background:#ffffff30;color:#fff;font-size:10px;cursor:pointer;padding:0}
+.ib-ss .ib-ssb{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:12px}
+.ib-ss .ib-ssh{padding:10px 18px 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a6a6b2}
+.ib-ss .ib-ssn{padding:10px 18px;font-size:14px;color:#a6a6b2}
+.ib-ss .ib-ssr{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:9px 18px;border:0;border-top:1px solid #23232b;background:none;color:#f2f2f5;font:inherit;text-align:left;cursor:pointer}
+.ib-ss .ib-ssr:hover{background:#1f1f27}
+.ib-ss .ib-sst2{min-width:0;display:flex;flex-direction:column;font-size:15px}.ib-ss .ib-sst2 b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ib-ss .ib-sst2 span{font-size:12px;color:#a6a6b2}
+.ib-ss .ib-ssf .ib-sst2{flex-direction:row;gap:4px;align-items:baseline}.ib-ss .ib-ssf .ib-sst2 span{font-size:15px;color:#9a9aa6}
+.ib-ss .ib-ssi{flex:none;width:34px;height:34px;border-radius:10px;background:#26262e;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.ib-ss .ib-av{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;overflow:hidden}
+.ib-ss .ib-ssp2{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px;border-top:1px solid #23232b;font-size:15px}
+.ib-ss .ib-ssp2 input{height:36px;border-radius:10px;border:1px solid #33333e;background:#0f0f14;color:#f2f2f5;padding:0 10px;font:inherit;font-size:14px;color-scheme:dark}
+.ib-ss .ib-ssm{display:flex;align-items:flex-start;gap:12px;width:100%;box-sizing:border-box;padding:10px 18px;border:0;border-top:1px solid #23232b;border-left:4px solid transparent;background:none;color:#f2f2f5;font:inherit;text-align:left;cursor:pointer}
+.ib-ss .ib-ssm:hover{background:#1f1f27;border-left-color:#5b5bd6}
+.ib-ss .ib-ssc{min-width:0;flex:1}
+.ib-ss .ib-ssm .h1{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:12px;color:#a6a6b2}.ib-ss .ib-ssm .h1 b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600;color:#f2f2f5}.ib-ss .ib-ssm .h1 em{flex:none;font-style:normal}
+.ib-ss .ib-ssm .h2{margin-top:3px;font-size:15px;line-height:1.35;color:#d8d8e0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;word-break:break-word}
+.ib-ss .ib-ssm .h3{font-size:12px;color:#8a8a96;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib-ss mark{background:rgba(91,91,214,.45);color:#fff;border-radius:4px;padding:0 2px}
 .ib-ov{position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}
 .ib-md{position:relative;width:min(420px,100%);max-height:92vh;overflow-y:auto;background:#17171c;color:#f2f2f5;border:1px solid #2b2b35;border-radius:20px;padding:22px;font-family:Inter,system-ui,sans-serif}
 .ib-md h3{margin:0 0 14px;font-size:20px}
@@ -25189,7 +25440,15 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     host.classList.add("ib-host");
     var hb=el("button","ib-hide"); hb.innerHTML='<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>'; hb.type="button"; hb.title="Hide chats bar"; hb.setAttribute("aria-label","Hide chats bar");
     hb.onclick=function(){ sbToggle(false); };
-    host.appendChild(hb);
+    D.body.appendChild(hb);   // outside the bar (the bar clips its own children), pinned to its right edge and centered on it
+    function placeHide(){
+      var r=sb.getBoundingClientRect(), on=r.width>40&&r.height>r.width&&!D.body.classList.contains("hide-sb")&&getComputedStyle(sb).visibility!=="hidden"&&r.right>0;
+      hb.style.display=on?"flex":"none"; if(on){ hb.style.left=(r.right-1)+"px"; hb.style.top=(r.top+r.height/2)+"px"; }
+    }
+    try{ new ResizeObserver(placeHide).observe(sb); }catch(e){}
+    addEventListener("resize",placeHide); sb.addEventListener("transitionend",placeHide);
+    new MutationObserver(placeHide).observe(D.body,{attributes:true,attributeFilter:["class"]}); new MutationObserver(placeHide).observe(sb,{attributes:true,attributeFilter:["class","style"]});
+    setInterval(placeHide,1000); placeHide();
     if(!$("ib-show")){ var sh=el("button"); sh.innerHTML='<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>'; sh.id="ib-show"; sh.type="button"; sh.title="Show chats bar"; sh.setAttribute("aria-label","Show chats bar");
       sh.onclick=function(){ sbToggle(true); }; D.body.appendChild(sh); }
     var h=host.querySelector(".hdr-sb"); if(h) h.textContent="los purebreds chat";
@@ -25239,25 +25498,68 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     if(!m.ch) return "# Los chat-room";
     var r=roomList().find(function(x){return x.k===m.ch;}); return r?((r.e&&r.e!=="#"?r.e+" ":"# ")+r.n):"";
   }
-  function msgHits(){
-    var from="", text=q, fm=q.match(/(?:^|\s)from:(\S+)/);
-    if(fm){ from=fm[1]; text=q.replace(fm[0]," ").trim(); }
-    if(text.length<2&&!from) return {list:[],text:text,more:false};
-    var rooms={}; roomList().forEach(function(r){ rooms[r.k]=1; });
+  /* ---- message search: words + Discord-style filters (from: mentions: in: has: before: during: after: pinned:) ---- */
+  var FKEYS="from|mentions|in|has|before|after|during|pinned";
+  function dayStart(ts){ var d=new Date(ts); d.setHours(0,0,0,0); return d.getTime(); }
+  function parseDay(t){
+    t=String(t||"").trim().toLowerCase(); var n=Date.now();
+    if(t==="today") return dayStart(n); if(t==="yesterday") return dayStart(n-86400000);
+    var m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(!m) return 0;
+    var d=new Date(+m[1],+m[2]-1,+m[3]); return isNaN(d.getTime())?0:d.getTime();
+  }
+  function newSpec(){ return {text:"",from:[],mentions:[],inn:[],has:[],before:0,after:0,during:0,pinned:null}; }
+  function parseQ(str){   // "hello from:bob has:image" -> a spec (typed filters match loosely; chips below match exactly)
+    var sp=newSpec(), rest=String(str||"");
+    rest=rest.replace(new RegExp("(?:^|\\s)("+FKEYS+"):(\\S+)","gi"),function(all,k,v){
+      k=k.toLowerCase(); v=v.toLowerCase();
+      if(k==="from"||k==="mentions") sp[k].push({v:v,x:0});
+      else if(k==="in") sp.inn.push({v:v,x:0});
+      else if(k==="has"){ if(/^(link|image|file|audio)s?$/.test(v)) sp.has.push(v.replace(/s$/,"")); }
+      else if(k==="pinned"){ if(v==="true"||v==="false") sp.pinned=v==="true"; }
+      else { var d=parseDay(v); if(d) sp[k]=d; }
+      return " ";
+    });
+    sp.text=rest.replace(/\s+/g," ").trim().toLowerCase(); return sp;
+  }
+  function specHasFilter(sp){ return !!(sp.from.length||sp.mentions.length||sp.inn.length||sp.has.length||sp.before||sp.after||sp.during||sp.pinned!==null); }
+  function msgKey(m){ return m.to?(dmKeyOf(m)||""):(m.ch||"main"); }
+  function runSearch(sp){
+    if(sp.text.length<2&&!specHasFilter(sp)) return {list:[],text:sp.text,more:false};
+    var rooms={}, rl=roomList(); rl.forEach(function(r){ rooms[r.k]=1; });
+    var dms=dmList();
+    var inSet=null;
+    if(sp.inn.length){ inSet={}; sp.inn.forEach(function(e){
+      if(e.x){ inSet[e.v]=1; return; }
+      rl.forEach(function(r){ if(String(r.n).toLowerCase().indexOf(e.v)>=0) inSet[r.k]=1; });
+      dms.forEach(function(d){ if(String(d.n||"").toLowerCase().indexOf(e.v)>=0) inSet["d:"+d.id]=1; });
+    }); }
     var out=[];
     for(var i=0;i<logs.length;i++){
       var m=logs[i];
-      if(!m||m.del||m.pn||m.g||typeof m.b!=="string"||!m.b||m.ch==="gal"||m.img||m.aud||m.fl||m.poll||m.sp) continue;
+      if(!m||m.del||m.g||m.ch==="gal"||m.poll||m.sp) continue;
+      var media=!!(m.img||m.aud||m.fl);
+      if(!media&&(typeof m.b!=="string"||!m.b)) continue;
       if(m.to){ if(!dmKeyOf(m)) continue; }
       else if(m.ch&&!rooms[m.ch]) continue;
       if(typeof canSeeMsg==="function"&&!canSeeMsg(m)) continue;
-      if(from&&String(m.u||"").toLowerCase().indexOf(from)<0) continue;
-      if(text&&m.b.toLowerCase().indexOf(text)<0) continue;
+      var who=String(m.u||"").toLowerCase();
+      if(sp.from.length&&!sp.from.some(function(e){ return e.x?who===e.v:who.indexOf(e.v)>=0; })) continue;
+      if(sp.mentions.length){ var body=media?"":(" "+m.b.toLowerCase()); if(!sp.mentions.every(function(e){ return body.indexOf("@"+e.v)>=0; })) continue; }
+      if(inSet&&!inSet[msgKey(m)]) continue;
+      if(sp.has.length&&!sp.has.every(function(h){ return h==="image"?!!m.img:h==="file"?!!m.fl:h==="audio"?!!m.aud:(!media&&/https?:\/\/|www\./i.test(m.b)); })) continue;
+      if(sp.pinned!==null&&!!m.pn!==sp.pinned) continue;
+      var ts=m.ts||0;
+      if(sp.before&&!(ts<sp.before)) continue;
+      if(sp.after&&!(ts>=sp.after+86400000)) continue;
+      if(sp.during&&!(ts>=sp.during&&ts<sp.during+86400000)) continue;
+      if(sp.text){ var hay=m.img||m.aud?"":m.fl?String(m.fn||""):m.b; if(hay.toLowerCase().indexOf(sp.text)<0) continue; }
       out.push(m);
     }
     out.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
-    return {list:out.slice(0,30),text:text,more:out.length>30};
+    return {list:out.slice(0,50),text:sp.text,more:out.length>50};
   }
+  function msgHits(){ return runSearch(parseQ(q)); }
+  function msgShow(m){ return m.img?(m.gif?"🖼 GIF":"📷 Photo"):m.aud?"🎤 Voice message":m.fl?"📎 "+(m.fn||"File"):m.b; }
   function lit(node,txt,find){   // the matching words are highlighted; built with text nodes so nothing typed can run as HTML
     var flat=txt.replace(/\s+/g," "), low=flat.toLowerCase(), k=find&&low.length===flat.length?low.indexOf(find):-1;
     if(k>40) { flat="…"+flat.slice(k-30); low=flat.toLowerCase(); k=low.indexOf(find); }
@@ -25269,7 +25571,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     res.list.forEach(function(m){
       var b=el("button","ib-hit"); b.type="button";
       var h1=el("div","h1"); h1.append(el("b",null,m.u||"Someone"),el("em",null,new Date(m.ts||0).toLocaleDateString([],{month:"short",day:"numeric"})+", "+new Date(m.ts||0).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})));
-      var h2=el("div","h2"); lit(h2,m.b,res.text);
+      var h2=el("div","h2"); lit(h2,msgShow(m),res.text);
       b.append(h1,h2,el("div","h3",chatLabel(m)));
       b.onclick=after(function(){
         if(m.to) openDm(dmKeyOf(m).slice(2),(cu(m.c)===uid?m.tn:m.u)||""); else setChannel(m.ch||"main");
@@ -25278,6 +25580,144 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       target.appendChild(b);
     });
   }
+  /* ---- the Search screen (header magnifier): filter chips + who said it, like Discord ---- */
+  var srch=null;
+  function closeSearch(){ if(srch){ srch.remove(); } srch=null; }
+  function people(){
+    var map={};
+    lastRoster.forEach(function(r){ var n=String(r.n||""); if(n) map[n.toLowerCase()]={n:n,on:1,ts:Date.now()}; });
+    logs.forEach(function(m){
+      if(!m||m.del||typeof m.u!=="string"||!m.u) return;
+      if(typeof canSeeMsg==="function"&&!canSeeMsg(m)) return;
+      var k=m.u.toLowerCase(), e=map[k]||(map[k]={n:m.u,on:0,ts:0}); if((m.ts||0)>e.ts) e.ts=m.ts||0;
+    });
+    return Object.keys(map).map(function(k){ return map[k]; }).sort(function(a,b){ return (b.on-a.on)||(b.ts-a.ts); });
+  }
+  function dayLabel(ts){ return new Date(ts).toLocaleDateString([],{month:"short",day:"numeric",year:"numeric"}); }
+  function openSearch(prefill){
+    closeSearch(); D.querySelectorAll(".ib-ov").forEach(function(n){ n.remove(); });
+    var o=el("div","ib-ov ib-sh ib-ss"), c=el("div","ib-md ib-sheet ib-ssp");
+    var top=el("div","ib-sstop"), ttl=el("div","ib-sst"); ttl.append(el("b",null,"Search"),el("span",null,"Messages, people and files"));
+    var x=el("button","ib-ssx","Close"); x.type="button"; x.onclick=closeSearch; top.append(x,ttl);
+    var bar=el("div","ib-sbar"), inp=el("input"); inp.type="text"; inp.placeholder="Search messages"; inp.autocomplete="off"; inp.setAttribute("aria-label","Search messages"); inp.value=prefill||"";
+    var clr=el("button","ib-sbc","✕"); clr.type="button"; clr.setAttribute("aria-label","Clear"); bar.append(inp,clr);
+    var body=el("div","ib-ssb"); c.append(top,bar,body); o.appendChild(c); D.body.appendChild(o); srch=o;
+    o.onclick=function(e){ if(e.target===o) closeSearch(); };
+    var chips=[];   // {k,label,v}  k: from|mentions|in|has|before|after|during|pinned
+    function chipSpec(){
+      var sp=newSpec();
+      chips.forEach(function(ch){
+        if(ch.k==="from"||ch.k==="mentions") sp[ch.k].push({v:String(ch.v).toLowerCase(),x:1});
+        else if(ch.k==="in") sp.inn.push({v:ch.v,x:1});
+        else if(ch.k==="has") sp.has.push(ch.v);
+        else if(ch.k==="pinned") sp.pinned=ch.v===true;
+        else sp[ch.k]=ch.v;
+      });
+      return sp;
+    }
+    function fullSpec(){
+      var a=chipSpec(), b=parseQ(inp.value);
+      b.from.forEach(function(e){ a.from.push(e); }); b.mentions.forEach(function(e){ a.mentions.push(e); }); b.inn.forEach(function(e){ a.inn.push(e); }); b.has.forEach(function(e){ a.has.push(e); });
+      ["before","after","during"].forEach(function(k){ if(b[k]) a[k]=b[k]; }); if(b.pinned!==null) a.pinned=b.pinned; a.text=b.text; return a;
+    }
+    function drawChips(){
+      bar.querySelectorAll(".ib-chip").forEach(function(n){ n.remove(); });
+      chips.forEach(function(ch,idx){
+        var e=el("span","ib-chip"); e.append(el("b",null,ch.k+": "),D.createTextNode(ch.label));
+        var r=el("button",null,"✕"); r.type="button"; r.setAttribute("aria-label","Remove filter"); r.onclick=function(){ chips.splice(idx,1); drawChips(); render(); inp.focus(); };
+        e.appendChild(r); bar.insertBefore(e,inp);
+      });
+      inp.placeholder=chips.length?"":"Search messages";
+    }
+    function addChip(k,label,v){
+      chips=chips.filter(function(ch){ return !(ch.k===k&&(k==="before"||k==="after"||k==="during"||k==="pinned")); });   // one of each date / pinned filter
+      chips.push({k:k,label:label,v:v});
+      inp.value=inp.value.replace(new RegExp("(?:^|\\s)(?:"+FKEYS+"):.*$","i"),"").replace(/\s+$/,"");
+      drawChips(); render(); inp.focus();
+    }
+    function rowBtn(lead,main,sub,onGo){
+      var b=el("button","ib-ssr"); b.type="button"; if(lead) b.appendChild(lead);
+      var t=el("div","ib-sst2"); t.appendChild(el("b",null,main)); if(sub) t.appendChild(el("span",null,sub)); b.appendChild(t); b.onclick=onGo; return b;
+    }
+    function head(t){ body.appendChild(el("div","ib-ssh",t)); }
+    var FDEF=[["from:","user","from"],["mentions:","user","mentions"],["has:","link, image, file or audio","has"],["in:","channel","in"],["before:","specific date","before"],["during:","specific date","during"],["after:","specific date","after"],["pinned:","true or false","pinned"]];
+    function suggest(k,val){
+      var v=val.toLowerCase();
+      if(k==="from"||k==="mentions"){
+        head(k==="from"?"From a user":"Mentioning a user");
+        var ps=people().filter(function(e){ return !v||e.n.toLowerCase().indexOf(v)>=0; }).slice(0,30);
+        ps.forEach(function(e){ var av=el("div","ib-av"); paintAv(av,e.n); body.appendChild(rowBtn(av,e.n,e.on?"online":"",function(){ addChip(k,e.n,e.n); })); });
+        if(!ps.length) body.appendChild(el("div","ib-ssn","No one with that name."));
+      } else if(k==="in"){
+        head("In a chat");
+        var n=0;
+        roomList().forEach(function(r){ if(v&&String(r.n).toLowerCase().indexOf(v)<0) return; n++; body.appendChild(rowBtn(el("span","ib-ssi",r.e&&r.e!=="#"?r.e:"#"),r.n,"",function(){ addChip("in",r.n,r.k); })); });
+        dmList().forEach(function(d){ if(v&&String(d.n||"").toLowerCase().indexOf(v)<0) return; n++; var av=el("div","ib-av"); paintAv(av,d.n||"?"); body.appendChild(rowBtn(av,d.n||"Unknown","Private chat",function(){ addChip("in",(d.n||"Unknown")+" (private)","d:"+d.id); })); });
+        if(!n) body.appendChild(el("div","ib-ssn","No chat with that name."));
+      } else if(k==="has"){
+        head("Has");
+        [["link","Messages with a link","🔗"],["image","Photos and GIFs","📷"],["file","Files","📎"],["audio","Voice messages","🎤"]].forEach(function(h){
+          if(v&&h[0].indexOf(v)<0) return; body.appendChild(rowBtn(el("span","ib-ssi",h[2]),h[0],h[1],function(){ addChip("has",h[0],h[0]); }));
+        });
+      } else if(k==="pinned"){
+        head("Pinned");
+        [["true","Only pinned messages"],["false","Not pinned"]].forEach(function(h){ if(v&&h[0].indexOf(v)<0) return; body.appendChild(rowBtn(el("span","ib-ssi","📌"),h[0],h[1],function(){ addChip("pinned",h[0],h[0]==="true"); })); });
+      } else {   // before / during / after
+        head(k==="before"?"Before a date":k==="after"?"After a date":"On a date");
+        var typed=parseDay(v), now=Date.now();
+        var opts=[["Today",dayStart(now)],["Yesterday",dayStart(now-86400000)],["A week ago",dayStart(now-7*86400000)],["A month ago",dayStart(now-30*86400000)]];
+        if(typed) opts.unshift([dayLabel(typed),typed]);
+        opts.forEach(function(d){ body.appendChild(rowBtn(el("span","ib-ssi","📅"),d[0],dayLabel(d[1]),function(){ addChip(k,dayLabel(d[1]),d[1]); })); });
+        var pick=el("label","ib-ssp2"); pick.appendChild(el("span",null,"Pick a date")); var di=el("input"); di.type="date"; di.max="9999-12-31";
+        di.onchange=function(){ var t=parseDay(di.value); if(t) addChip(k,dayLabel(t),t); }; pick.appendChild(di); body.appendChild(pick);
+      }
+    }
+    function results(sp){
+      var res=runSearch(sp);
+      if(!res.list.length){ body.appendChild(el("div","ib-ssn",specHasFilter(sp)||sp.text.length>=2?"No messages found.":"Type at least 2 letters, or add a filter.")); return; }
+      head(res.list.length+(res.more?"+":"")+" message"+(res.list.length===1&&!res.more?"":"s")+(res.more?" · newest first":""));
+      res.list.forEach(function(m){
+        var b=el("button","ib-ssm"); b.type="button";
+        var av=el("div","ib-av"); paintAv(av,m.u||"?");
+        var col=el("div","ib-ssc"), h1=el("div","h1");
+        h1.append(el("b",null,m.u||"Someone"),el("em",null,new Date(m.ts||0).toLocaleDateString([],{month:"short",day:"numeric"})+", "+new Date(m.ts||0).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})));
+        var h2=el("div","h2"); lit(h2,msgShow(m),res.text);
+        col.append(h1,h2,el("div","h3",(m.pn?"📌 ":"")+chatLabel(m))); b.append(av,col);
+        b.onclick=function(){
+          closeSearch();
+          if(m.to) openDm(dmKeyOf(m).slice(2),(cu(m.c)===uid?m.tn:m.u)||""); else setChannel(m.ch||"main");
+          setTimeout(function(){ if(typeof jumpTo==="function") jumpTo(m.i); },90);
+        };
+        body.appendChild(b);
+      });
+    }
+    var tokRe=new RegExp("(?:^|\\s)("+FKEYS+"):(.*)$","i");
+    function render(){
+      body.replaceChildren(); clr.style.display=(inp.value||chips.length)?"flex":"none";
+      var t=inp.value.match(tokRe);
+      if(t){ suggest(t[1].toLowerCase(),t[2].trim()); return; }
+      var sp=fullSpec();
+      if(!chips.length&&!inp.value.trim()){
+        head("Search filters");
+        FDEF.forEach(function(f){
+          var b=el("button","ib-ssr ib-ssf"); b.type="button"; var t2=el("div","ib-sst2"), l=el("b",null,f[0]); t2.append(l,el("span",null," "+f[1])); b.appendChild(t2);
+          b.onclick=function(){ inp.value=(inp.value?inp.value.replace(/\s*$/," "):"")+f[0]; inp.focus(); render(); }; body.appendChild(b);
+        });
+        body.appendChild(el("div","ib-ssn","Tip: pick from: to see only what one person said. You can mix filters with words."));
+        return;
+      }
+      results(sp);
+    }
+    inp.oninput=render;
+    inp.onkeydown=function(e){
+      if(e.key==="Escape"){ closeSearch(); return; }
+      if(e.key==="Backspace"&&!inp.value&&chips.length){ chips.pop(); drawChips(); render(); return; }
+      if(e.key==="Enter"){ var first=body.querySelector(".ib-ssr:not(.ib-ssf)"); if(tokRe.test(inp.value)&&first){ e.preventDefault(); first.click(); } }
+    };
+    clr.onclick=function(){ chips=[]; inp.value=""; drawChips(); render(); inp.focus(); };
+    drawChips(); render(); setTimeout(function(){ inp.focus(); },40);
+  }
+  window.__pbOpenSearch=openSearch;
   function sidebar(){ fill(list); }
 
   /* ---- the same list as a sheet: used by layouts that have no sidebar (iOS) ---- */
@@ -25313,7 +25753,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       }
     } else { name="# Los chat-room"; sub=lastRoster.length+" online"; }
     var s=el("button"); s.type="button"; s.title="Search messages"; s.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
-    s.onclick=function(){ sbToggle(true); setTimeout(function(){ if(qEl) qEl.focus(); },60); };
+    s.onclick=function(){ openSearch(); };
     var c=el("div","ib-hc"), b=el("b",null,name); c.appendChild(b); if(dot) c.appendChild(el("i",dot)); c.appendChild(el("div",null,sub));
     var rr=el("div","ib-r"), sp=el("span","ib-sp"); sp.style.width=(items.length?72:36)+"px"; sp.style.flex="none";
     h.append(sp,c,rr); rr.appendChild(s);
