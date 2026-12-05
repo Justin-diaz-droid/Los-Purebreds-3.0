@@ -27164,13 +27164,41 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   background:linear-gradient(currentColor,currentColor) center/14px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 14px no-repeat !important}
 </style>
 <script id="test-mode">
-/* Test Mode: diagnostics for owners and testers. Read-only: nothing here changes what other people see. */
+/* Test Mode: diagnostics and switches for owners and testers. Switches change this tab only, never what other people see. */
 (function(){
   const errors=[]; const log=t=>{ errors.push(new Date().toLocaleTimeString()+"  "+String(t).slice(0,200)); if(errors.length>30) errors.shift(); };
   addEventListener("error",e=>log(e.message||"error"));
   addEventListener("unhandledrejection",e=>log("promise: "+((e.reason&&e.reason.message)||e.reason)));
   const role=()=>{ try{ return window.__pbTestRole?window.__pbTestRole():""; }catch(e){ return ""; } };
   let ping=null, waiting=0, checks=[];
+  /* ---- switches: kept for this tab only, and only in force while you still have the role ---- */
+  const SW=[["img","Images"],["emb","Videos, games and embeds (their JavaScript too)"],["snd","Sound"],["anim","Animations"],["bg","Wallpapers and background pictures"],["lag","Slow connection (1.5 s delay on what you send; not while hosting)"]];
+  let off={}; try{ off=JSON.parse(sessionStorage.getItem("pb_testsw")||"{}")||{}; }catch(e){}
+  const is=k=>!!off[k]&&!!role();
+  const OWN=":not(#tm-box *):not(#tm-btn *)";
+  const swcss=document.createElement("style"); document.head.appendChild(swcss);
+  function frames(){
+    const hide=is("emb");
+    document.querySelectorAll("iframe,video").forEach(f=>{
+      if(hide&&!f.__tm){ const k={src:f.getAttribute("src"),doc:f.getAttribute("srcdoc")}; if(k.src===null&&k.doc===null) return; f.__tm=k; if(f.tagName==="VIDEO") f.pause(); else { f.removeAttribute("srcdoc"); f.setAttribute("src","about:blank"); } }
+      else if(!hide&&f.__tm){ const k=f.__tm; f.__tm=null; if(f.tagName!=="VIDEO"){ if(k.src===null) f.removeAttribute("src"); else f.setAttribute("src",k.src); if(k.doc!==null) f.setAttribute("srcdoc",k.doc); } }
+    });
+  }
+  function mute(m){ if(is("snd")){ if(!m.muted){ m.__tmMuted=1; m.muted=true; } } else if(m.__tmMuted){ m.__tmMuted=0; m.muted=false; } }
+  const heard=new Set(), _play=HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play=function(){ heard.add(this); if(heard.size>60) heard.delete(heard.values().next().value); mute(this); return _play.apply(this,arguments); };
+  let applied="";
+  function apply(){
+    const css=(is("img")?"img"+OWN+",picture"+OWN+",image"+OWN+"{visibility:hidden!important}":"")
+      +(is("emb")?"iframe,video{visibility:hidden!important}":"")
+      +(is("anim")?"*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}":"")
+      +(is("bg")?"*"+OWN+",*::before,*::after{background-image:none!important}":"");
+    if(css!==applied){ applied=css; swcss.textContent=css; }
+    frames(); document.querySelectorAll("audio,video").forEach(mute); heard.forEach(mute);
+  }
+  const _send=send;
+  send=function(d,except){ if(is("lag")&&!isHost){ setTimeout(()=>_send(d,except),1500); return; } return _send(d,except); };
+  function setSwitch(k,v){ if(!role()||!SW.some(x=>x[0]===k)) return false; if(v) off[k]=1; else delete off[k]; try{ sessionStorage.setItem("pb_testsw",JSON.stringify(off)); }catch(e){} apply(); syncBoxes(); return true; }
   const _h=handle;
   handle=function(d,from){
     if(d&&d.t==="TPING"){ if(isHost&&from&&from.ok2&&!from.denied&&Date.now()-(from.tpAt||0)>200){ from.tpAt=Date.now(); from.send({t:"TPONG",i:newId()}); } return; }
@@ -27196,12 +27224,17 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   }
   const btn=document.createElement("button"); btn.id="tm-btn"; btn.type="button"; btn.textContent="🧪"; btn.title="Test Mode"; btn.setAttribute("aria-label","Test Mode");
   const box=document.createElement("div"); box.id="tm-box"; box.setAttribute("role","dialog"); box.setAttribute("aria-label","Test Mode");
-  box.innerHTML='<div class="tm-h"><b>🧪 Test Mode</b><button type="button" id="tm-x" aria-label="Close">✕</button></div><pre id="tm-out"></pre><div class="tm-a"><button type="button" id="tm-run">Run self-check</button><button type="button" id="tm-copy">Copy report</button></div>';
-  const css=document.createElement("style"); css.textContent="#tm-btn{display:none;position:fixed;left:10px;bottom:80px;z-index:2147483000;width:40px;height:40px;border-radius:50%;border:1px solid var(--line,#444);background:var(--side,#222);font-size:20px;cursor:pointer}#tm-box{display:none;position:fixed;left:10px;bottom:128px;z-index:2147483000;width:min(360px,calc(100vw - 20px));max-height:65vh;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5)}#tm-box .tm-h,#tm-box .tm-a{display:flex;gap:8px;justify-content:space-between}#tm-out{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}#tm-box button{border:0;border-radius:8px;padding:7px 12px;cursor:pointer;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:600}";
+  box.innerHTML='<div class="tm-h"><b>🧪 Test Mode</b><button type="button" id="tm-x" aria-label="Close">✕</button></div><div id="tm-sw"><div class="tm-t">Turn off, just for me</div></div><pre id="tm-out"></pre><div class="tm-a"><button type="button" id="tm-run">Run self-check</button><button type="button" id="tm-reset">Turn all back on</button><button type="button" id="tm-copy">Copy report</button></div>';
+  const css=document.createElement("style"); css.textContent="#tm-sw{display:flex;flex-direction:column;gap:4px;font:13px/1.35 system-ui,sans-serif;flex:none}#tm-sw label{display:flex;gap:8px;align-items:center;cursor:pointer}#tm-sw .tm-t{font-weight:700}#tm-box .tm-a{flex-wrap:wrap}#tm-out{min-height:80px}#tm-btn{display:none;position:fixed;left:10px;bottom:80px;z-index:2147483000;width:40px;height:40px;border-radius:50%;border:1px solid var(--line,#444);background:var(--side,#222);font-size:20px;cursor:pointer}#tm-box{display:none;position:fixed;left:10px;bottom:128px;z-index:2147483000;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 150px);overflow:auto;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5)}#tm-box .tm-h,#tm-box .tm-a{display:flex;gap:8px;justify-content:space-between}#tm-out{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}#tm-box button{border:0;border-radius:8px;padding:7px 12px;cursor:pointer;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:600}";
   document.head.appendChild(css); document.body.append(btn,box);
+  const boxes={};
+  SW.forEach(([k,label])=>{ const l=document.createElement("label"), c=document.createElement("input"); c.type="checkbox"; c.id="tm-off-"+k; c.onchange=()=>setSwitch(k,c.checked); l.append(c,document.createTextNode(label)); document.getElementById("tm-sw").appendChild(l); boxes[k]=c; });
+  function syncBoxes(){ SW.forEach(([k])=>{ boxes[k].checked=!!off[k]; }); }
+  syncBoxes();
+  document.getElementById("tm-reset").onclick=()=>{ off={}; try{ sessionStorage.removeItem("pb_testsw"); }catch(e){} apply(); syncBoxes(); };
   function text(){
     const s=state();
-    return ["Role: "+s.role,"Host: "+(s.host?"yes (this device)":"no"),"Connections: "+s.connections+"   Online: "+s.online,"Socket: "+(s.socketUp?"up":"down")+"   Room slot: "+s.roomSlot,"Ping to host: "+(s.host?"-":s.pingToHostMs===null?"waiting":s.pingToHostMs+" ms"),"Unsent bytes: "+s.unsentBytes,"","Drawing boards:"]
+    return ["Turned off: "+(SW.filter(x=>off[x[0]]).map(x=>x[0]).join(", ")||"nothing"),"Role: "+s.role,"Host: "+(s.host?"yes (this device)":"no"),"Connections: "+s.connections+"   Online: "+s.online,"Socket: "+(s.socketUp?"up":"down")+"   Room slot: "+s.roomSlot,"Ping to host: "+(s.host?"-":s.pingToHostMs===null?"waiting":s.pingToHostMs+" ms"),"Unsent bytes: "+s.unsentBytes,"","Drawing boards:"]
       .concat(s.boards.map(b=>"  "+(b.open?"> ":"  ")+b.name+": "+b.strokes+" strokes, "+b.points+" points"),checks.length?["","Self-check:"].concat(checks):[],["","Errors: "+(s.errors.length?"":"none")],s.errors).join("\n");
   }
   function paint(){ if(box.style.display==="flex") document.getElementById("tm-out").textContent=text(); }
@@ -27210,8 +27243,8 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   document.getElementById("tm-x").onclick=close;
   document.getElementById("tm-run").onclick=selfCheck;
   document.getElementById("tm-copy").onclick=e=>{ const b=e.target; navigator.clipboard.writeText(text()).then(()=>{ b.textContent="Copied ✓"; },()=>{ b.textContent="Couldn't copy"; }); setTimeout(()=>{ b.textContent="Copy report"; },1500); };
-  setInterval(()=>{ const on=!!role()&&!!window.__hubUp&&window.__hubUp(); btn.style.display=on?"block":"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
-  window.__pbTestMode={ state:()=>role()?state():null, selfCheck:async()=>{ if(!role()) return null; await selfCheck(); return checks.slice(); } };
+  setInterval(()=>{ apply(); const on=!!role()&&!!window.__hubUp&&window.__hubUp(); btn.style.display=on?"block":"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
+  window.__pbTestMode={ set:setSwitch, state:()=>role()?state():null, selfCheck:async()=>{ if(!role()) return null; await selfCheck(); return checks.slice(); } };
 })();
 </script>
 </body>
