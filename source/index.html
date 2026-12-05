@@ -3605,12 +3605,13 @@ label.plus.open{transform:rotate(45deg)}
     return (o.length||Object.keys(p).length)?{o,p}:null;
   }
   function cleanReg(r){
-    const o={acc:{},aid:{},bans:[],mutes:[],mods:[],adms:[],hid:[],tg:{},mto:false,mao:false,tn:{},hm:null,tt:null,ce:{},rm:[],cls:0,clr:0,clg:0,clp:0,muteAll:false,v:0}; if(!r||typeof r!=="object") return o;
+    const o={acc:{},aid:{},bans:[],mutes:[],mods:[],tst:[],adms:[],hid:[],tg:{},mto:false,mao:false,tn:{},hm:null,tt:null,ce:{},rm:[],cls:0,clr:0,clg:0,clp:0,muteAll:false,v:0}; if(!r||typeof r!=="object") return o;
     if(r.acc&&typeof r.acc==="object") Object.keys(r.acc).slice(0,500).forEach(k=>{ if(k&&k.length<=12&&k!=="__proto__"&&HEX.test(String(r.acc[k]))) o.acc[k]=r.acc[k]; });
     if(r.aid&&typeof r.aid==="object") Object.keys(r.aid).slice(0,500).forEach(k=>{ if(k&&k.length<=12&&k!=="__proto__"&&HEX.test(String(r.aid[k]))) o.aid[k]=r.aid[k]; });
     if(Array.isArray(r.bans)) o.bans=[...new Set(r.bans.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,500);
     if(Array.isArray(r.mutes)) o.mutes=[...new Set(r.mutes.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,500);
     if(Array.isArray(r.mods)) o.mods=[...new Set(r.mods.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,50);
+    if(Array.isArray(r.tst)) o.tst=[...new Set(r.tst.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,50);
     if(Array.isArray(r.adms)) o.adms=[...new Set(r.adms.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,50);
     if(Array.isArray(r.hid)) o.hid=[...new Set(r.hid.map(x=>String(x).slice(0,12).toLowerCase()).filter(Boolean))].slice(0,100);
     if(r.tg&&typeof r.tg==="object") Object.keys(r.tg).slice(0,400).forEach(k=>{ const x=r.tg[k]; if(!k||k.length>12||k==="__proto__"||!x||typeof x!=="object") return; const t=tagClean(x.t); if(tagOk(t)) o.tg[k.toLowerCase()]={t,c:TAG_COLORS.includes(x.c)?x.c:TAG_COLORS[0]}; });
@@ -3757,7 +3758,7 @@ label.plus.open{transform:rotate(45deg)}
     if(gone.length){ try{ from.send({t:"BLK",i:newId(),ids:gone.slice(0,50),x:first.slice(0,2000)}); }catch(e){} }   // take them off the sender's screen and give back what they typed
     return !d.e.length;
   }
-  const areg=()=>({t:"A",i:newId(),acc:reg.acc,aid:reg.aid,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
+  const areg=()=>({t:"A",i:newId(),acc:reg.acc,aid:reg.aid,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,tst:reg.tst,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
   function adminNames(){ const a=conns.filter(c=>c.ok2&&c.admin&&c.userName).map(c=>low(c.userName)); if(adminMode&&usr) a.push(low(usr)); return [...new Set(a)]; }
   reg.muteAll=false;
   let myPwH="", adminMode=false, pendW=null;
@@ -3865,7 +3866,7 @@ label.plus.open{transform:rotate(45deg)}
     let ok=!!from.admin||empty||conns.filter(c=>c.ok2).length<=1;
     if(!ok){ const k=String(n.v), s=rgSeen[k]||(rgSeen[k]=new Set()); s.add(from.uid||from.userName||"?"); ok=s.size>=2; if(Object.keys(rgSeen).length>20) rgSeen={}; }
     if(!ok) return;
-    if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm;
+    if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm; if(d.tst===undefined&&reg.tst) n.tst=reg.tst;
     n.muteAll=reg.muteAll; reg=n; rgSeen={}; commit(); applyClear();
   }
 
@@ -3969,6 +3970,13 @@ label.plus.open{transform:rotate(45deg)}
       if(!own(reg.aid,l)) return say('"'+l+'" has no Account ID yet. They get one the next time they log in.');
       delete reg.aid[l]; commit(); say('Reset the Account ID for "'+l+'". They get a new one the next time they log in with their password.');
     }
+    else if(m.a==="addtester"){
+      const l=low(m.name); if(!l) return say("Type a name first.");
+      if(!own(reg.acc,l)) return say('"'+l+'" needs an account (a password) before they can be a tester.');
+      if(!reg.tst.includes(l)){ if(reg.tst.length>=50) return say("That's the maximum number of testers (50)."); reg.tst.push(l); }
+      commit(); say('🧪 "'+l+'" is now a tester.');
+    }
+    else if(m.a==="deltester"){ const l=low(m.name); reg.tst=reg.tst.filter(x=>x!==l); commit(); say('Removed tester "'+l+'".'); }
     else if(m.a==="addmod"){
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!reg.mods.includes(l)){ if(reg.mods.length>=50) return say("That's the maximum number of mods (50)."); reg.mods.push(l); }
@@ -4138,7 +4146,7 @@ label.plus.open{transform:rotate(45deg)}
   function moveName(ol,nl){                    // a rename carries EVERYTHING keyed by the old name: mod role, hidden badge, emojis they made, synced look, id
     if(!ol||!nl||ol===nl) return;
     const mv=a=>{ if(!a.includes(ol)) return a; const r=a.filter(x=>x!==ol); if(!r.includes(nl)) r.push(nl); return r; };
-    reg.mods=mv(reg.mods); reg.hid=mv(reg.hid);
+    reg.mods=mv(reg.mods); reg.tst=mv(reg.tst); reg.hid=mv(reg.hid);
     if(reg.aid&&reg.aid[ol]){ if(!reg.aid[nl]) reg.aid[nl]=reg.aid[ol]; delete reg.aid[ol]; }     // the Account ID follows a rename
     if(reg.tg&&reg.tg[ol]){ if(!reg.tg[nl]) reg.tg[nl]=reg.tg[ol]; delete reg.tg[ol]; }
     Object.keys(reg.ce||{}).forEach(k=>{ if(reg.ce[k]&&reg.ce[k].by===ol) reg.ce[k].by=nl; });
@@ -4391,7 +4399,7 @@ label.plus.open{transform:rotate(45deg)}
     }
     else {
       if(d.t==="A"){
-        const n=cleanReg(d); if(myAidTyped) aidKeep(myAidTyped); if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm;
+        const n=cleanReg(d); if(myAidTyped) aidKeep(myAidTyped); if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm; if(d.tst===undefined&&reg.tst) n.tst=reg.tst;
         if(window.revealChat) window.revealChat();       // the host accepted us: now show the chat
         if(reg.v&&(!n.v||n.v<reg.v)){           // a host with stale data must not demote mods / drop accounts: keep mine and give the host my newer copy
           console.warn("[reg] ignored an older registry from the host");
@@ -5154,6 +5162,17 @@ label.plus.open{transform:rotate(45deg)}
   /* =============== Hall of Shame: typing is for mods + owners only =============== */
   (function(){
     window.__pbAdm=()=>adminMode;
+    window.__pbTestRole=()=>adminMode?"owner":reg.tst.includes(low(usr))?"tester":"";      // who may open Test Mode
+    /* owner panel: manage the tester role */
+    { const sec=document.createElement("div");
+      sec.innerHTML='<h4>🧪 Testers</h4><div class="aform"><input id="amtsn" type="text" maxlength="12" placeholder="Account name" autocomplete="off"><button class="abtn" type="button" id="amtsb">Add tester</button></div><div id="amtsl"></div>';
+      $("amb").appendChild(sec);
+      $("amtsb").onclick=()=>{ const v=$("amtsn").value.trim(); if(!v){ note("Type a name first."); return; } adminDo({a:"addtester",name:v}); $("amtsn").value=""; };
+      let last=null;
+      setInterval(()=>{ if(!adminMode||!$("amod").classList.contains("open")){ last=null; return; } const k=reg.tst.join("\n"); if(k===last) return; last=k;
+        const l=$("amtsl"); l.replaceChildren(); if(!reg.tst.length) l.appendChild(mk("div","none","No testers yet."));
+        reg.tst.forEach(n=>{ const r=mk("div","arow"); r.append(mk("span","an",n)); const b=mk("button","red","Remove"); b.onclick=()=>adminDo({a:"deltester",name:n}); r.appendChild(b); l.appendChild(r); }); },700);
+    }
     window.__pbIsMod=function(conn){ if(!conn) return adminMode||amMod(); return !!conn.admin||reg.mods.includes(low(conn.userName)); };   // owner or approved mod (tier lists use this)
     const canPost=()=>adminMode||amMod();
     function updShame(){
@@ -7163,6 +7182,8 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     else invp.style.display = "none";
   };
 
+  window.__pbBoardDebug = () => [...states.values()].map(st => ({ id: st.id || "public", name: !st.id ? "Public" : subs[st.id] ? subs[st.id].n : st.id === myBid ? "My private" : "Private", strokes: st.strokes.length, points: st.strokes.reduce((n, x) => n + x.p.length / 2, 0), open: st === S }));
+  window.__pbBoardTime = () => { const t = performance.now(); redraw(); return Math.round((performance.now() - t) * 10) / 10; };
   window.__pbBoardClear = () => { const t = nowTs(P); applyClr(P, t); sendD({ k: "clr", ts: t }, ""); };   // owner panel: clears the PUBLIC board only
   buildSelect(); chrome(); updPrev(); updBtns();
   states.forEach(st => loadBoard(st));
@@ -27142,5 +27163,56 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   content:"" !important;display:block !important;position:absolute;left:50%;top:50%;translate:-50% -50%;width:14px;height:14px;margin:0;
   background:linear-gradient(currentColor,currentColor) center/14px 2px no-repeat,linear-gradient(currentColor,currentColor) center/2px 14px no-repeat !important}
 </style>
+<script id="test-mode">
+/* Test Mode: diagnostics for owners and testers. Read-only: nothing here changes what other people see. */
+(function(){
+  const errors=[]; const log=t=>{ errors.push(new Date().toLocaleTimeString()+"  "+String(t).slice(0,200)); if(errors.length>30) errors.shift(); };
+  addEventListener("error",e=>log(e.message||"error"));
+  addEventListener("unhandledrejection",e=>log("promise: "+((e.reason&&e.reason.message)||e.reason)));
+  const role=()=>{ try{ return window.__pbTestRole?window.__pbTestRole():""; }catch(e){ return ""; } };
+  let ping=null, waiting=0, checks=[];
+  const _h=handle;
+  handle=function(d,from){
+    if(d&&d.t==="TPING"){ if(isHost&&from&&from.ok2&&!from.denied&&Date.now()-(from.tpAt||0)>200){ from.tpAt=Date.now(); from.send({t:"TPONG",i:newId()}); } return; }
+    if(d&&d.t==="TPONG"){ if(!isHost&&waiting){ ping=Math.round(performance.now()-waiting); waiting=0; } return; }
+    return _h(d,from);
+  };
+  function state(){
+    return { role:role(), host:isHost, connections:conns.filter(c=>c.open).length, online:(typeof lastRoster!=="undefined"&&lastRoster||[]).length,
+      roomSlot:window.__hubSlot?window.__hubSlot():null, socketUp:!!(window.__hubUp&&window.__hubUp()), unsentBytes:window.__hubBuf?window.__hubBuf():0,
+      pingToHostMs:isHost?0:ping, boards:window.__pbBoardDebug?window.__pbBoardDebug():[], errors:errors.slice() };
+  }
+  function sendPing(){ if(isHost||!conns.some(c=>c.open)) return; if(waiting&&performance.now()-waiting<5000) return; if(waiting) ping=null; waiting=performance.now(); send({t:"TPING",i:newId()}); }
+  async function selfCheck(){
+    const r=[], add=(n,ok,extra)=>r.push((ok?"✅ ":"❌ ")+n+(extra?" ("+extra+")":""));
+    add("Chat server socket",!!(window.__hubUp&&window.__hubUp()));
+    if(isHost) add("You are the host",true);
+    else { await new Promise(f=>setTimeout(f,300)); ping=null; waiting=0; sendPing(); await new Promise(f=>setTimeout(f,2500)); add("Host answers",ping!==null,ping!==null?ping+" ms":"no reply; the host may be on an old version"); }
+    try{ localStorage.setItem("pb_testprobe","1"); localStorage.removeItem("pb_testprobe"); add("Device storage",true); }catch(e){ add("Device storage",false,"full or blocked"); }
+    add("Drawing storage",!!window.indexedDB);
+    if(window.__pbBoardTime){ const ms=window.__pbBoardTime(); add("Drawing board repaint",ms<100,ms+" ms"); }
+    add("Errors since page load",!errors.length,String(errors.length));
+    checks=r; paint();
+  }
+  const btn=document.createElement("button"); btn.id="tm-btn"; btn.type="button"; btn.textContent="🧪"; btn.title="Test Mode"; btn.setAttribute("aria-label","Test Mode");
+  const box=document.createElement("div"); box.id="tm-box"; box.setAttribute("role","dialog"); box.setAttribute("aria-label","Test Mode");
+  box.innerHTML='<div class="tm-h"><b>🧪 Test Mode</b><button type="button" id="tm-x" aria-label="Close">✕</button></div><pre id="tm-out"></pre><div class="tm-a"><button type="button" id="tm-run">Run self-check</button><button type="button" id="tm-copy">Copy report</button></div>';
+  const css=document.createElement("style"); css.textContent="#tm-btn{display:none;position:fixed;left:10px;bottom:80px;z-index:2147483000;width:40px;height:40px;border-radius:50%;border:1px solid var(--line,#444);background:var(--side,#222);font-size:20px;cursor:pointer}#tm-box{display:none;position:fixed;left:10px;bottom:128px;z-index:2147483000;width:min(360px,calc(100vw - 20px));max-height:65vh;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5)}#tm-box .tm-h,#tm-box .tm-a{display:flex;gap:8px;justify-content:space-between}#tm-out{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}#tm-box button{border:0;border-radius:8px;padding:7px 12px;cursor:pointer;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:600}";
+  document.head.appendChild(css); document.body.append(btn,box);
+  function text(){
+    const s=state();
+    return ["Role: "+s.role,"Host: "+(s.host?"yes (this device)":"no"),"Connections: "+s.connections+"   Online: "+s.online,"Socket: "+(s.socketUp?"up":"down")+"   Room slot: "+s.roomSlot,"Ping to host: "+(s.host?"-":s.pingToHostMs===null?"waiting":s.pingToHostMs+" ms"),"Unsent bytes: "+s.unsentBytes,"","Drawing boards:"]
+      .concat(s.boards.map(b=>"  "+(b.open?"> ":"  ")+b.name+": "+b.strokes+" strokes, "+b.points+" points"),checks.length?["","Self-check:"].concat(checks):[],["","Errors: "+(s.errors.length?"":"none")],s.errors).join("\n");
+  }
+  function paint(){ if(box.style.display==="flex") document.getElementById("tm-out").textContent=text(); }
+  const close=()=>{ box.style.display="none"; };
+  btn.onclick=()=>{ box.style.display=box.style.display==="flex"?"none":"flex"; sendPing(); paint(); };
+  document.getElementById("tm-x").onclick=close;
+  document.getElementById("tm-run").onclick=selfCheck;
+  document.getElementById("tm-copy").onclick=e=>{ const b=e.target; navigator.clipboard.writeText(text()).then(()=>{ b.textContent="Copied ✓"; },()=>{ b.textContent="Couldn't copy"; }); setTimeout(()=>{ b.textContent="Copy report"; },1500); };
+  setInterval(()=>{ const on=!!role()&&!!window.__hubUp&&window.__hubUp(); btn.style.display=on?"block":"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
+  window.__pbTestMode={ state:()=>role()?state():null, selfCheck:async()=>{ if(!role()) return null; await selfCheck(); return checks.slice(); } };
+})();
+</script>
 </body>
 </html>
