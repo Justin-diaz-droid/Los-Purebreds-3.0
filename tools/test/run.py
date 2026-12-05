@@ -40,9 +40,23 @@ def relay(ws):
     me['gone']=gone; ws.on_message(msg); ws.on_close(gone)
     ws.send('c'+json.dumps({'k':'hello','cid':me['cid'],'host':me['host']},separators=(',',':')))
     if host: host['ws'].send('o'+me['cid'])
+# Linux tab: a pretend emulator and disc (the real ones need the internet, so real booting is NOT tested here)
+FAKE_ISO=b'pretend disc'
+VM,N=re.subn(r'sha: "[0-9a-f]+"','sha: "%s"'%hashlib.sha256(FAKE_ISO).hexdigest(),(ROOT/'public/vm/index.html').read_text(encoding='utf-8'))
+assert N==1,N
+FAKE_V86='''window.V86=class{constructor(o){window.vmOpts=o;this.l={};this.typed="";this.keys="";this.f={};window.fake=this;this.fs9p={read_dir:()=>Object.keys(this.f)};
+setTimeout(()=>{this.l["emulator-started"]();this.out("ISOLINUX 6.04\\r\\nboot: ")},100)}
+out(s){for(const c of s)this.l["serial0-output-byte"](c.charCodeAt(0))}
+add_listener(n,f){this.l[n]=f} keyboard_send_text(t){this.keys+=t;setTimeout(()=>this.out("\\r\\n\\x1b[1;32mlocalhost login: "),50)}
+serial0_send(t){this.typed+=t;if(t==="root\\n")setTimeout(()=>this.out("root\\r\\nlocalhost:~# "),50)}
+async save_state(){return new ArrayBuffer(2097152)} async destroy(){} restart(){} lock_mouse(){}
+async create_file(n,d){this.f[n.slice(1)]=d} async read_file(n){return this.f[n.slice(1)]}}'''
 def serve(r):
     u=r.request.url
     if u.split('?')[0].rstrip('/')=='http://localhost': r.fulfill(body=HTML,content_type='text/html')
+    elif u.split('?')[0].endswith('/vm/'): r.fulfill(body=VM,content_type='text/html')
+    elif u.endswith('/api/vm/libv86.js'): r.fulfill(body=FAKE_V86,content_type='application/javascript')
+    elif u.endswith('/api/vm/alpine.iso'): r.fulfill(body=FAKE_ISO,content_type='application/octet-stream')
     elif 'peerjs' in u: r.fulfill(body='window.Peer=function(){return {id:"",open:false,connections:{},on(){},destroy(){},call(){}}}',content_type='application/javascript')
     elif '/db/' in u: r.fulfill(body='null',content_type='application/json')
     else: r.fulfill(status=404,body='')
@@ -111,6 +125,30 @@ with sync_playwright() as p:
     owner=lambda a:C.evaluate("a=>send({t:'M',i:newId(),k:'testownerkey',a,name:'Cara'})",a)
     owner('addtester'); C.wait_for_timeout(2500); check('owner can add a tester',C.is_visible('#tm-btn'))
     owner('deltester'); C.wait_for_timeout(2500); check('owner can remove a tester',not C.is_visible('#tm-btn'))
+    # Linux tab
+    C.evaluate("setChannel('main')"); C.evaluate('window.__pbVm.open()'); C.wait_for_timeout(2500)
+    V=next(f for f in C.frames if f.url.endswith('/vm/')); vf=C.frame_locator('#vm-frame'); shot=lambda n:C.screenshot(path=str(ROOT/('tools/test/vm-%s.png'%n)))
+    var=lambda:V.evaluate("['--bg','--accent','--text'].map(k=>getComputedStyle(document.documentElement).getPropertyValue(k))")
+    print('   linux colors (current theme):',var()); shot('start')
+    vf.locator('#start').click(); C.wait_for_timeout(2500)
+    f=V.evaluate('[fake.keys,fake.typed,document.getElementById("state").textContent,document.getElementById("out").textContent]')
+    check('machine starts and the boot line is sent',f[0]=='virt console=tty0 console=ttyS0,115200\n' and f[2]=='Running')
+    check('auto login and shared folder mount',f[1].startswith('root\n') and 'mount -t 9p' in f[1])
+    check('console shows text without color codes','localhost login: root' in f[3] and '[1;32m' not in f[3])
+    vf.locator('#kb').focus(); C.keyboard.type('ls'); C.keyboard.press('Enter'); C.wait_for_timeout(200)
+    check('typing reaches the machine',V.evaluate('fake.typed').endswith('ls\r'))
+    shot('console')
+    vf.locator('nav [data-tab=files]').click(); vf.locator('#files').set_input_files({'name':'hi.txt','mimeType':'text/plain','buffer':b'hi'}); C.wait_for_timeout(500); shot('files')
+    check('sent file is listed',vf.locator('#from .frow').count()==1)
+    vf.locator('#close').click(); check('closing keeps it running',not C.is_visible('#vm-box') and V.evaluate('run.state')=='Running'); C.click('#vm-tab')
+    vf.locator('#save').click(); C.wait_for_timeout(800); vf.locator('#stop').click(); C.wait_for_timeout(800)
+    vf.locator('nav [data-tab=machine]').click(); C.wait_for_timeout(300); shot('machine')
+    check('saved state is kept after stop','2 MB' in vf.locator('#f-saved').inner_text())
+    vf.locator('#start').click(); C.wait_for_timeout(1500); check('next start restores it',V.evaluate('!!vmOpts.initial_state')); vf.locator('#stop').click(); C.wait_for_timeout(500)
+    vf.locator('#new').click(); shot('new'); vf.locator('[data-new=own]').click(); check('can add a second machine',vf.locator('#list .m').count()==2)
+    for th in ('discord','gdocs'):
+        C.evaluate("t=>{window.__pbVm.close();document.body.dataset.theme=t;window.__pbVm.open()}",th); C.wait_for_timeout(400); print('   linux colors',th,var()); shot(th)
+    C.set_viewport_size({'width':390,'height':800}); C.wait_for_timeout(300); shot('phone')
     check('no page errors',not errs)
     for e in errs[:5]: print('  ',e)
     br.close()

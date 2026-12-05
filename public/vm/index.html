@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Los Purebreds Linux</title>
+<style>
+/* Colors: blue and white unless the chat page hands over the person's own theme colors (see theme() below). */
+:root{--bg:#f5f9ff;--side:#ffffff;--row:#e8f1ff;--input:#ffffff;--line:#d3e1f5;--text:#0f2747;--muted:#5b7090;--accent:#1d6fe0;--on-accent:#ffffff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:600}
+button:hover:not(:disabled){filter:brightness(1.08)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.out{background:none;border-color:var(--accent);color:var(--accent)}
+button.link{background:none;border:0;padding:0;color:var(--muted);font-weight:400}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+aside{width:260px;flex:none;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:14px;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}
+.brand i{font:700 13px ui-monospace,monospace;font-style:normal;background:var(--accent);color:var(--on-accent);border-radius:7px;padding:4px 7px}
+.brand span{flex:1}
+#list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.m{display:flex;gap:10px;align-items:flex-start;text-align:left;background:none;border-color:transparent;padding:10px}
+.m.sel{background:var(--row);border-color:var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);margin-top:6px;flex:none;opacity:.6}
+.dot.on{background:#22c55e;opacity:1}
+.m small{display:block;color:var(--muted);font-weight:400}
+footer{border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:12px;display:flex;flex-direction:column;gap:8px}
+footer div{display:flex;gap:10px}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line)}
+header .t{flex:1;min-width:180px}
+h1{font-size:18px;margin:0}
+.sub{color:var(--muted);font-size:12px}
+#pill{border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:12px;display:flex;gap:7px;align-items:center}
+#pill .dot{margin:0}
+nav{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:10px 12px}
+nav button.on{color:var(--text);border-bottom-color:var(--accent)}
+.pane{flex:1;min-height:0;overflow:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+#msg{margin:0 18px;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--row);margin-top:10px}
+#term{flex:1;min-height:200px;overflow:auto;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all;position:relative;cursor:text}
+#cur{display:inline-block;width:8px;height:15px;vertical-align:text-bottom;background:var(--accent)}
+#kb{position:absolute;opacity:0;width:1px;height:1px;left:0;bottom:0;border:0;padding:0;resize:none}
+#term:focus-within{border-color:var(--accent)}
+#screenwrap{flex:1;min-height:260px;background:#000;border-radius:10px;overflow:auto;display:flex;align-items:center;justify-content:center;padding:8px}
+#screen>div{white-space:pre;font:14px/14px ui-monospace,Menlo,Consolas,monospace;color:#ccc}
+#screen canvas{display:none;max-width:100%}
+h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 0 0}
+p{margin:0;color:var(--muted)}
+.code{display:flex;gap:8px;align-items:center;background:var(--input);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.code code{flex:1;overflow:auto;white-space:nowrap;font-size:12px}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:28px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+#drop.over{border-color:var(--accent);background:var(--row)}
+.frow{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+form{display:flex;flex-direction:column;gap:12px;max-width:560px}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600}
+label.ck{flex-direction:row;align-items:flex-start;gap:9px;font-weight:400}
+label.ck small{display:block;color:var(--muted)}
+input[type=text],select{background:var(--input);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+option{background:var(--input);color:var(--text)}
+input[type=checkbox]{accent-color:var(--accent);margin-top:4px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+dialog{background:var(--side);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(520px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+.opt{display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding:11px 0}
+.opt div{flex:1}
+@media(max-width:700px){body{flex-direction:column}aside{width:auto;border-right:0;border-bottom:1px solid var(--line);max-height:36vh}footer{display:none}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><i>&gt;_</i><span>Linux</span><button class="out" id="new">New</button></div>
+  <div id="list"></div>
+  <footer><span id="stored">Stored here: 0 MB</span><div><button class="link" data-info="help">Help</button><button class="link" id="gosettings">Settings</button><button class="link" data-info="lic">Licences</button></div></footer>
+</aside>
+<main>
+  <header>
+    <div class="t"><h1 id="name"></h1><div class="sub" id="subline"></div></div>
+    <span id="pill"><span class="dot"></span><b id="state">Stopped</b></span>
+    <button class="pri" id="start">Start</button>
+    <button id="save">Save</button>
+    <button id="restart">Restart</button>
+    <button id="stop">Stop</button>
+    <button id="close" title="Back to the chat (a running machine keeps running)">✕ Chat</button>
+  </header>
+  <nav role="tablist"><button data-tab="console" class="on">Console</button><button data-tab="screen">Screen</button><button data-tab="files">Files</button><button data-tab="machine">Machine</button></nav>
+  <div id="msg" role="status" hidden></div>
+
+  <section class="pane" id="p-console">
+    <pre id="term"><span id="out"></span><span id="cur"></span><textarea id="kb" aria-label="Terminal input" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea></pre>
+    <div class="sub">Keyboard: press Esc, then Tab, to leave the terminal.</div>
+  </section>
+
+  <section class="pane" id="p-screen" hidden>
+    <div id="screenwrap"><div id="screen"><div></div><canvas></canvas></div></div>
+    <div class="btns"><button id="grab">Capture mouse</button><button id="full">Full screen</button></div>
+  </section>
+
+  <section class="pane" id="p-files" hidden>
+    <h2>Send to the machine</h2>
+    <p>Files you send appear in the machine's shared folder, <b>/mnt/host</b>. The machine has to be running.</p>
+    <div class="code"><code id="mountcmd"></code><button id="copy">Copy</button></div>
+    <div id="drop"><span id="droptext">Drop files here</span><button id="choose">Choose files…</button><input type="file" id="files" multiple hidden></div>
+    <h2>Files from the machine</h2>
+    <p>Copy a file into /mnt/host inside the machine, then press Refresh to download it.</p>
+    <div id="from"></div>
+    <div class="btns"><button id="refresh">Refresh</button></div>
+  </section>
+
+  <section class="pane" id="p-machine" hidden>
+    <p id="locked" hidden>Stop the machine to change its settings.</p>
+    <form id="form">
+      <label>Name<input type="text" id="f-name" maxlength="40"></label>
+      <label>Disk image<select id="f-disk"></select></label>
+      <div class="btns"><button type="button" id="upload">Upload ISO/IMG…</button><input type="file" id="isofile" accept=".iso,.img,.bin" hidden></div>
+      <p>Alpine is downloaded through this site and checked against its published checksum. Uploaded images stay in this browser. Only 32-bit x86 systems boot.</p>
+      <label>Memory<select id="f-mem"><option value="128">128 MB</option><option value="256">256 MB (recommended)</option><option value="512">512 MB</option><option value="1024">1024 MB</option></select></label>
+      <p>More memory is slower to save and restore. 256 MB suits Chromebooks.</p>
+      <label class="ck"><input type="checkbox" id="f-save"><span>Save state when stopped<small id="f-saved">No saved state yet</small></span></label>
+      <label class="ck"><input type="checkbox" disabled><span>Internet access<small>Not available yet: it needs a network relay.</small></span></label>
+      <label class="ck"><input type="checkbox" id="f-setup"><span>Set up on boot (Alpine)<small>Log in as root and mount the shared folder.</small></span></label>
+      <label class="ck"><input type="checkbox" id="f-acpi"><span>ACPI<small>Needed by some newer systems.</small></span></label>
+      <div class="btns"><button class="pri" id="apply">Save changes</button><button type="button" id="forget">Delete saved state</button><button type="button" id="del">Delete machine</button></div>
+    </form>
+  </section>
+</main>
+
+<dialog id="newdlg">
+  <h1>New machine</h1>
+  <div class="opt"><div><b>Alpine Linux</b><div class="sub">v86 · small and quick · about a 49 MB download the first time</div></div><button class="pri" data-new="alpine">Add</button></div>
+  <div class="opt"><div><b>Your own ISO or IMG</b><div class="sub">v86 · upload it in the Machine tab</div></div><button class="pri" data-new="own">Add</button></div>
+  <div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Cancel</button></div>
+</dialog>
+<dialog id="infodlg"><h1 id="it"></h1><div id="ib"></div><div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Close</button></div></dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const ALPINE = { id: "alpine-3.24.2", label: "Alpine Linux 3.24.2", url: "/api/vm/alpine.iso",
+  sha: "62e752e0f674b1537a7fc38d9c3e6eab9644ae93e8610efb64756a00e7592a10" };
+const MOUNT = "mkdir -p /mnt/host && modprobe 9pnet_virtio 2>/dev/null; mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt/host";
+const INTRO = "Pick a machine and press Start.\nAlpine Linux: log in as root, no password.\n";
+
+/* ---------- theme: follow the chat page's colors ---------- */
+function theme(){
+  let P; try { P = window.parent !== window && window.parent.document; } catch(e){}
+  if(!P || !P.body) return;
+  const probe = P.createElement("i"); P.body.appendChild(probe);
+  const raw = getComputedStyle(P.body);
+  const rgb = name => {
+    if(!raw.getPropertyValue(name).trim()) return null;
+    probe.style.color = "var(" + name + ")";
+    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    c.fillStyle = "rgba(0,0,0,0)"; c.fillStyle = getComputedStyle(probe).color; c.fillRect(0, 0, 1, 1);
+    return [...c.getImageData(0, 0, 1, 1).data];
+  };
+  const mix = (top, under) => { const a = top[3] / 255; return [0, 1, 2].map(i => Math.round(top[i] * a + under[i] * (1 - a))); };
+  const lum = c => { const f = v => (v /= 255) <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+  const css = c => "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
+  const bgRaw = rgb("--bg"), textRaw = rgb("--text"), accRaw = rgb("--accent");
+  if(bgRaw && bgRaw[3] > 200){
+    const bg = mix(bgRaw, [255, 255, 255]), dark = lum(bg) < .2, ink = dark ? [255, 255, 255] : [15, 39, 71];
+    let text = textRaw ? mix(textRaw, bg) : ink; if(ratio(text, bg) < 4.5) text = ink;
+    const over = (name, amount) => { const c = rgb(name); let v = c && c[3] > 10 ? mix(c, bg) : mix([...text, amount], bg); if(ratio(text, v) < 4) v = mix([...text, amount], bg); return v; };
+    const acc = accRaw ? mix(accRaw, bg) : [29, 111, 224];
+    let muted = rgb("--muted"); muted = muted ? mix(muted, bg) : mix([...text, 165], bg); if(ratio(muted, bg) < 3) muted = mix([...text, 180], bg);
+    const set = { "--bg": bg, "--side": over("--side", 10), "--row": over("--row", 24), "--input": over("--input", 12), "--line": over("--line", 40),
+      "--text": text, "--muted": muted, "--accent": acc, "--on-accent": ratio(acc, [255, 255, 255]) >= ratio(acc, [10, 20, 40]) ? [255, 255, 255] : [10, 20, 40] };
+    for(const k in set) document.documentElement.style.setProperty(k, css(set[k]));
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  }
+  probe.remove();
+}
+window.pbVmTheme = theme;
+theme();
+
+/* ---------- storage ---------- */
+let machines;
+try { machines = JSON.parse(localStorage.getItem("pb_vm_machines")); } catch(e){}
+const fresh = kind => ({ id: "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: kind === "own" ? "My machine" : "Alpine Linux",
+  disk: kind === "own" ? "" : ALPINE.id, diskName: "", mem: 256, save: false, setup: kind !== "own", acpi: false });
+if(!Array.isArray(machines) || !machines.length) machines = [fresh("alpine")];
+const persist = () => { try { localStorage.setItem("pb_vm_machines", JSON.stringify(machines)); } catch(e){} };
+let dbp;
+function db(mode, fn){
+  dbp = dbp || new Promise((ok, no) => { const r = indexedDB.open("pb_vm", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  return dbp.then(d => new Promise((ok, no) => { const t = d.transaction("f", mode), q = fn(t.objectStore("f")); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }));
+}
+const dbGet = k => db("readonly", s => s.get(k)).catch(() => undefined);
+const dbPut = (k, v) => db("readwrite", s => s.put(v, k));
+const dbDel = k => db("readwrite", s => s.delete(k)).catch(() => {});
+async function usage(){
+  let n = 0;
+  try { for(const k of await db("readonly", s => s.getAllKeys())){ const v = await dbGet(k); n += v ? v.byteLength || v.size || 0 : 0; } } catch(e){}
+  $("stored").textContent = "Stored here: " + (n ? (n / 1048576).toFixed(n < 10485760 ? 1 : 0) : 0) + " MB";
+}
+
+/* ---------- state ---------- */
+let sel = machines[0], run = null, tab = "console";   // run = { m, emu, state, serial, timers, ... }
+const say = t => { $("msg").textContent = t || ""; $("msg").hidden = !t; };
+
+function draw(){
+  const list = $("list"); list.textContent = "";
+  for(const m of machines){
+    const b = document.createElement("button"); b.className = "m" + (m === sel ? " sel" : "");
+    const dot = document.createElement("span"); dot.className = "dot" + (run && run.m === m && run.state === "Running" ? " on" : "");
+    const d = document.createElement("div"), s = document.createElement("small");
+    d.textContent = m.name; s.textContent = "v86 · " + m.mem + " MB"; d.appendChild(s); b.append(dot, d);
+    b.onclick = () => { sel = m; say(""); fill(); draw(); };
+    list.appendChild(b);
+  }
+  const mine = run && run.m === sel, st = mine ? run.state : "Stopped";
+  $("name").textContent = sel.name;
+  $("subline").textContent = "v86 · " + (sel.disk === ALPINE.id ? ALPINE.label : sel.diskName || "no disk image yet") + " · " + sel.mem + " MB";
+  $("state").textContent = st; $("pill").firstElementChild.className = "dot" + (st === "Running" ? " on" : "");
+  $("start").hidden = !!mine; $("start").disabled = !!run;
+  $("start").title = run && !mine ? "Stop " + run.m.name + " first" : "";
+  for(const id of ["save", "restart", "stop"]){ $(id).hidden = !mine; $(id).disabled = st !== "Running"; }
+  if(mine && st !== "Running" && st !== "Stopping") $("stop").disabled = false;
+  $("locked").hidden = !mine;
+  for(const e of $("form").elements) if(!e.matches("[type=checkbox]:not([id])")) e.disabled = !!mine;
+  $("droptext").textContent = "Drop files here to send them to " + sel.name;
+  const live = mine && st === "Running";
+  $("choose").disabled = $("refresh").disabled = $("grab").disabled = !live;
+  $("p-console").style.opacity = run && !mine ? .6 : 1;
+}
+function fill(){
+  $("f-name").value = sel.name; $("f-mem").value = sel.mem; $("f-save").checked = sel.save; $("f-setup").checked = sel.setup; $("f-acpi").checked = sel.acpi;
+  const d = $("f-disk"); d.textContent = "";
+  d.add(new Option(ALPINE.label + " (downloaded for you)", ALPINE.id));
+  if(sel.diskName) d.add(new Option(sel.diskName + " (uploaded)", "up:" + sel.id));
+  if(!sel.disk) d.add(new Option("No disk image yet", ""));
+  d.value = sel.disk;
+  $("f-saved").textContent = "No saved state yet";
+  const m = sel; dbGet("state:" + m.id).then(v => { if(v && m === sel) $("f-saved").textContent = "Saved state: " + (v.byteLength / 1048576).toFixed(0) + " MB"; });
+}
+function show(t){
+  tab = t;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  for(const p of ["console", "screen", "files", "machine"]) $("p-" + p).hidden = p !== t;
+}
+
+/* ---------- serial console ---------- */
+let lines = [""], col = 0, esc = "", queued = false;
+function feed(ch){
+  if(esc){
+    esc += ch;
+    if(esc.length === 2 && ch !== "[") esc = "";
+    else if(esc.length > 2 && ch >= "@" && ch <= "~"){
+      if(ch === "K") lines[lines.length - 1] = lines[lines.length - 1].slice(0, col);
+      else if(ch === "J"){ if(esc.includes("2") || esc.includes("3")){ lines = [""]; col = 0; } else lines[lines.length - 1] = lines[lines.length - 1].slice(0, col); }
+      else if(ch === "D") col = Math.max(0, col - (parseInt(esc.slice(2), 10) || 1));
+      else if(ch === "C") col += parseInt(esc.slice(2), 10) || 1;
+      else if(ch === "n" && esc.includes("6") && run && run.emu) run.emu.serial0_send("\x1b[" + lines.length + ";" + (col + 1) + "R");
+      esc = "";
+    } else if(esc.length > 20) esc = "";
+  }
+  else if(ch === "\x1b") esc = ch;
+  else if(ch === "\n"){ lines.push(""); col = 0; if(lines.length > 600) lines.splice(0, 100); }
+  else if(ch === "\r") col = 0;
+  else if(ch === "\b") col = Math.max(0, col - 1);
+  else if(ch >= " " || ch === "\t"){ const l = lines[lines.length - 1].padEnd(col); lines[lines.length - 1] = l.slice(0, col) + ch + l.slice(col + 1); col++; }
+  if(!queued){ queued = true; setTimeout(paint, 50); }
+}
+function paint(){
+  queued = false;
+  const t = $("term"), stick = t.scrollHeight - t.scrollTop - t.clientHeight < 40;
+  $("out").textContent = lines.join("\n");
+  if(stick) t.scrollTop = t.scrollHeight;
+}
+function reset(text){ lines = [""]; col = 0; esc = ""; for(const c of text) feed(c); paint(); }
+
+const type = s => { if(run && run.emu && run.state === "Running") run.emu.serial0_send(s); };
+let escaped = false;
+$("kb").addEventListener("keydown", e => {
+  if(e.key === "Tab" && escaped){ escaped = false; return; }
+  escaped = e.key === "Escape";
+  const map = { Enter: "\r", Backspace: "\x7f", Tab: "\t", Escape: "\x1b", ArrowUp: "\x1b[A", ArrowDown: "\x1b[B", ArrowRight: "\x1b[C", ArrowLeft: "\x1b[D", Home: "\x1b[H", End: "\x1b[F", Delete: "\x1b[3~" };
+  let s = map[e.key];
+  if(e.ctrlKey && !e.altKey && !e.metaKey && /^[a-z]$/i.test(e.key) && !(e.key.toLowerCase() === "v") && !(e.key.toLowerCase() === "c" && String(getSelection()))) s = String.fromCharCode(e.key.toLowerCase().charCodeAt(0) - 96);
+  if(s){ e.preventDefault(); type(s); }
+});
+$("kb").addEventListener("input", () => { type($("kb").value.replace(/\n/g, "\r")); $("kb").value = ""; });
+$("term").addEventListener("mouseup", () => { if(!String(getSelection())) $("kb").focus({ preventScroll: true }); });
+
+/* ---------- emulator ---------- */
+let lib;
+const loadLib = () => window.V86 ? Promise.resolve() : (lib = lib || new Promise((ok, no) => {
+  const s = document.createElement("script"); s.src = "/api/vm/libv86.js";
+  s.onload = () => window.V86 ? ok() : no(new Error("The emulator didn't load."));
+  s.onerror = () => { lib = null; s.remove(); no(new Error("Couldn't download the emulator. Check that the updated worker.js is deployed.")); };
+  document.head.appendChild(s);
+}));
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function alpine(){
+  const have = await dbGet("disk:" + ALPINE.id); if(have) return have;
+  const r = await fetch(ALPINE.url);
+  if(!r.ok) throw new Error("Couldn't download Alpine (error " + r.status + "). Check that the updated worker.js is deployed.");
+  const total = +r.headers.get("Content-Length") || 0, rd = r.body.getReader(), parts = []; let got = 0;
+  for(;;){ const { done, value } = await rd.read(); if(done) break; parts.push(value); got += value.length;
+    say("Downloading Alpine Linux… " + (total ? Math.round(got / total * 100) + "%" : (got / 1048576).toFixed(0) + " MB")); }
+  const buf = await new Blob(parts).arrayBuffer();
+  say("Checking the download…");
+  if(hex(await crypto.subtle.digest("SHA-256", buf)) !== ALPINE.sha) throw new Error("The Alpine download didn't match its checksum, so it wasn't used. Try again.");
+  await dbPut("disk:" + ALPINE.id, buf).catch(() => {});
+  return buf;
+}
+function screenText(r){
+  try { const a = r.emu.screen_adapter; if(a && a.get_text_screen) return a.get_text_screen().join("\n"); } catch(e){}
+  return $("screen").firstElementChild.textContent || "";
+}
+/* Alpine helpers: send the boot line so the console tab works, then (optionally) log in and mount the shared folder. */
+function helper(r){
+  if(r.state !== "Running" || r.m.disk !== ALPINE.id || r.restored) return;
+  if(!r.booted && (/boot:/.test(r.serial) || /boot:/.test(screenText(r)))){ r.booted = true; r.emu.keyboard_send_text("virt console=tty0 console=ttyS0,115200\n"); }
+  if(!r.m.setup) return;
+  if(!r.logged && /login: $/.test(r.serial)){ r.logged = true; r.emu.serial0_send("root\n"); }
+  else if(r.logged && !r.mounted && /:~# $/.test(r.serial)){ r.mounted = true; r.emu.serial0_send(MOUNT + " && echo 'Files you send appear in /mnt/host'\n"); }
+}
+async function start(){
+  if(run) return;
+  const m = sel;
+  if(!m.disk){ say("This machine has no disk image yet. Upload one in the Machine tab."); show("machine"); return; }
+  const r = run = { m, state: "Starting", serial: "" }; draw(); say("Loading the emulator…"); reset("");
+  try {
+    await loadLib();
+    const disk = m.disk === ALPINE.id ? await alpine() : await dbGet("disk:" + m.disk);
+    if(run !== r) return;
+    if(!disk) throw new Error("The uploaded disk image is no longer stored in this browser. Upload it again.");
+    const state = await dbGet("state:" + m.id);
+    if(run !== r) return;
+    const img = m.disk !== ALPINE.id && !/\.iso$/i.test(m.diskName);
+    const opts = { wasm_path: "/api/vm/v86.wasm", memory_size: m.mem * 1048576, vga_memory_size: 8 * 1048576,
+      screen_container: $("screen"), bios: { url: "/api/vm/seabios.bin" }, vga_bios: { url: "/api/vm/vgabios.bin" },
+      filesystem: {}, acpi: !!m.acpi, autostart: true };
+    opts[img ? (disk.byteLength <= 2949120 ? "fda" : "hda") : "cdrom"] = { buffer: disk.slice(0) };
+    if(state){ opts.initial_state = { buffer: state }; r.restored = true; }
+    say("Starting…");
+    r.emu = new window.V86(opts);
+    r.emu.add_listener("serial0-output-byte", b => { if(run !== r) return; const c = String.fromCharCode(b); r.serial = (r.serial + c).slice(-300); feed(c); helper(r); });
+    r.emu.add_listener("download-error", () => { if(run === r) say("Part of the emulator failed to download. Press Stop, then Start."); });
+    const ready = () => { if(run !== r || r.state !== "Starting") return; r.state = "Running"; say(""); if(r.restored) reset("Restored the saved state. Press Enter for a prompt.\n"); r.poll = setInterval(() => helper(r), 500); draw(); };
+    r.emu.add_listener("emulator-started", ready);
+    r.slow = setTimeout(() => { if(run === r && r.state === "Starting") say("Still starting. If nothing happens, press Stop and try again."); }, 30000);
+    draw();
+  } catch(e){
+    if(run !== r) return;
+    run = null; say(e.message || String(e)); reset(INTRO); draw();
+  }
+  usage();
+}
+async function saveState(r){
+  say("Saving the machine's state…");
+  try { const s = await r.emu.save_state(); await dbPut("state:" + r.m.id, s); say("State saved. The next Start picks up from here."); }
+  catch(e){ say("Couldn't save the state (the browser may be out of storage)."); return false; }
+  fill(); usage(); return true;
+}
+async function stop(){
+  const r = run; if(!r || r.state === "Stopping") return;
+  const was = r.state; r.state = "Stopping"; draw();
+  clearInterval(r.poll); clearTimeout(r.slow);
+  if(r.emu){
+    if(was === "Running" && r.m.save && !(await saveState(r)) && !confirm("The state couldn't be saved. Stop anyway?")){ r.state = "Running"; r.poll = setInterval(() => helper(r), 500); draw(); return; }
+    try { await r.emu.destroy(); } catch(e){}
+  }
+  run = null;
+  const s = $("screen"); s.firstElementChild.textContent = ""; s.lastElementChild.style.display = "none";
+  if(was !== "Running" || !r.m.save) say("");
+  feed("\n"); for(const c of "[machine stopped]\n") feed(c);
+  $("from").textContent = ""; draw();
+}
+$("start").onclick = start;
+$("stop").onclick = stop;
+$("save").onclick = () => run && saveState(run);
+$("restart").onclick = () => { if(!run) return; run.booted = run.logged = run.mounted = run.restored = false; run.serial = ""; reset(""); run.emu.restart(); };
+$("grab").onclick = () => run && run.emu && run.emu.lock_mouse();
+$("full").onclick = () => $("screenwrap").requestFullscreen && $("screenwrap").requestFullscreen();
+
+/* ---------- files ---------- */
+const live = () => run && run.m === sel && run.state === "Running";
+async function send(files){
+  if(!live()){ say("Start this machine first, then send files."); return; }
+  for(const f of files){
+    if(f.size > 64 * 1048576){ say(f.name + " is over 64 MB, which is too big to send."); continue; }
+    try { await run.emu.create_file("/" + f.name, new Uint8Array(await f.arrayBuffer())); say("Sent " + f.name + " to /mnt/host."); }
+    catch(e){ say("Couldn't send " + f.name + "."); }
+  }
+  list();
+}
+function list(){
+  const box = $("from"); box.textContent = "";
+  let names = [];
+  try { names = (run.emu.fs9p.read_dir("/") || []).filter(n => n !== "." && n !== ".."); } catch(e){}
+  if(!names.length){ box.textContent = "Nothing here yet."; return; }
+  for(const n of names){
+    const row = document.createElement("div"), s = document.createElement("span"), b = document.createElement("button");
+    row.className = "frow"; s.textContent = n; b.textContent = "Download";
+    b.onclick = async () => { try { const d = await run.emu.read_file("/" + n), a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([d])); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } catch(e){ say("Couldn't read " + n + " (folders can't be downloaded)."); } };
+    row.append(s, b); box.appendChild(row);
+  }
+}
+$("choose").onclick = () => $("files").click();
+$("files").onchange = () => { send([...$("files").files]); $("files").value = ""; };
+$("refresh").onclick = () => live() && list();
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", () => $("drop").classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); if(tab === "files") send([...e.dataTransfer.files]); });
+$("mountcmd").textContent = MOUNT;
+$("copy").onclick = () => navigator.clipboard.writeText(MOUNT).then(() => say("Copied."), () => say("Couldn't copy; select the text instead."));
+
+/* ---------- machine settings ---------- */
+$("form").onsubmit = async e => {
+  e.preventDefault(); if(run && run.m === sel) return;
+  const disk = $("f-disk").value, mem = +$("f-mem").value, acpi = $("f-acpi").checked;
+  if(disk !== sel.disk || mem !== sel.mem || acpi !== sel.acpi) await dbDel("state:" + sel.id);   // a saved state only fits the same hardware
+  Object.assign(sel, { name: $("f-name").value.trim() || "Machine", disk, mem, acpi, save: $("f-save").checked, setup: $("f-setup").checked });
+  persist(); fill(); draw(); usage(); say("Saved.");
+};
+$("upload").onclick = () => $("isofile").click();
+$("isofile").onchange = async () => {
+  const f = $("isofile").files[0], m = sel; $("isofile").value = ""; if(!f) return;
+  if(f.size > 700 * 1048576){ say("That image is over 700 MB, which is too big to run here."); return; }
+  say("Storing " + f.name + "…");
+  try { await dbPut("disk:up:" + m.id, await f.arrayBuffer()); } catch(e){ say("Couldn't store it. The browser may be out of space."); return; }
+  await dbDel("state:" + m.id);
+  m.disk = "up:" + m.id; m.diskName = f.name; m.setup = false; persist(); fill(); draw(); usage(); say(f.name + " is ready. Press Start.");
+};
+$("forget").onclick = async () => { await dbDel("state:" + sel.id); fill(); usage(); say("Saved state deleted."); };
+$("del").onclick = async () => {
+  if((run && run.m === sel) || !confirm("Delete " + sel.name + " and everything stored for it?")) return;
+  await dbDel("state:" + sel.id); await dbDel("disk:up:" + sel.id);
+  machines.splice(machines.indexOf(sel), 1); if(!machines.length) machines.push(fresh("alpine"));
+  sel = machines[0]; persist(); fill(); draw(); usage(); show("console");
+};
+$("new").onclick = () => $("newdlg").showModal();
+document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => {
+  if(machines.length >= 8){ $("newdlg").close(); say("You can keep up to 8 machines. Delete one first."); return; }
+  sel = fresh(b.dataset.new); machines.push(sel); persist(); $("newdlg").close(); fill(); draw(); show(b.dataset.new === "own" ? "machine" : "console");
+});
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+const INFO = {
+  help: ["Help", "Pick a machine and press Start. The first Alpine start downloads about 49 MB. Log in as root with no password. The machine runs on your own device, and nothing in it is shared with the chat. Closing this view keeps it running; closing or reloading the page ends it, so press Save first if you want to keep your place."],
+  lic: ["Licences", "v86 emulator: BSD-2-Clause (github.com/copy/v86). SeaBIOS: LGPL-3.0. VGA BIOS: LGPL. Alpine Linux: its packages carry their own licences (alpinelinux.org)."] };
+document.querySelectorAll("[data-info]").forEach(b => b.onclick = () => { $("it").textContent = INFO[b.dataset.info][0]; $("ib").textContent = INFO[b.dataset.info][1]; $("infodlg").showModal(); });
+$("gosettings").onclick = () => show("machine");
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { show(b.dataset.tab); if(b.dataset.tab === "files" && live()) list(); });
+$("close").onclick = () => { if(window.parent !== window && window.parent.__pbVm) window.parent.__pbVm.close(); else location.href = "/"; };
+addEventListener("beforeunload", e => { if(run && window.parent === window) e.preventDefault(); });
+
+$("from").textContent = "Nothing here yet.";
+reset(INTRO); fill(); draw(); usage();
+</script>
+</body>
+</html>

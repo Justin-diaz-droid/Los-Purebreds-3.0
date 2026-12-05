@@ -27324,5 +27324,33 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   setInterval(()=>{ if(!window.__pbTestRole()) shut(); },1000);
 })();
 </script>
+<script id="vm-launch">
+/* Linux tab: public/vm/index.html, loaded in a frame only when first opened. Hiding it leaves a running machine running. */
+(function(){
+  if(window.__pbSandbox) return;
+  const g = document.getElementById("ch-gal"), tabs = document.getElementById("chtabs");
+  if(!g || !tabs) return;
+  let box, frame;
+  function open(){
+    if(!box){
+      box = document.createElement("div"); box.id = "vm-box";
+      box.style.cssText = "position:fixed;inset:0;z-index:9000;background:#f5f9ff;display:none";
+      frame = document.createElement("iframe"); frame.id = "vm-frame"; frame.src = "/vm/"; frame.title = "Linux"; frame.allow = "fullscreen; clipboard-write";
+      frame.style.cssText = "width:100%;height:100%;border:0;display:block";
+      box.appendChild(frame); document.body.appendChild(box);
+    }
+    box.style.display = "block";
+    try { frame.contentWindow.pbVmTheme && frame.contentWindow.pbVmTheme(); } catch(e){}
+    frame.focus();
+  }
+  function close(){ if(box) box.style.display = "none"; }
+  const row = document.createElement("div"); row.className = "row-ch"; row.id = "vm-row";
+  row.innerHTML = '<div class="av-sb" style="font-size:18px">🐧</div><div><b style="font-size:15px">Linux</b><br><span class="csub">Virtual machine</span></div>';
+  g.after(row); row.onclick = open;
+  const tab = document.createElement("button"); tab.type = "button"; tab.id = "vm-tab"; tab.textContent = "🐧 Linux"; tab.onclick = e => { e.stopPropagation(); open(); };
+  tabs.appendChild(tab);
+  window.__pbVm = { open, close };
+})();
+</script>
 </body>
 </html>
