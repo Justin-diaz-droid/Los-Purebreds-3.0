@@ -1,6 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script id="sandbox-boot">
+/* Practice copy (?pbsandbox=1): this tab is cut off from the real room and from saved data. Storage lives in memory, the chat server is faked,
+   and other network requests are refused. This must stay the FIRST script. If any of it can't be set up, the page stops instead of going on. */
+(function(){
+  if(!/[?&]pbsandbox=1(&|$)/.test(location.search)) return;
+  try{
+    const def=(k,v)=>{ Object.defineProperty(window,k,{configurable:false,get:()=>v,set:()=>{}}); if(window[k]!==v) throw new Error(k); };
+    const store=seed=>{ const m=new Map(Object.entries(seed||{})); return {getItem:k=>m.has(String(k))?m.get(String(k)):null,setItem:(k,v)=>{m.set(String(k),String(v));},removeItem:k=>{m.delete(String(k));},clear:()=>m.clear(),key:i=>[...m.keys()][i]??null,get length(){return m.size;}}; };
+    def("localStorage",store({pb_reg:JSON.stringify({mods:["you"],v:1}),pb_sb_optin:"1",pb_inbox_optin:"1",hide_sb:"0"}));
+    def("sessionStorage",store());
+    def("indexedDB",undefined);
+    def("BroadcastChannel",undefined);
+    def("Peer",function(){ return {id:"",open:false,connections:{},on(){},destroy(){},call(){ throw new Error("no calls in the practice copy"); }}; });
+    const sent=[];
+    class FakeSocket{
+      constructor(url){ this.url=String(url); this.readyState=0; this.bufferedAmount=0; this.main=!/-r\d+$/.test(decodeURIComponent(this.url)); setTimeout(()=>{ if(this.readyState===3) return; this.readyState=1; if(this.main) window.__sbxSocket=this; if(this.onopen) this.onopen({}); this.push('c{"k":"hello","cid":"me","host":true}'); },30); }
+      push(f){ if(this.readyState===1&&this.onmessage) this.onmessage({data:f}); }
+      send(m){ sent.push(m); if(sent.length>50) sent.shift(); }
+      close(){ this.readyState=3; }
+    }
+    def("WebSocket",FakeSocket);
+    const real=window.fetch.bind(window);
+    window.fetch=(u,o)=>{ const x=new URL(u&&u.url||u,location.href); if(x.protocol==="data:"||x.protocol==="blob:"||(x.origin===location.origin&&x.pathname.startsWith("/assets/"))) return real(u,o); if(x.pathname.startsWith("/db/")) return Promise.resolve(new Response("null",{headers:{"Content-Type":"application/json"}})); return Promise.reject(new TypeError("blocked in the practice copy")); };
+    XMLHttpRequest.prototype.open=function(){ throw new Error("blocked in the practice copy"); };
+    navigator.sendBeacon=()=>false;
+    Object.defineProperty(window,"__pbSandbox",{value:true});
+  }catch(e){ window.stop(); document.documentElement.textContent="The practice copy can't run in this browser."; throw e; }
+})();
+</script>
 <style id="boot-css">
 html.booting #gate,html.autoload #gate{visibility:hidden;animation:bootfail 0s 45s forwards}
 @keyframes bootfail{to{visibility:visible}}
@@ -3877,6 +3906,7 @@ label.plus.open{transform:rotate(45deg)}
     setTimeout(()=>{ try{ conn.close(); }catch(e){} },400);
   }
   function nameBlocked(nm,conn,hh){          // true when a non-owner may not use this name
+    if(window.__pbSandbox) return "";
     if(conn.admin) return "";
     const l=low(nm); if(conn.allow===l) return "";
     if(reg.bans.includes(l)) return "banned";
@@ -4317,7 +4347,7 @@ label.plus.open{transform:rotate(45deg)}
   window.addEventListener("offline",()=>{ if(peer) leaveRoom("You went offline. Rejoin when you're back."); });
   const _reveal=window.revealChat;
   window.revealChat=function(){
-    if(isHost&&!adminMode){
+    if(isHost&&!adminMode&&!window.__pbSandbox){
       const l=low(usr), v=own(reg.acc,l);
       if(v){ if(hVer(myPwH)!==v){ leaveRoom("That name is protected — enter its password."); return; } }
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
@@ -4373,7 +4403,7 @@ label.plus.open{transform:rotate(45deg)}
         else if(reg.mods.includes(low(nm))) pushPend(from); }
       }
       else if(!from.ok2) return;
-      else if(!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
+      else if(!window.__pbSandbox&&!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
       else if(d.t==="Y"&&!from.admin&&(reg.muteAll||reg.mutes.includes(low(from.userName)))){
         try{ from.send({t:"E",i:newId(),msg:"You're muted by an owner."}); }catch(e){} return;
       }
@@ -5162,7 +5192,8 @@ label.plus.open{transform:rotate(45deg)}
   /* =============== Hall of Shame: typing is for mods + owners only =============== */
   (function(){
     window.__pbAdm=()=>adminMode;
-    window.__pbTestRole=()=>adminMode?"owner":reg.tst.includes(low(usr))?"tester":"";      // who may open Test Mode
+    if(window.__pbSandbox) window.__pbSbxFx={ announce:t=>showAnnounce("Practice owner",t,5,""), troll:k=>runFx(k,6), scare:()=>jumpscare() };
+    window.__pbTestRole=()=>window.__pbSandbox?"tester":adminMode?"owner":reg.tst.includes(low(usr))?"tester":"";      // who may open Test Mode
     /* owner panel: manage the tester role */
     { const sec=document.createElement("div");
       sec.innerHTML='<h4>🧪 Testers</h4><div class="aform"><input id="amtsn" type="text" maxlength="12" placeholder="Account name" autocomplete="off"><button class="abtn" type="button" id="amtsb">Add tester</button></div><div id="amtsl"></div>';
@@ -27179,7 +27210,7 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   const swcss=document.createElement("style"); document.head.appendChild(swcss);
   function frames(){
     const hide=is("emb");
-    document.querySelectorAll("iframe,video").forEach(f=>{
+    document.querySelectorAll("iframe:not(#tm-sbx-frame),video").forEach(f=>{
       if(hide&&!f.__tm){ const k={src:f.getAttribute("src"),doc:f.getAttribute("srcdoc")}; if(k.src===null&&k.doc===null) return; f.__tm=k; if(f.tagName==="VIDEO") f.pause(); else { f.removeAttribute("srcdoc"); f.setAttribute("src","about:blank"); } }
       else if(!hide&&f.__tm){ const k=f.__tm; f.__tm=null; if(f.tagName!=="VIDEO"){ if(k.src===null) f.removeAttribute("src"); else f.setAttribute("src",k.src); if(k.doc!==null) f.setAttribute("srcdoc",k.doc); } }
     });
@@ -27190,7 +27221,7 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   let applied="";
   function apply(){
     const css=(is("img")?"img"+OWN+",picture"+OWN+",image"+OWN+"{visibility:hidden!important}":"")
-      +(is("emb")?"iframe,video{visibility:hidden!important}":"")
+      +(is("emb")?"iframe:not(#tm-sbx-frame),video{visibility:hidden!important}":"")
       +(is("anim")?"*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}":"")
       +(is("bg")?"*"+OWN+",*::before,*::after{background-image:none!important}":"");
     if(css!==applied){ applied=css; swcss.textContent=css; }
@@ -27245,6 +27276,52 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   document.getElementById("tm-copy").onclick=e=>{ const b=e.target; navigator.clipboard.writeText(text()).then(()=>{ b.textContent="Copied ✓"; },()=>{ b.textContent="Couldn't copy"; }); setTimeout(()=>{ b.textContent="Copy report"; },1500); };
   setInterval(()=>{ apply(); const on=!!role()&&!!window.__hubUp&&window.__hubUp(); btn.style.display=on?"block":"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
   window.__pbTestMode={ set:setSwitch, state:()=>role()?state():null, selfCheck:async()=>{ if(!role()) return null; await selfCheck(); return checks.slice(); } };
+})();
+</script>
+<script id="sandbox-run">
+(function(){
+  if(!window.__pbSandbox) return;
+  const BOTS=[["Maya","bot-maya"],["Jordan","bot-jordan"],["Sam","bot-sam"]], LINES=["hey, anyone on?","look at this \ud83d\ude02","test message number","brb","that animation is smooth","can you delete this one?","ok this is a much longer message so you can check how wrapping looks on a small screen without anything getting cut off","\ud83d\udd25\ud83d\udd25\ud83d\udd25"];
+  const made=[]; let n=0, joined=false;
+  const sock=()=>window.__sbxSocket;
+  const say=(i,d)=>sock().push("d"+BOTS[i][1]+"\n"+JSON.stringify(Object.assign({i:newId()},d)));
+  function join(){ BOTS.forEach((b,i)=>{ sock().push("o"+b[1]); say(i,{t:"P",u:b[0],c:b[1],a:"",d:""}); }); joined=true; }
+  function message(extra,ago){ if(!joined) return null; const i=n%3, t=Date.now()-(ago||0); const o=Object.assign({i:newId(),u:BOTS[i][0],c:BOTS[i][1],b:LINES[n%LINES.length]+" #"+(n+1),ts:t,v:t},extra||{}); n++; made.push(o); say(i,{t:"Y",e:[o]}); return o.i; }
+  function picture(){ const c=document.createElement("canvas"); c.width=320; c.height=180; const x=c.getContext("2d"), g=x.createLinearGradient(0,0,320,180); g.addColorStop(0,"#2f7bf6"); g.addColorStop(1,"#ec4899"); x.fillStyle=g; x.fillRect(0,0,320,180); x.fillStyle="#fff"; x.font="bold 28px sans-serif"; x.fillText("Test picture",70,100); return message({b:c.toDataURL("image/png"),img:1}); }
+  function remove(){ const o=made.pop(); if(!o) return null; say(BOTS.findIndex(b=>b[1]===o.c),{t:"Y",e:[Object.assign({},o,{del:1,b:"",img:0,v:Date.now()})]}); return o.i; }
+  function typing(){ if(joined) say(n%3,{t:"T",u:BOTS[n%3][0],ch:"main"}); }
+  function chime(){ const A=window.AudioContext||window.webkitAudioContext; if(!A) return; const a=new A(), o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; g.gain.setValueAtTime(.2,a.currentTime); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.4); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+.4); setTimeout(()=>a.close(),600); }
+  const fx=()=>window.__pbSbxFx;
+  window.__sbx={ ready:()=>joined, message, picture, remove, typing, chime, flood:k=>{ for(let i=0;i<(k||25);i++) message(); }, announce:()=>fx().announce("This is a practice announcement."), troll:k=>fx().troll(k||"shake"), scare:()=>fx().scare() };
+  addEventListener("load",()=>setTimeout(()=>{
+    const v=(id,x)=>{ const e=document.getElementById(id); if(e) e.value=x; };
+    v("g-code",ROOM_CODE); v("g-name","You"); v("g-pw","practice"); document.getElementById("g-go").click();
+    const wait=setInterval(()=>{ if(!isHost||!sock()) return; clearInterval(wait); join();
+      setTimeout(()=>{ for(let i=0;i<8;i++) message(null,(8-i)*60000); document.querySelectorAll("body>div").forEach(e=>{ const c=getComputedStyle(e); if(!/^tm-/.test(e.id)&&c.position==="fixed"&&e.offsetWidth>=innerWidth-20&&e.offsetHeight>=innerHeight-20) e.style.setProperty("display","none","important"); }); setChannel("main"); },700);
+    },200);
+  },300));
+})();
+</script>
+<script id="sandbox-launch">
+(function(){
+  if(window.__pbSandbox) return;
+  const box=document.getElementById("tm-box"); if(!box) return;
+  const open=document.createElement("button"); open.type="button"; open.id="tm-practice"; open.textContent="Open practice copy"; box.querySelector(".tm-a").appendChild(open);
+  const css=document.createElement("style"); css.textContent="#tm-sbx{position:fixed;inset:0;z-index:2147483100;display:flex;flex-direction:column;background:#111}#tm-sbx .tm-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#1c1c1e;color:#fff;font:600 13px system-ui,sans-serif;align-items:center;max-height:35vh;overflow:auto}#tm-sbx .tm-bar button{border:0;border-radius:8px;padding:7px 10px;cursor:pointer;background:#2f7bf6;color:#fff;font:600 12px system-ui,sans-serif}#tm-sbx iframe{flex:1;border:0;width:100%}"; document.head.appendChild(css);
+  function shut(){ const o=document.getElementById("tm-sbx"); if(o) o.remove(); }
+  open.onclick=()=>{
+    if(!window.__pbTestRole()) return; shut();
+    const o=document.createElement("div"); o.id="tm-sbx"; const bar=document.createElement("div"); bar.className="tm-bar";
+    const f=document.createElement("iframe"); f.id="tm-sbx-frame"; f.title="Practice copy"; f.allow="autoplay"; f.src=location.pathname+"?pbsandbox=1";
+    const t=document.createElement("span"); t.textContent="\ud83e\uddea Practice copy: fake people, nothing is sent or saved"; bar.appendChild(t);
+    const btn=(label,fn)=>{ const b=document.createElement("button"); b.type="button"; b.textContent=label; b.onclick=()=>{ const x=f.contentWindow&&f.contentWindow.__sbx; if(x&&x.ready()) fn(x); }; bar.appendChild(b); };
+    btn("Message",x=>x.message()); btn("25 messages",x=>x.flood(25)); btn("Picture",x=>x.picture()); btn("Delete newest",x=>x.remove()); btn("Typing",x=>x.typing()); btn("Sound",x=>x.chime()); btn("Announcement",x=>x.announce());
+    [["shake","Shake"],["spin","Spin"],["flip","Flip"],["fall","Fall"],["rainbow","Rainbow"],["blur","Blur"]].forEach(a=>btn(a[1],x=>x.troll(a[0])));
+    btn("Jumpscare (loud)",x=>x.scare());
+    const c=document.createElement("button"); c.type="button"; c.id="tm-sbx-close"; c.textContent="Close"; c.onclick=shut; bar.appendChild(c);
+    o.append(bar,f); document.body.appendChild(o);
+  };
+  setInterval(()=>{ if(!window.__pbTestRole()) shut(); },1000);
 })();
 </script>
 </body>

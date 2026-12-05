@@ -8,7 +8,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[2]
 HTML,N=re.subn(r'(function nameBlocked\([^)]*\){)',r'\1return"";',(ROOT/'public/index.html').read_text(encoding='utf-8'))
 assert N==1,N
 # test only: skip the account/password system
-for a,b in (("if(isHost&&!adminMode){const l=low(usr),v=own","if(false){const l=low(usr),v=own"),('!own(reg.acc,low(from.userName)))return deny(from,"setpw")','false)return deny(from,"setpw")')):
+for a,b in (("if(isHost&&!adminMode&&!window.__pbSandbox){const l=low(usr),v=own","if(false){const l=low(usr),v=own"),('!own(reg.acc,low(from.userName)))return deny(from,"setpw")','false)return deny(from,"setpw")')):
     assert a in HTML,a
     HTML=HTML.replace(a,b)
 # test only: swap the owner key for a dummy one, so owner actions can be exercised without the real one
@@ -42,7 +42,7 @@ def relay(ws):
     if host: host['ws'].send('o'+me['cid'])
 def serve(r):
     u=r.request.url
-    if u.rstrip('/')=='http://localhost': r.fulfill(body=HTML,content_type='text/html')
+    if u.split('?')[0].rstrip('/')=='http://localhost': r.fulfill(body=HTML,content_type='text/html')
     elif 'peerjs' in u: r.fulfill(body='window.Peer=function(){return {id:"",open:false,connections:{},on(){},destroy(){},call(){}}}',content_type='application/javascript')
     elif '/db/' in u: r.fulfill(body='null',content_type='application/json')
     else: r.fulfill(status=404,body='')
@@ -91,6 +91,23 @@ with sync_playwright() as p:
     B.click('#tm-reset'); B.wait_for_timeout(500); check('turn all back on restores',vis(B)==['visible',True])
     B.check('#tm-off-lag'); B.click('#tm-x'); line(B,.8); B.wait_for_timeout(300); early=strokes(A); B.wait_for_timeout(4000)
     print('   strokes on host: early',early,'later',strokes(A)); check('slow connection delays sending',early==2 and strokes(A)==3); B.click('#tm-btn'); B.click('#tm-reset')
+    # practice copy
+    before=[g.evaluate('logs.length') for g in (A,C)]; saved=B.evaluate("JSON.stringify([localStorage.getItem('pb_reg'),localStorage.getItem('chat_usr'),logs.length])")
+    if not B.is_visible('#tm-box'): B.click('#tm-btn')
+    B.click('#tm-practice'); B.wait_for_timeout(14000)
+    fr=B.frame_locator('#tm-sbx-frame'); F=next(f for f in B.frames if 'pbsandbox' in f.url)
+    count=lambda:F.evaluate("logs.filter(l=>String(l.c).startsWith('bot-')&&!l.del).length")
+    check('practice copy loads with fake messages',F.evaluate('window.__sbx.ready()') and count()==8)
+    B.click('#tm-sbx button:text-is("Message")'); B.click('#tm-sbx button:text-is("Picture")'); B.wait_for_timeout(1500); check('buttons add messages',count()==10)
+    B.click('#tm-sbx button:text-is("Delete newest")'); B.wait_for_timeout(1500); check('delete removes one',count()==9)
+    B.click('#tm-sbx button:text-is("Announcement")'); B.wait_for_timeout(800); check('announcement shows',F.is_visible('#anb'))
+    B.click('#tm-sbx button:text-is("Shake")'); B.wait_for_timeout(300); check('animation runs',F.evaluate("document.body.classList.contains('tr-shake')"))
+    B.click('#tm-sbx button:text-is("Sound")'); B.wait_for_timeout(7000)
+    B.screenshot(path=str(ROOT/'tools/test/last-run.png'))
+    check('practice copy has its own switches',F.is_visible('#tm-btn'))
+    B.click('#tm-sbx-close'); B.wait_for_timeout(1000)
+    check('nothing reached other people',[g.evaluate('logs.length') for g in (A,C)]==before)
+    check('real saved data untouched',B.evaluate("JSON.stringify([localStorage.getItem('pb_reg'),localStorage.getItem('chat_usr'),logs.length])")==saved)
     owner=lambda a:C.evaluate("a=>send({t:'M',i:newId(),k:'testownerkey',a,name:'Cara'})",a)
     owner('addtester'); C.wait_for_timeout(2500); check('owner can add a tester',C.is_visible('#tm-btn'))
     owner('deltester'); C.wait_for_timeout(2500); check('owner can remove a tester',not C.is_visible('#tm-btn'))
