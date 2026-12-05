@@ -5899,17 +5899,11 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(txt){ o.t = "tx"; o.tx = tx; o.fs = cl(s.fs, 8, 600); o.bd = s.bd ? 1 : 0; const r = angOf(s.r); if(r) o.r = r; }
     return o;
   }
-  // device clocks differ: a new action must always sort after everything already on the board (and after its last clear)
-  const nowTs = st => Math.max(Date.now(), (st.clr || 0) + 1, Math.min(st.maxTs || 0, Date.now() + 86400000) + 1);
-  let redrawF = 0;                    // many changes in one frame = one repaint
-  const redrawSoon = () => { if(!redrawF) redrawF = requestAnimationFrame(() => { redrawF = 0; redraw(); }); };
-  let orderT = 0;                     // strokes drawn at the same time are painted on top right away, then put in order once things calm down
-  const reorderSoon = () => { clearTimeout(orderT); orderT = setTimeout(redrawSoon, 700); };
   function reindex(st){ st.byId = new Map(st.strokes.map(s => [s.id, s])); }
   function addStroke(st, s){          // keeps strokes ordered by time so every browser replays the same picture
     let lo = 0, hi = st.strokes.length;
     while(lo < hi){ const m = (lo + hi) >> 1, a = st.strokes[m]; if(a.ts < s.ts || (a.ts === s.ts && a.id <= s.id)) lo = m + 1; else hi = m; }
-    st.strokes.splice(lo, 0, s); st.byId.set(s.id, s); if(s.ts > (st.maxTs || 0)) st.maxTs = s.ts; return lo === st.strokes.length - 1;
+    st.strokes.splice(lo, 0, s); st.byId.set(s.id, s); return lo === st.strokes.length - 1;
   }
   function cap(st){
     { let ni = 0; for(let i = st.strokes.length - 1; i >= 0; i--) if(st.strokes[i].t === "i" && ++ni > MAXIMG) st.strokes.splice(i, 1); }
@@ -6080,11 +6074,11 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       const s = cleanStroke(raw); if(!s || s.ts <= st.clr || st.gone.has(s.id) || st.byId.has(s.id)) return;
       addStroke(st, s); changed = true;
     });
-    if(changed){ cap(st); if(st === S) redrawSoon(); persistSoon(st); }
+    if(changed){ cap(st); if(st === S) redraw(); persistSoon(st); }
     return changed;
   }
   function who(t){ const e = $$("dwho"); e.textContent = t; clearTimeout(whoT); whoT = setTimeout(() => { e.textContent = ""; }, 1800); }
-  function rm(st, id){ if(!st.byId.has(id)) return; st.strokes = st.strokes.filter(s => s.id !== id); st.gone.add(id); reindex(st); if(st === S) redrawSoon(); persistSoon(st); }
+  function rm(st, id){ if(!st.byId.has(id)) return; st.strokes = st.strokes.filter(s => s.id !== id); st.gone.add(id); reindex(st); if(st === S) redraw(); persistSoon(st); }
   function applyClr(st, t){ if(st.id && subs[st.id] && t > (subs[st.id].clr || 0)){ subs[st.id].clr = t; saveSubs(); } st.clr = Math.max(st.clr, t); st.strokes = st.strokes.filter(s => s.ts > st.clr); st.gone.clear(); st.mine = []; st.redoS = []; st.opHist.clear(); reindex(st); if(st === S){ redraw(); updBtns(); } persistSoon(st); }
 
   /* ---------- everyone's cursors (only people on the board you're looking at) ---------- */
@@ -6114,18 +6108,13 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(!s){ s = { id: d.s, o: d.f, n: nm, c: d.c, w: cl(d.w, 1, 80), ts, p: [] }; atEnd = addStroke(st, s); }
       else if(s.o !== d.f || s.t) return false;
       for(let i = 0; i + 1 < d.pts.length && s.p.length < 8000; i += 2) s.p.push(cl(d.pts[i], 0, W), cl(d.pts[i + 1], 0, H));
-      if(cs){ paint(s, old); if(!atEnd) reorderSoon(); const L = s.p.length; showCursor(d.f, nm, s.p[L - 2], s.p[L - 1], 1); who("✏️ " + nm + " is drawing…"); } else flag();
+      if(cs){ if(atEnd) paint(s, old); else redraw(); who("✏️ " + nm + " is drawing…"); } else flag();
       persistSoon(st); return true;
     }
     if(d.k === "s"){                           // a finished stroke / fill / shape
-      const s = cleanStroke(d.s); if(!s || s.ts <= st.clr || st.gone.has(s.id)) return false;
-      const have = st.byId.get(s.id);
-      if(have){                                // the finished copy of a pen line: fills in any pieces that got lost on the way
-        if(have.t || s.t || have.o !== d.f || s.p.length <= have.p.length) return false;
-        have.p = s.p; if(cs) redrawSoon(); persistSoon(st); return true;
-      }
+      const s = cleanStroke(d.s); if(!s || s.ts <= st.clr || st.gone.has(s.id) || st.byId.has(s.id)) return false;
       s.o = d.f; s.n = nm; const atEnd = addStroke(st, s);
-      if(cs){ if(atEnd) paint(s, 0); else redrawSoon(); who((s.t === "f" ? "🪣 " : s.t === "h" ? "🔷 " : s.t === "tx" ? "🔤 " : "✏️ ") + nm + (s.t === "f" ? " filled an area" : s.t === "h" ? " drew a shape" : s.t === "tx" ? " added text" : " drew")); } else flag();
+      if(cs){ if(atEnd) paint(s, 0); else redraw(); who((s.t === "f" ? "🪣 " : s.t === "h" ? "🔷 " : s.t === "tx" ? "🔤 " : "✏️ ") + nm + (s.t === "f" ? " filled an area" : s.t === "h" ? " drew a shape" : s.t === "tx" ? " added text" : " drew")); } else flag();
       persistSoon(st); return true;
     }
     if(d.k === "u"){
@@ -6141,51 +6130,23 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       return true;
     }
     if(d.k === "clr"){
-      const t = +d.ts || 0; if(t > Date.now() + 86400000) return false;
+      const t = +d.ts || 0; if(t > Date.now() + 60000) return false;
       applyClr(st, t || Date.now()); if(cs) who("🗑 " + nm + " cleared the board"); else flag();
       return true;
     }
     return false;
   }
 
-  /* ----- catching up: the host takes in what each guest has and passes anything new on to everybody else ----- */
-  function hostMerge(st, d, bid, fromConn){
-    if((fromConn.snapN = (fromConn.snapN || 0) + 1) > 300) return;
-    const had = new Set(st.byId.keys()), gone = new Set(st.gone), clr = st.clr;
-    if(!merge(st, d)) return;
-    const add = st.strokes.filter(s => !had.has(s.id)), del = [...st.gone].filter(g => !gone.has(g));
-    if(!add.length && !del.length && st.clr === clr) return;
-    snapParts({ strokes: add, gone: new Set(del), clr: st.clr, byId: new Map() }).forEach(part => {
-      const o = Object.assign({ t: "D", i: newId(), f: uid, n: usr }, part); if(bid) o.b = bid;
-      conns.forEach(c => { if(c !== fromConn && c.open && c.uid) c.send(o); });
-    });
-  }
-  function sendBoardTo(conn, st){             // one shared sub-tab, host <-> guest
-    (window.heavy || (f => f()))(() => { try { if(conn.open && conn.uid) snapParts(st).forEach(part => conn.send(Object.assign({ t: "D", i: newId(), f: uid, n: usr, b: st.id }, isHost ? {} : { to: conn.uid }, part))); } catch(e){} });
-  }
-  function hostList(d, fromConn){             // a guest knows about sub-tabs I may never have seen (I just became host)
-    let added = 0;
-    (Array.isArray(d.del) ? d.del : []).slice(0, 200).forEach(b => { if(okSub(b) && (subOwner(b) === fromConn.uid || fromConn.admin) && !subDel[b]){ if(subs[b]) delSub(b); else subDel[b] = Date.now(); added++; } });
-    (Array.isArray(d.list) ? d.list : []).slice(0, MAXSUB).forEach(e => { if(e && okSub(e.b) && addSub(e.b, e.n, e.on, e.ts)) added++; });
-    if(added){ saveSubs(); conns.forEach(c => { if(c.open && c.uid) sendSubList(c); }); }
-  }
-  function shareBack(){                       // guest: once per connection, give the host my sub-tab list and their drawings
-    const c = conns[0]; if(!c || !c.open || c.sharedSubs) return; c.sharedSubs = 1;
-    sendSubList(c);
-    subList().forEach(b => { const st = states.get(b); if(st.strokes.length || st.gone.size) sendBoardTo(c, st); });
-  }
-
-  /* ----- the public board ----- */
+  /* ----- the public board (works exactly like before) ----- */
   function onPub(d, fromConn){
     const host = isHost;
-    if(d.k === "sl"){ if(host) hostList(d, fromConn); else { applyList(d); shareBack(); } return; }          // the list of shared sub-tabs
+    if(d.k === "sl"){ if(!host) applyList(d); return; }          // the host's list of shared sub-tabs
     if(d.k === "snap"){
-      if(host) hostMerge(P, d, "", fromConn);
+      if(host){ if(fromConn.snapIn) return; fromConn.snapIn = 1; if(merge(P, d)) snapObjs(P).forEach(o => send(o, fromConn)); }
       else {
-        const c = conns[0], first = !!c && !c.gaveBack, had = P.strokes.length > 0 || P.gone.size > 0;
-        if(c) c.gaveBack = 1;
+        const had = P.strokes.length > 0;
         merge(P, d);
-        if(first && had){ try { snapObjs(P).forEach(o => conns.forEach(c => c.open && c.send(o))); } catch(e){} }   // give the host anything it was missing
+        if(had && P.strokes.length){ try { snapObjs(P).forEach(o => conns.forEach(c => c.open && c.send(o))); } catch(e){} }   // give the host anything it was missing
       }
       return;
     }
@@ -6290,10 +6251,10 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(k === "sd"){ if(fu === owner || hostChecked || !isHost) delSub(b); return; }   // guests only ever get this from the host, which already checked the sender is the maker or an owner
     const st = states.get(b); if(!st) return;
     if(k === "clr" && fu !== owner) return;                                          // only the owner wipes a sub-tab
-    if(k === "snap"){ const x = fu === owner ? d : Object.assign({}, d, { clr: 0 }), from = isHost && conns.find(c => c.uid === fu); if(from) hostMerge(st, x, b, from); else merge(st, x); return; }     // other people can't clear it by sending a picture
+    if(k === "snap"){ merge(st, fu === owner ? d : Object.assign({}, d, { clr: 0 })); return; }     // other people can't clear it by sending a picture
     if(k === "sr"){
       const mine = owner === uid, ownerOn = mine || (lastRoster || []).some(e => e.c === owner);
-      if(st.strokes.length && (mine || isHost || !ownerOn)){ const to = fu; setTimeout(() => snapParts(st).forEach(pt => sendD(Object.assign(pt, { to }), b)), 100 + Math.random() * 600); }
+      if(st.strokes.length && (mine || !ownerOn)){ const to = fu; setTimeout(() => snapParts(st).forEach(pt => sendD(Object.assign(pt, { to }), b)), 100 + Math.random() * 600); }
       return;
     }
     applyMsg(st, d, String(d.n || "Someone").slice(0, 12));
@@ -6384,7 +6345,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       return;
     }
     _h(d, from);
-    if(isHost && d && d.t === "P" && from.ok2 && !from.denied && !from.bsent){ from.bsent = 1; sendSnap(from); sendSubList(from); subList().forEach(b => { const st = states.get(b); if(st.strokes.length || st.gone.size) sendBoardTo(from, st); }); }   // newcomer gets the current public board
+    if(isHost && d && d.t === "P" && from.ok2 && !from.denied && !from.bsent){ from.bsent = 1; sendSnap(from); sendSubList(from); }   // newcomer gets the current public board
     if(!isHost && d && d.t === "R") setTimeout(afterConnect, 900);
   };
 
@@ -6430,7 +6391,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function abortDraw(){
     if(lz) lzCancel();
     if(cur) end();
-    if(shp){ shp = null; base = null; redraw(); }
+    if(shp){ cx.drawImage(base, 0, 0); shp = null; base = null; }
   }
   function openBoard(id){
     if(!states.has(id)) id = "";
@@ -6548,11 +6509,11 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function redo(){
     const o = S.redoS.pop(); if(!o) return;
     if(o.__op){ redoOp(o); updBtns(); return; }
-    const s = Object.assign({}, o, { id: mkId(), ts: nowTs(S), o: uid, n: usr });     // comes back on top as a fresh stroke
+    const s = Object.assign({}, o, { id: mkId(), ts: Date.now(), o: uid, n: usr });     // comes back on top as a fresh stroke
     if(addStroke(S, s)) paint(s, 0); else redraw(); S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns();
   }
   $$("dundo").onclick = undo; $$("dredo").onclick = redo;
-  const clearBoard = () => { const t = nowTs(S); applyClr(S, t); sendD({ k: "clr", ts: t }); };
+  const clearBoard = () => { const t = Date.now(); applyClr(S, t); sendD({ k: "clr", ts: t }); };
   $$("dclr").onclick = () => { if(okSub(S.id) && subOwner(S.id) !== uid) return; if(!confirm(okSub(S.id) ? "Clear this sub-tab for everyone?" : S.id ? "Clear your private board for everyone on it?" : "Clear the whole drawing board for everyone?")) return; clearBoard(); };
   $$("dsend").onclick = () => {                         // forward the drawing as a photo, no file saved
     const k = Math.min(1, 1200 / W), c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k);
@@ -6629,7 +6590,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(!text){ if(S.byId.has(old.id)){ applyX(S, [old.id], [], uid, usr); sendOps([old.id], []); pushOp([], [copyS(old)]); S.redoS = []; persistSoon(S); updBtns(); } return; }
       if(text === old.tx && e.fs === old.fs && e.bd === (old.bd ? 1 : 0) && e.c === old.c) return;
     } else if(!text) return;
-    const s = cleanStroke({ id: mkId(), o: uid, n: usr, c: e.c, w: 1, ts: nowTs(S), t: "tx", p: [e.x, e.y], tx: text, fs: e.fs, bd: e.bd, r: e.r });
+    const s = cleanStroke({ id: mkId(), o: uid, n: usr, c: e.c, w: 1, ts: Date.now(), t: "tx", p: [e.x, e.y], tx: text, fs: e.fs, bd: e.bd, r: e.r });
     if(!s){ say("Couldn't add that text."); return; }
     S.redoS = [];
     if(old && S.byId.has(old.id)){ applyX(S, [old.id], [s], uid, usr); sendOps([old.id], [s]); pushOp([s.id], [copyS(old)]); }
@@ -6645,8 +6606,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     sendD({ k: "p", s: cur.id, c: cur.c, w: cur.w, ts: cur.ts, pts: pend }); pend = [];
   }
   function sendCursor(x, y, drawing){
-    if(cur) return;                       // the line itself already shows where I am
-    const now = Date.now(); if(now - lastC < 120) return; lastC = now;
+    const now = Date.now(); if(now - lastC < 100) return; lastC = now;
     sendD({ k: "c", x, y, d: drawing ? 1 : 0 });
   }
   const muteCheck = () => { if(window.__pbMuted && window.__pbMuted(usr)){ sys("You're muted by an owner."); return true; } return false; };
@@ -6661,9 +6621,9 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   }
   function finishShape(){
     if(!shp) return; const s0 = shp; shp = null;
-    base = null; redraw();
+    cx.drawImage(base, 0, 0); base = null;
     if(Math.abs(s0.x2 - s0.x1) + Math.abs(s0.y2 - s0.y1) < 4) return;       // just a click: no shape
-    const s = { id: mkId(), o: uid, n: usr, c: color, w: size, ts: nowTs(S), t: "h", sh: shapeKind, fl: shapeFill && FILLABLE.has(shapeKind) ? 1 : 0, p: [s0.x1, s0.y1, s0.x2, s0.y2] };
+    const s = { id: mkId(), o: uid, n: usr, c: color, w: size, ts: Date.now(), t: "h", sh: shapeKind, fl: shapeFill && FILLABLE.has(shapeKind) ? 1 : 0, p: [s0.x1, s0.y1, s0.x2, s0.y2] };
     if(addStroke(S, s)) paint(s, 0); else redraw();
     S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns();
   }
@@ -6677,7 +6637,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(tool === "text"){ if(ed) closeEd(true); tx0 = { x, y }; return; }
     S.redoS = [];
     if(tool === "fill"){
-      const s = { id: mkId(), o: uid, n: usr, c: color, w: 1, ts: nowTs(S), t: "f", p: [x, y] };
+      const s = { id: mkId(), o: uid, n: usr, c: color, w: 1, ts: Date.now(), t: "f", p: [x, y] };
       if(addStroke(S, s)) paint(s, 0); else redraw(); S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns(); return;
     }
     try { cv.setPointerCapture(e.pointerId); } catch(x2){}
@@ -6685,7 +6645,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       base = document.createElement("canvas"); base.width = W; base.height = H; base.getContext("2d").drawImage(cv, 0, 0);
       shp = { x1: x, y1: y, x2: x, y2: y }; updBtns(); return;
     }
-    cur = { id: mkId(), o: uid, n: usr, c: tool === "erase" ? "#ffffff" : color, w: tool === "erase" ? Math.min(80, size * 2.5) : size, ts: nowTs(S), p: [x, y] };
+    cur = { id: mkId(), o: uid, n: usr, c: tool === "erase" ? "#ffffff" : color, w: tool === "erase" ? Math.min(80, size * 2.5) : size, ts: Date.now(), p: [x, y] };
     S.mine.push(cur.id);
     if(addStroke(S, cur)) paint(cur, 0); else redraw();
     pend = [x, y]; flush(); updBtns();
@@ -6716,13 +6676,13 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     });
     if(cur.p.length > old){ paint(cur, old); if(!flushT) flushT = setTimeout(flush, 45); }
   });
-  function end(){ if(!cur) return; flush(); sendD({ k: "s", s: cur }); cur = null; persistSoon(S); redrawSoon(); }
+  function end(){ if(!cur) return; flush(); cur = null; persistSoon(S); }
   const up = () => {
     if(tx0){ const t = tx0; tx0 = null; const hit = topText(t.x, t.y); setTimeout(() => { if(tool === "text" && !ed) openEd(t.x, t.y, hit); }, 60); return; }      // a short wait so the click can't steal the focus back
     if(lz) lassoUp(); else if(shp) finishShape(); else end();
   };
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ shp = null; base = null; redraw(); } else end(); });
+  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ cx.drawImage(base, 0, 0); shp = null; base = null; } else end(); });
   cv.addEventListener("pointerleave", () => { $$("dloupe").style.display = "none"; if(!cur && !shp){ lastC = 0; sendD({ k: "c", off: 1 }); } });
 
   /* ---------- lasso maths: a selection is a frame (centre, angle, half-width, half-height); moving / resizing / rotating the frame maps every item inside it ---------- */
@@ -6842,7 +6802,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       URL.revokeObjectURL(url);
       const r = shrink(im); if(!r){ say("That picture is too detailed to add. Try a smaller one."); return; }
       const k = Math.min(1, W * 0.6 / r.w, H * 0.6 / r.h);
-      const c = cleanStroke({ id: mkId(), o: uid, n: usr, c: "#000000", w: 1, ts: nowTs(S), t: "i", p: [W / 2, H / 2], iw: r.w * k, ih: r.h * k, r: 0, im: r.u });
+      const c = cleanStroke({ id: mkId(), o: uid, n: usr, c: "#000000", w: 1, ts: Date.now(), t: "i", p: [W / 2, H / 2], iw: r.w * k, ih: r.h * k, r: 0, im: r.u });
       if(!c) { say("Couldn't add that picture."); return; }
       S.redoS = []; if(addStroke(S, c)) paint(c, 0); else redraw();
       S.mine.push(c.id); sendD({ k: "s", s: c }); persistSoon(S); updBtns();
@@ -6882,7 +6842,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     const k = (clip.cnt[S.id] || 0) + (S.id === clip.from ? 1 : 0); clip.cnt[S.id] = (clip.cnt[S.id] || 0) + 1;
     const f = frameOf(clip.items.map(s => ({ s }))), step = k ? 28 * (((k - 1) % 8) + 1) : 0;   // same spot on another board, a little offset when it would land on top of itself
     const f2 = cloneF(f); f2.C = clampC([f.C[0] + step, f.C[1] + step]);
-    const M = mapOf(f, f2), base = nowTs(S), adds = [];
+    const M = mapOf(f, f2), base = Date.now(), adds = [];
     clip.items.forEach((s, i) => { const t = xform(s, M); t.id = mkId(); t.o = uid; t.n = usr; t.ts = base + i; const c = cleanStroke(t); if(c) adds.push(c); });
     if(!adds.length){ say("Couldn't paste that."); return; }
     closeEd(true); S.redoS = [];
@@ -7090,7 +7050,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(owner){ s.o = owner; s.n = nm; }
       addStroke(st, s); ch = true;
     });
-    if(ch){ cap(st); if(st === S) redrawSoon(); persistSoon(st); }
+    if(ch){ cap(st); if(st === S) redraw(); persistSoon(st); }
     return ch;
   }
   function sendOps(dels, adds){                           // split into messages that are never too big
@@ -7103,7 +7063,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   const markId = () => "x" + mkId().slice(1);
   const pushOp = (newIds, olds) => { const m = markId(); S.opHist.set(m, { newIds, olds }); S.mine.push(m); };
   function commitDrag(){
-    const f0 = sel.f0, f1 = sel.f, M = mapOf(f0, f1), base = nowTs(S);
+    const f0 = sel.f0, f1 = sel.f, M = mapOf(f0, f1), base = Date.now();
     const items = sel.items.slice().sort((a, b) => a.s.ts - b.s.ts), adds = [], dels = [], olds = [], nit = [];
     items.forEach((it, k) => {
       const t = xform(it.s, M); t.id = mkId(); t.o = uid; t.n = usr; t.ts = base + k;
@@ -7137,7 +7097,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function redoOp(o){
     const olds = o.del.map(id => S.byId.get(id)).filter(Boolean).map(copyS);
     if(o.del.length && !olds.length) return;
-    const adds = o.add.map((s, k) => Object.assign(copyS(s), { id: mkId(), ts: nowTs(S) + k, o: uid, n: usr }));
+    const adds = o.add.map((s, k) => Object.assign(copyS(s), { id: mkId(), ts: Date.now() + k, o: uid, n: usr }));
     applyX(S, o.del, adds, uid, usr); sendOps(o.del, adds); pushOp(adds.map(a => a.id), olds);
   }
 
@@ -7163,7 +7123,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     else invp.style.display = "none";
   };
 
-  window.__pbBoardClear = () => { const t = nowTs(P); applyClr(P, t); sendD({ k: "clr", ts: t }, ""); };   // owner panel: clears the PUBLIC board only
+  window.__pbBoardClear = () => { const t = Date.now(); applyClr(P, t); sendD({ k: "clr", ts: t }, ""); };   // owner panel: clears the PUBLIC board only
   buildSelect(); chrome(); updPrev(); updBtns();
   states.forEach(st => loadBoard(st));
 })();
