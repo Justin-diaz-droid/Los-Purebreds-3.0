@@ -5094,17 +5094,20 @@ label.plus.open{transform:rotate(45deg)}
   (function(){
     const css=document.createElement("style");
     css.textContent=".rtag{display:inline-block;font-size:9px;font-weight:800;letter-spacing:.4px;padding:1px 5px;margin-left:6px;border-radius:4px;vertical-align:middle;line-height:1.3;color:#fff}"
-      +".rtag.admin{background:#ff453a}.rtag.mod{background:#30d158;color:#06260f}";
+      +".rtag.admin{background:#ff453a}.rtag.mod{background:#30d158;color:#06260f}.rtag.tester{background:#0a84ff}";
     document.head.appendChild(css);
     const isAdminName=n=>{ const l=low(n); if(!l) return false; if(adminMode&&l===low(usr)) return true;
       return isHost?conns.some(c=>c.ok2&&c.admin&&low(c.userName)===l):reg.adms.includes(l); };
     window.__pbIsAdmin=isAdminName;
-    const roleOf=n=>{ const l=low(n); if(reg.hid.includes(l)) return ""; return isAdminName(n)?"admin":(reg.mods.includes(l)?"mod":""); };
+    window.__pbIsTester=n=>reg.tst.includes(low(n));
+    /* every tag a person has, in order: OWNER or MOD, then TESTER (a mod who is also a tester shows both). "Hide my tag" only hides OWNER / MOD. */
+    const TAGTXT={admin:"OWNER",mod:"MOD",tester:"TESTER"};
+    const rolesOf=n=>{ const l=low(n), a=[]; if(!l) return a; if(!reg.hid.includes(l)){ if(isAdminName(n)) a.push("admin"); else if(reg.mods.includes(l)) a.push("mod"); } if(reg.tst.includes(l)) a.push("tester"); return a; };
     function tagAll(){
       document.querySelectorAll("#box .lbl[data-nm]").forEach(lb=>{
-        const r=roleOf(lb.dataset.nm); if((lb.dataset.tg||"")===r) return;
-        lb.dataset.tg=r; const old=lb.querySelector(".rtag"); if(old) old.remove();
-        if(r){ const t=document.createElement("span"); t.className="rtag "+r; t.textContent=r==="admin"?"OWNER":"MOD"; lb.appendChild(t); }
+        const r=rolesOf(lb.dataset.nm), k=r.join(","); if((lb.dataset.tg||"")===k) return;
+        lb.dataset.tg=k; lb.querySelectorAll(".rtag").forEach(o=>o.remove());
+        r.forEach(x=>{ const t=document.createElement("span"); t.className="rtag "+x; t.textContent=TAGTXT[x]; lb.appendChild(t); });
       });
     }
     let tgq=0; new MutationObserver(()=>{ if(tgq) return; tgq=requestAnimationFrame(()=>{ tgq=0; tagAll(); }); }).observe($("box"),{childList:true,subtree:true});
@@ -8123,7 +8126,7 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
 #profmod .pbody{padding:48px 16px 16px}
 #profmod .pnm{font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #profmod .ppr{font-size:13px;color:var(--muted);margin-top:2px}
-#profmod .pbadge{font-size:10px;font-weight:800;letter-spacing:.4px;padding:2px 6px;border-radius:4px;background:#ff453a;color:#fff}
+#profmod .pbadge{font-size:10px;font-weight:800;letter-spacing:.4px;padding:2px 6px;border-radius:4px;background:#ff453a;color:#fff}#profmod .pbadge+.pbadge{margin-left:4px}#profmod .pbadge.tst{background:#0a84ff}
 #profmod .pst{margin-top:10px;display:inline-block;font-size:13px;padding:5px 10px;border-radius:999px;background:var(--row)}
 #profmod .psec{margin-top:14px;padding:10px 12px;border-radius:12px;background:var(--row)}
 #profmod .psec h4{margin:0 0 4px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
@@ -8246,6 +8249,7 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
     const body=E("div","pbody");
     const nm=E("div","pnm",name);
     try{ if(window.__pbIsAdmin&&window.__pbIsAdmin(name)) nm.appendChild(E("span","pbadge","OWNER")); }catch(e){}
+    try{ if(window.__pbIsTester&&window.__pbIsTester(name)) nm.appendChild(E("span","pbadge tst","TESTER")); }catch(e){}
     try{ const ct=window.__pbTagOf&&window.__pbTagOf(name); if(ct){ const sp=E("span","ctag",ct.t); sp.style.setProperty("--tc",ct.c); nm.appendChild(sp); } }catch(e){}
     body.appendChild(nm);
     if(!editing){
@@ -12424,7 +12428,7 @@ button.gm-sub:active{transform:scale(.97)}
   const view = document.createElement("div"); view.id = "games";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="games" title="Games">🎮 Games <small id="gm-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button>' +
       '<div class="gm-sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="gm-search" id="gm-q" type="search" placeholder="Search games" autocomplete="off" aria-label="Search games"></div>' +
       '<div class="gm-chips" id="gm-chips"><button type="button" class="gm-chip" data-m="default">Default</button><button type="button" class="gm-chip" data-m="az">A–Z</button><button type="button" class="gm-chip" data-m="fav">★ Favorites</button><button type="button" class="gm-chip" data-m="plays">Played</button></div>' +
       '<button type="button" class="gm-plus" id="gm-add" title="Add a game" aria-label="Add a game">+</button>' +
@@ -13512,7 +13516,7 @@ body.in-home #home{display:flex}
   /* ---------- the page ---------- */
   const view = document.createElement("div"); view.id = "mdview";
   view.innerHTML =
-    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
+    '<div class="md-top gm-bar"><button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button><button type="button" class="md-plus" id="md-add" hidden title="Add a movie, show or website" aria-label="Add a movie, show or website">+</button>' +
       '<span class="md-sp"></span><input id="md-q" type="search" placeholder="Search" autocomplete="off" aria-label="Search media"></div>' +
     '<div class="md-hero" id="md-hero"><img class="md-himg" id="md-himg" alt="" referrerpolicy="no-referrer" hidden><div class="md-hfade"></div>' +
       '<div class="md-hbody" id="md-hbody"><div class="md-kind" id="md-kind"></div><h2 id="md-title"></h2><div id="md-desc"></div>' +
@@ -13838,7 +13842,7 @@ body.in-home #home{display:flex}
   const view = document.createElement("div"); view.id = "proxyview";
   view.innerHTML =
     '<div class="gm-bar">' +
-      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><span class="gm-spacer"></span>' +
+      '<button type="button" class="gm-title gm-sub" data-sub="games" title="Games">🎮 Games</button><button type="button" class="gm-title gm-sub on" data-sub="proxy" title="Proxy links">🌐 Proxy <small id="px-count"></small></button><button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button><button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button><button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button><span class="gm-spacer"></span>' +
       '<input class="gm-search" id="px-q" type="search" placeholder="Search proxies" autocomplete="off" aria-label="Search proxies">' +
       '<div class="gm-chips" id="px-chips">' +
         '<button type="button" class="gm-chip" data-m="default">Default</button>' +
@@ -14001,7 +14005,7 @@ body.in-home #home{display:flex}
   /* ---------------- sub-tab switch (Games | Proxy | Media | Music) ---------------- */
   const gv = $$("games");
   const mdv = $$("mdview"); if(mdv && mdv.parentNode !== gv) gv.appendChild(mdv);
-  const SUBS = ["games", "proxy", "media", "music", "link", "utube", "ai"];
+  const SUBS = ["games", "proxy", "media", "music", "link", "utube", "ai", "emu"];
   let sub = "games";
   function setSub(x){
     sub = SUBS.indexOf(x) >= 0 ? x : "games";
@@ -14011,6 +14015,8 @@ body.in-home #home{display:flex}
     gv.classList.toggle("sub-link", sub === "link");
     gv.classList.toggle("sub-utube", sub === "utube");
     gv.classList.toggle("sub-ai", sub === "ai");
+    gv.classList.toggle("sub-emu", sub === "emu");
+    try{ if(window.__pbEmuShow) window.__pbEmuShow(sub === "emu"); }catch(e){}
     gv.querySelectorAll(".gm-sub").forEach(b => b.classList.toggle("on", b.dataset.sub === sub));
     if(sub === "proxy"){ render(); try{ if(window.__gmPull) window.__gmPull(); }catch(e){} }
     if(inMedia){ try{ if(window.__mdSetMode) window.__mdSetMode(sub === "music" ? "music" : "watch"); }catch(e){} try{ if(window.__tbPull) window.__tbPull(); }catch(e){} }
@@ -14488,7 +14494,7 @@ body.in-home #home{display:flex}
       '<button type="button" class="gm-title gm-sub" data-sub="proxy" title="Proxy links">🌐 Proxy</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button><button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button>' +
     '</div>' +
     '<div class="lc-scroll">' +
       '<section class="lc-fp" id="lc-fp" hidden aria-label="Filter controls">' +
@@ -14727,7 +14733,7 @@ body.in-home #home{display:flex}
       '<button type="button" class="gm-title gm-sub" data-sub="media" title="Movies, shows &amp; websites">🎬 Media</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button><button type="button" class="gm-title gm-sub" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button>' +
       '<div class="gm-sw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="gm-search" id="ut-q" type="search" placeholder="Search PureTube" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" aria-label="Search PureTube"></div>' +
     '</div>' +
     '<div class="ut-scroll" id="ut-scroll"><div class="ut-wrap">' +
@@ -15663,21 +15669,14 @@ body.in-home #home{display:flex}
 <style id="ai-css">
 /* ===== AI sub-tab (Games & Media): sidebar (new chat, search, models, chats) + centered "Hi, what's on your mind?" ===== */
 /* "#games #aiview" below is replaced by "#games #aiview" so these rules out-rank the theme rules that style every button and input. */
-#games #aiview{--ai-bg:#0b0813;--ai-fg:#f4effc;--ai-mut:#a79fbf;--ai-acc:#bd8df6;--ai-acc-d:#6d4aa0;--ai-line:rgba(255,255,255,.13);--ai-fill:rgba(255,255,255,.04);--ai-sel:rgba(189,141,246,.16)}
+#games #aiview{--ai-bg:var(--bg);--ai-fg:var(--text);--ai-mut:var(--muted);--ai-acc:var(--accent);--ai-acc-d:var(--accent);--ai-line:var(--line);--ai-fill:var(--row);--ai-sel:color-mix(in srgb,var(--accent) 22%,var(--row));--ai-hov:color-mix(in srgb,var(--text) 9%,transparent);--ai-on:var(--bg)}
 #games #aiview{display:none;flex:1;min-height:0;flex-direction:column;position:relative;overflow:hidden;color:var(--ai-fg);background:var(--ai-bg);font-family:inherit}
 #games.sub-ai #aiview{display:flex}
 #games.sub-ai > .gm-bar,#games.sub-ai > .gm-scroll{display:none}
-#games #aiview::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 55% 42% at 58% 58%,rgba(126,80,214,.30),transparent 72%),radial-gradient(ellipse 90% 55% at 50% 108%,rgba(92,48,160,.22),transparent 70%),radial-gradient(ellipse 40% 35% at 8% 4%,rgba(120,40,70,.10),transparent 70%)}
 #games #aiview > *{position:relative}
 #games #aiview button{appearance:none;-webkit-appearance:none;font-family:inherit;box-shadow:none;text-shadow:none;margin:0}
 #games #aiview svg{display:block;flex:none}
 
-/* sub-tab bar, as a pill */
-#games #aiview .gm-bar{flex-wrap:nowrap;gap:2px;width:fit-content;max-width:calc(100% - 24px);margin:12px 14px 0;padding:4px;border:1px solid var(--ai-line);border-radius:999px;background:var(--ai-fill);overflow-x:auto;scrollbar-width:none}
-#games #aiview .gm-bar::-webkit-scrollbar{display:none}
-#games #aiview .gm-bar .gm-title{width:auto;min-width:0;height:34px;padding:0 15px;flex:none;border:0;border-radius:999px;background:transparent;color:var(--ai-mut);font-size:14px;font-weight:600;filter:none;transform:none}
-#games #aiview .gm-bar .gm-title:hover{color:var(--ai-fg);background:rgba(255,255,255,.07);filter:none}
-#games #aiview .gm-bar .gm-title.on{background:var(--ai-acc);color:#1b0f2e}
 
 /* layout */
 #games #aiview .ai-app{flex:1;min-height:0;display:flex}
@@ -15685,20 +15684,20 @@ body.in-home #home{display:flex}
 #games #aiview .ai-app.side-off .ai-side{display:none}
 #games #aiview .ai-top{display:flex;align-items:center;gap:10px}
 #games #aiview .ai-new{flex:1;min-width:0;height:42px;display:flex;align-items:center;gap:10px;padding:0 14px;border:1px solid var(--ai-line);border-radius:12px;background:var(--ai-fill);color:var(--ai-fg);font-size:15px;font-weight:500;cursor:pointer;transition:background .15s,border-color .15s}
-#games #aiview .ai-new:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.24)}
+#games #aiview .ai-new:hover{background:var(--ai-hov);border-color:var(--ai-mut)}
 #games #aiview .ai-ib{flex:none;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:transparent;color:var(--ai-mut);cursor:pointer;transition:background .15s,color .15s}
-#games #aiview .ai-ib:hover{background:rgba(255,255,255,.08);color:var(--ai-fg)}
+#games #aiview .ai-ib:hover{background:var(--ai-hov);color:var(--ai-fg)}
 #games #aiview .ai-find{display:flex;align-items:center;gap:10px;height:40px;box-sizing:border-box;padding:0 14px;border:1px solid var(--ai-line);border-radius:12px;color:var(--ai-mut);transition:border-color .15s}
 #games #aiview .ai-find:focus-within{border-color:var(--ai-acc)}
 #games #aiview .ai-find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:transparent;box-shadow:none;color:var(--ai-fg);font-family:inherit;font-size:15px}
 #games #aiview .ai-find input::placeholder{color:var(--ai-mut)}
 #games #aiview .ai-find input::-webkit-search-cancel-button{display:none}
-#games #aiview .ai-sidescroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -4px;padding:0 4px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#games #aiview .ai-sidescroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -4px;padding:0 4px;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text) 25%,transparent) transparent}
 #games #aiview .ai-sec{margin:12px 6px 6px;font-size:12.5px;font-weight:600;color:var(--ai-mut)}
 #games #aiview .ai-sec:first-child{margin-top:4px}
 #games #aiview .ai-models{display:flex;flex-direction:column;gap:2px}
 #games #aiview .ai-mod{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;min-height:36px;padding:6px 10px;border:0;border-radius:10px;background:transparent;color:var(--ai-fg);font-size:14px;text-align:left;cursor:pointer;transition:background .15s}
-#games #aiview .ai-mod:hover{background:rgba(255,255,255,.06)}
+#games #aiview .ai-mod:hover{background:var(--ai-hov)}
 #games #aiview .ai-mod i{flex:none;width:14px;height:14px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--ai-mut)}
 #games #aiview .ai-mod.on{background:var(--ai-sel)}
 #games #aiview .ai-mod.on i{border:4px solid var(--ai-acc)}
@@ -15706,12 +15705,12 @@ body.in-home #home{display:flex}
 #games #aiview .ai-mod span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ai-mut);font-size:12.5px}
 #games #aiview .ai-list{display:flex;flex-direction:column;gap:2px}
 #games #aiview .ai-ch{display:flex;align-items:center;border-radius:10px;transition:background .15s}
-#games #aiview .ai-ch:hover{background:rgba(255,255,255,.06)}
+#games #aiview .ai-ch:hover{background:var(--ai-hov)}
 #games #aiview .ai-ch.on{background:var(--ai-sel)}
 #games #aiview .ai-chb{flex:1;min-width:0;height:36px;padding:0 10px;border:0;background:transparent;color:var(--ai-fg);font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 #games #aiview .ai-chx{flex:none;min-width:30px;height:30px;margin-right:3px;padding:0 6px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--ai-mut);font-size:12.5px;font-weight:600;cursor:pointer;opacity:0;transition:opacity .15s,background .15s,color .15s}
 #games #aiview .ai-ch:hover .ai-chx,#games #aiview .ai-chx:focus-visible,#games #aiview .ai-ch.arm .ai-chx{opacity:1}
-#games #aiview .ai-chx:hover{background:rgba(255,255,255,.1);color:var(--ai-fg)}
+#games #aiview .ai-chx:hover{background:var(--ai-hov);color:var(--ai-fg)}
 #games #aiview .ai-ch.arm .ai-chx{background:rgba(255,92,82,.18);color:#ff9d96}
 #games #aiview .ai-none{margin:4px 8px;font-size:13px;color:var(--ai-mut)}
 #games #aiview .ai-st{flex:none;display:flex;align-items:center;gap:8px;margin:0 6px;font-size:12.5px;color:var(--ai-mut)}
@@ -15724,18 +15723,18 @@ body.in-home #home{display:flex}
 #games #aiview .ai-main.is-empty{justify-content:center;padding-bottom:7vh}
 #games #aiview .ai-mini{position:absolute;top:12px;left:12px;z-index:3;display:none;gap:4px}
 #games #aiview .ai-app.side-off .ai-mini{display:flex}
-#games #aiview .ai-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+#games #aiview .ai-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--text) 25%,transparent) transparent}
 #games #aiview .ai-main.is-empty .ai-scroll{display:none}
 #games #aiview .ai-msgs{box-sizing:border-box;width:100%;max-width:760px;margin:0 auto;padding:26px 22px 10px;display:flex;flex-direction:column;gap:24px}
 #games #aiview .ai-app.side-off .ai-msgs{padding-top:60px}
 #games #aiview .ai-m{display:flex;gap:12px;min-width:0}
-#games #aiview .ai-m.me{align-self:flex-end;max-width:82%;padding:10px 16px;border:1px solid rgba(189,141,246,.3);border-radius:20px 20px 6px 20px;background:var(--ai-sel)}
-#games #aiview .ai-av{flex:none;width:28px;height:28px;margin-top:1px;border-radius:50%;display:grid;place-items:center;color:#1b0f2e;background:linear-gradient(140deg,#d6b5fb,#9a68e6)}
+#games #aiview .ai-m.me{align-self:flex-end;max-width:82%;padding:10px 16px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);border-radius:20px 20px 6px 20px;background:var(--ai-sel)}
+#games #aiview .ai-av{flex:none;width:28px;height:28px;margin-top:1px;border-radius:50%;display:grid;place-items:center;color:var(--ai-on);background:var(--accent)}
 #games #aiview .ai-bd{flex:1;min-width:0;font-size:15.5px;line-height:1.6;overflow-wrap:anywhere}
 #games #aiview .ai-m.me .ai-bd{line-height:1.5}
 #games #aiview .ai-bd p{margin:0 0 10px}#games #aiview .ai-bd p:last-child{margin-bottom:0}
-#games #aiview .ai-bd code{padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.09);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
-#games #aiview .ai-bd pre{margin:10px 0;padding:13px 15px;border-radius:12px;background:rgba(0,0,0,.38);border:1px solid var(--ai-line);overflow-x:auto}
+#games #aiview .ai-bd code{padding:1px 6px;border-radius:6px;background:var(--ai-hov);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}
+#games #aiview .ai-bd pre{margin:10px 0;padding:13px 15px;border-radius:12px;background:var(--row);border:1px solid var(--ai-line);overflow-x:auto}
 #games #aiview .ai-bd pre code{padding:0;background:none;font-size:13px;line-height:1.5;white-space:pre}
 #games #aiview .ai-err{color:#ff9d96}
 #games #aiview .ai-dots{display:inline-flex;gap:4px;vertical-align:middle;padding:9px 0}
@@ -15745,17 +15744,17 @@ body.in-home #home{display:flex}
 
 /* greeting + composer */
 #games #aiview .ai-dock{box-sizing:border-box;width:100%;max-width:760px;margin:0 auto;padding:6px 22px 14px}
-#games #aiview .ai-hi{margin:0 0 26px;text-align:center;font-size:clamp(28px,4vw,42px);font-weight:600;letter-spacing:-.02em;line-height:1.15;color:transparent;background:linear-gradient(90deg,#fff 0,#fff 58%,#c895f8 100%);-webkit-background-clip:text;background-clip:text}
+#games #aiview .ai-hi{margin:0 0 26px;text-align:center;font-size:clamp(28px,4vw,42px);font-weight:600;letter-spacing:-.02em;line-height:1.15;color:transparent;background:linear-gradient(90deg,var(--text) 0,var(--text) 58%,var(--accent) 100%);-webkit-background-clip:text;background-clip:text}
 #games #aiview .ai-main:not(.is-empty) .ai-hi{display:none}
 #games #aiview .ai-note{margin:-12px 0 16px;text-align:center;font-size:14px;color:#ff9d96}
 #games #aiview .ai-note:empty{display:none}
-#games #aiview .ai-comp{display:flex;align-items:flex-end;gap:6px;padding:8px 8px 8px 10px;border:1px solid var(--ai-line);border-radius:30px;background:rgba(112,76,172,.26);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 40px rgba(20,8,48,.45);transition:border-color .15s,box-shadow .15s}
-#games #aiview .ai-comp:focus-within{border-color:rgba(189,141,246,.7);box-shadow:0 10px 40px rgba(20,8,48,.45),0 0 0 3px rgba(189,141,246,.2)}
+#games #aiview .ai-comp{display:flex;align-items:flex-end;gap:6px;padding:8px 8px 8px 10px;border:1px solid var(--ai-line);border-radius:30px;background:var(--row);box-shadow:0 8px 28px rgba(0,0,0,.18);transition:border-color .15s,box-shadow .15s}
+#games #aiview .ai-comp:focus-within{border-color:var(--accent);box-shadow:0 8px 28px rgba(0,0,0,.18),0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 #games #aiview .ai-plus{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--ai-mut);cursor:pointer;transition:background .15s,color .15s}
-#games #aiview .ai-plus:hover{background:rgba(255,255,255,.1);color:var(--ai-fg)}
+#games #aiview .ai-plus:hover{background:var(--ai-hov);color:var(--ai-fg)}
 #games #aiview .ai-comp textarea{flex:1;min-width:0;box-sizing:border-box;resize:none;border:0;outline:0;box-shadow:none;background:transparent;color:var(--ai-fg);font-family:inherit;font-size:16px;line-height:24px;height:40px;min-height:40px;max-height:180px;padding:8px 6px}
 #games #aiview .ai-comp textarea::placeholder{color:var(--ai-mut)}
-#games #aiview .ai-send{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--ai-acc-d);color:#1b0f2e;cursor:default;transition:background .15s,transform .15s}
+#games #aiview .ai-send{flex:none;width:40px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:var(--ai-acc);color:var(--ai-on);cursor:default;transition:background .15s,transform .15s}
 #games #aiview .ai-comp.has .ai-send{background:var(--ai-acc);cursor:pointer}
 #games #aiview .ai-comp.has .ai-send:hover{filter:brightness(1.08)}
 #games #aiview .ai-send:active{transform:scale(.94)}
@@ -15766,7 +15765,7 @@ body.in-home #home{display:flex}
 
 @media(max-width:760px){
   #games #aiview{--ai-side-w:min(300px,86%)}
-  #games #aiview .ai-side{position:absolute;z-index:6;top:0;bottom:0;left:0;width:var(--ai-side-w);background:#120d1f;border-right:1px solid var(--ai-line);box-shadow:12px 0 40px rgba(0,0,0,.5)}
+  #games #aiview .ai-side{position:absolute;z-index:6;top:0;bottom:0;left:0;width:var(--ai-side-w);background:var(--bg);border-right:1px solid var(--ai-line);box-shadow:12px 0 40px rgba(0,0,0,.5)}
   #games #aiview .ai-app:not(.side-off) .ai-scrim{display:block;position:absolute;inset:0;z-index:5;background:rgba(5,3,10,.55)}
   #games #aiview .ai-app.side-off .ai-side{display:none}
   #games #aiview .ai-mini{top:8px;left:8px}
@@ -15808,7 +15807,7 @@ body.in-home #home{display:flex}
       '<button type="button" class="gm-title gm-sub" data-sub="music" title="Music websites">🎵 Music</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="link" title="Check if links are blocked">🔗 Link Checker</button>' +
       '<button type="button" class="gm-title gm-sub" data-sub="utube" title="Watch videos without the Google player">▶️ PureTube</button>' +
-      '<button type="button" class="gm-title gm-sub on" data-sub="ai" title="Ask questions">🤖 AI</button>' +
+      '<button type="button" class="gm-title gm-sub on" data-sub="ai" title="Ask questions">🤖 AI</button><button type="button" class="gm-title gm-sub" data-sub="emu" title="Linux virtual machine">🐧 Emulator</button>' +
     '</div>' +
     '<div class="ai-app" id="ai-app">' +
       '<aside class="ai-side" id="ai-side" aria-label="Chats and models">' +
@@ -21816,7 +21815,8 @@ body[data-hp="left"] #hmore-btn,body[data-hp="right"] #hmore-btn{order:97;margin
 #hmore-menu #hmute{order:2 !important}
 #hmore-menu #hdr-log{order:3 !important}
 #hmore-menu #hdr-eh{order:4 !important}
-#hmore-menu #hdr-set{order:5 !important}
+#hmore-menu #tm-btn{order:5 !important}
+#hmore-menu #hdr-set{order:6 !important}
 #hmore-menu button{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;box-sizing:border-box;margin:0 !important;padding:9px 12px !important;border:none;border-radius:10px !important;background:transparent !important;color:var(--text,#fff) !important;font:inherit;font-size:14px !important;font-weight:600;text-align:left;white-space:nowrap;cursor:pointer;position:relative;transform:none !important}
 #hmore-menu button:hover{background:var(--row,#2c2c2e) !important;filter:none}
 #hmore-menu #hmute.on{background:#ff453a !important;color:#fff !important}
@@ -22220,7 +22220,8 @@ html body[data-theme="gdocs"] #hmore-menu #hdr-staff{order:1 !important}
 html body[data-theme="gdocs"] #hmore-menu #hmute{order:2 !important}
 html body[data-theme="gdocs"] #hmore-menu #hdr-log{order:3 !important}
 html body[data-theme="gdocs"] #hmore-menu #hdr-eh{order:4 !important}
-html body[data-theme="gdocs"] #hmore-menu #hdr-set{order:5 !important;align-self:stretch !important;width:100% !important;margin:0 !important;justify-content:flex-start !important}
+html body[data-theme="gdocs"] #hmore-menu #tm-btn{order:5 !important}
+html body[data-theme="gdocs"] #hmore-menu #hdr-set{order:6 !important;align-self:stretch !important;width:100% !important;margin:0 !important;justify-content:flex-start !important}
 html body[data-theme="gdocs"] #hmore-menu .lbl{font:400 14px/20px "Google Sans",Roboto,Arial,sans-serif !important;color:#1f1f1f !important;letter-spacing:0 !important;text-transform:none !important}
 html body[data-theme="gdocs"] #hmore-menu #hdr-set::after{content:"Settings";font:400 14px/20px "Google Sans",Roboto,Arial,sans-serif;color:#1f1f1f}
 html body[data-theme="gdocs"] #hmore-menu #hdr-log .dot{top:10px;right:14px}
@@ -26386,7 +26387,8 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
   "💬":'<path d="M4 5h16v11H9l-5 4z"/>',
   "⭐ ★ ☆":'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
   "🎵":'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
-  "✏ ✎ 📝":'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>',
+  "✏ ✎":'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>',
+  "📝":'<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/><path d="M9 12.5h7M9 16h7"/>',
   "▶":'f|<path d="M7 4.5v15l12-7.5z"/>',
   "🌐":'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   "🔗":'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -27253,11 +27255,20 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
     add("Errors since page load",!errors.length,String(errors.length));
     checks=r; paint();
   }
-  const btn=document.createElement("button"); btn.id="tm-btn"; btn.type="button"; btn.textContent="🧪"; btn.title="Test Mode"; btn.setAttribute("aria-label","Test Mode");
+  const btn=document.createElement("button"); btn.id="tm-btn"; btn.type="button"; btn.innerHTML='<span class="v4i" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3M7.5 15h9"/></svg></span><span class="lbl">Test Mode</span>'; btn.title="Test Mode"; btn.setAttribute("aria-label","Test Mode");
   const box=document.createElement("div"); box.id="tm-box"; box.setAttribute("role","dialog"); box.setAttribute("aria-label","Test Mode");
   box.innerHTML='<div class="tm-h"><b>🧪 Test Mode</b><button type="button" id="tm-x" aria-label="Close">✕</button></div><div id="tm-sw"><div class="tm-t">Turn off, just for me</div></div><pre id="tm-out"></pre><div class="tm-a"><button type="button" id="tm-run">Run self-check</button><button type="button" id="tm-reset">Turn all back on</button><button type="button" id="tm-copy">Copy report</button></div>';
-  const css=document.createElement("style"); css.textContent="#tm-sw{display:flex;flex-direction:column;gap:4px;font:13px/1.35 system-ui,sans-serif;flex:none}#tm-sw label{display:flex;gap:8px;align-items:center;cursor:pointer}#tm-sw .tm-t{font-weight:700}#tm-box .tm-a{flex-wrap:wrap}#tm-out{min-height:80px}#tm-btn{display:none;position:fixed;left:10px;bottom:80px;z-index:2147483000;width:40px;height:40px;border-radius:50%;border:1px solid var(--line,#444);background:var(--side,#222);font-size:20px;cursor:pointer}#tm-box{display:none;position:fixed;left:10px;bottom:128px;z-index:2147483000;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 150px);overflow:auto;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5)}#tm-box .tm-h,#tm-box .tm-a{display:flex;gap:8px;justify-content:space-between}#tm-out{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}#tm-box button{border:0;border-radius:8px;padding:7px 12px;cursor:pointer;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:600}";
-  document.head.appendChild(css); document.body.append(btn,box);
+  const css=document.createElement("style"); css.textContent="#tm-sw{display:flex;flex-direction:column;gap:4px;font:13px/1.35 system-ui,sans-serif;flex:none}#tm-sw label{display:flex;gap:8px;align-items:center;cursor:pointer}#tm-sw .tm-t{font-weight:700}#tm-box .tm-a{flex-wrap:wrap}#tm-out{min-height:80px}#tm-btn.float{display:none;position:fixed;left:10px;bottom:80px;z-index:2147483000;width:40px;height:40px;border-radius:50%;border:1px solid var(--line,#444);background:var(--side,#222);color:var(--text,#fff);font-size:20px;cursor:pointer}#tm-btn.float .lbl{display:none}#tm-btn.float .v4i{width:22px;height:22px;margin:auto}#tm-box{display:none;position:fixed;left:10px;bottom:128px;z-index:2147483000;width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 150px);overflow:auto;flex-direction:column;gap:8px;padding:12px;border-radius:14px;border:1px solid #444;background:#1c1c1e;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.5)}#tm-box .tm-h,#tm-box .tm-a{display:flex;gap:8px;justify-content:space-between}#tm-out{margin:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}#tm-box button{border:0;border-radius:8px;padding:7px 12px;cursor:pointer;background:var(--accent,#0a84ff);color:var(--on-accent,#fff);font-weight:600}";
+  document.head.appendChild(css); document.body.append(box);
+  /* the button lives in the More dropdown; in layouts that hide the More button it floats at the bottom left like before */
+  function place(){
+    const menu=document.getElementById("hmore-menu"), mb=document.getElementById("hmore-btn");
+    const inMenu=!!(menu&&((mb&&mb.offsetParent!==null)||document.body.getAttribute("data-theme")==="gdocs"));
+    if(inMenu){ if(btn.parentNode!==menu){ btn.classList.remove("float"); menu.appendChild(btn); } }
+    else if(btn.parentNode!==document.body||!btn.classList.contains("float")){ btn.classList.add("float"); document.body.appendChild(btn); }
+    return inMenu;
+  }
+  place();
   const boxes={};
   SW.forEach(([k,label])=>{ const l=document.createElement("label"), c=document.createElement("input"); c.type="checkbox"; c.id="tm-off-"+k; c.onchange=()=>setSwitch(k,c.checked); l.append(c,document.createTextNode(label)); document.getElementById("tm-sw").appendChild(l); boxes[k]=c; });
   function syncBoxes(){ SW.forEach(([k])=>{ boxes[k].checked=!!off[k]; }); }
@@ -27274,7 +27285,7 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   document.getElementById("tm-x").onclick=close;
   document.getElementById("tm-run").onclick=selfCheck;
   document.getElementById("tm-copy").onclick=e=>{ const b=e.target; navigator.clipboard.writeText(text()).then(()=>{ b.textContent="Copied ✓"; },()=>{ b.textContent="Couldn't copy"; }); setTimeout(()=>{ b.textContent="Copy report"; },1500); };
-  setInterval(()=>{ apply(); const on=!!role()&&!!window.__hubUp&&window.__hubUp(); btn.style.display=on?"block":"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
+  setInterval(()=>{ apply(); const on=!!role()&&!!window.__hubUp&&window.__hubUp(), inMenu=place(); btn.style.display=on?(inMenu?"flex":"block"):"none"; if(!on) close(); else if(box.style.display==="flex"){ sendPing(); paint(); } },1000);
   window.__pbTestMode={ set:setSwitch, state:()=>role()?state():null, selfCheck:async()=>{ if(!role()) return null; await selfCheck(); return checks.slice(); } };
 })();
 </script>
@@ -27324,32 +27335,38 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   setInterval(()=>{ if(!window.__pbTestRole()) shut(); },1000);
 })();
 </script>
+<style id="emu-css">
+/* Emulator sub-tab (Games & Media): the Linux machine (public/vm/) shown inside the Games tab */
+#games #emuview{display:none;flex:1;min-height:0;flex-direction:column;background:var(--bg);color:var(--text)}
+#games.sub-emu #emuview{display:flex}
+#games.sub-emu > .gm-bar,#games.sub-emu > .gm-scroll{display:none}
+#games #emuview .emu-frame{flex:1;min-height:0;width:100%;border:0;display:block;background:var(--bg)}
+</style>
 <script id="vm-launch">
-/* Linux tab: public/vm/index.html, loaded in a frame only when first opened. Hiding it leaves a running machine running. */
+/* Emulator sub-tab: public/vm/index.html, loaded in a frame only when first opened.
+   Switching to another sub-tab only hides the frame, so a running machine keeps running. */
 (function(){
   if(window.__pbSandbox) return;
-  const g = document.getElementById("ch-gal"), tabs = document.getElementById("chtabs");
-  if(!g || !tabs) return;
-  let box, frame;
-  function open(){
-    if(!box){
-      box = document.createElement("div"); box.id = "vm-box";
-      box.style.cssText = "position:fixed;inset:0;z-index:9000;background:#f5f9ff;display:none";
-      frame = document.createElement("iframe"); frame.id = "vm-frame"; frame.src = "/vm/"; frame.title = "Linux"; frame.allow = "fullscreen; clipboard-write";
-      frame.style.cssText = "width:100%;height:100%;border:0;display:block";
-      box.appendChild(frame); document.body.appendChild(box);
+  const gv = document.getElementById("games");
+  const bar = gv && gv.querySelector(":scope > .gm-bar");
+  if(!gv || !bar) return;
+  const view = document.createElement("div"); view.id = "emuview";
+  const bar2 = document.createElement("div"); bar2.className = "gm-bar";
+  bar.querySelectorAll(".gm-sub").forEach(b => { const c = b.cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("small").forEach(x => x.remove()); c.classList.remove("on"); bar2.appendChild(c); });
+  view.appendChild(bar2); gv.appendChild(view);
+  let frame;
+  function show(on){
+    if(!on) return;
+    if(!frame){
+      frame = document.createElement("iframe"); frame.className = "emu-frame"; frame.id = "vm-frame"; frame.src = "/vm/"; frame.title = "Emulator";
+      frame.allow = "fullscreen; clipboard-write"; view.appendChild(frame);
     }
-    box.style.display = "block";
     try { frame.contentWindow.pbVmTheme && frame.contentWindow.pbVmTheme(); } catch(e){}
     frame.focus();
   }
-  function close(){ if(box) box.style.display = "none"; }
-  const row = document.createElement("div"); row.className = "row-ch"; row.id = "vm-row";
-  row.innerHTML = '<div class="av-sb" style="font-size:18px">🐧</div><div><b style="font-size:15px">Linux</b><br><span class="csub">Virtual machine</span></div>';
-  g.after(row); row.onclick = open;
-  const tab = document.createElement("button"); tab.type = "button"; tab.id = "vm-tab"; tab.textContent = "🐧 Linux"; tab.onclick = e => { e.stopPropagation(); open(); };
-  tabs.appendChild(tab);
-  window.__pbVm = { open, close };
+  function go(sub){ try{ setChannel("games"); }catch(e){} const b = gv.querySelector('.gm-sub[data-sub="' + sub + '"]'); if(b) b.click(); }
+  window.__pbEmuShow = show;
+  window.__pbVm = { open: () => go("emu"), close: () => go("games") };
 })();
 </script>
 </body>

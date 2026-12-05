@@ -15,6 +15,8 @@ button{background:var(--row);border:1px solid var(--line);border-radius:8px;padd
 button:hover:not(:disabled){filter:brightness(1.08)}
 button:disabled{opacity:.45;cursor:default}
 button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+a.pri{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent)}
+a.pri:hover{filter:brightness(1.1)}
 button.out{background:none;border-color:var(--accent);color:var(--accent)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-weight:400}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -76,6 +78,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 <aside>
   <div class="brand"><i>&gt;_</i><span>Linux</span><button class="out" id="new">New</button></div>
   <div id="list"></div>
+  <div style="padding:0 12px 12px"><button type="button" class="out" id="getos" style="width:100%">⬇ Download OS images</button></div>
   <footer><span id="stored">Stored here: 0 MB</span><div><button class="link" data-info="help">Help</button><button class="link" id="gosettings">Settings</button><button class="link" data-info="lic">Licences</button></div></footer>
 </aside>
 <main>
@@ -135,6 +138,13 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <div class="opt"><div><b>Alpine Linux</b><div class="sub">v86 · small and quick · about a 49 MB download the first time</div></div><button class="pri" data-new="alpine">Add</button></div>
   <div class="opt"><div><b>Your own ISO or IMG</b><div class="sub">v86 · upload it in the Machine tab</div></div><button class="pri" data-new="own">Add</button></div>
   <div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Cancel</button></div>
+</dialog>
+<dialog id="getdlg" style="width:min(600px,94vw);max-height:86vh;overflow:auto">
+  <h1>Download OS images</h1>
+  <p class="sub" style="margin:0 0 6px">These open each project's official download page in a new tab. Download an ISO, then add a <b>Your own ISO or IMG</b> machine and upload it in the Machine tab.</p>
+  <p class="sub" style="margin:0 0 10px"><b>Heads up:</b> the built-in emulator (v86) is a small 32-bit PC that runs in your browser, so big 64-bit systems (Arch, Fedora, CachyOS, Windows 11, macOS) <b>won't boot here</b>. Use these with VirtualBox, VMware, UTM or a USB stick, or try a lightweight 32-bit image.</p>
+  <div id="oslist"></div>
+  <div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Close</button></div>
 </dialog>
 <dialog id="infodlg"><h1 id="it"></h1><div id="ib"></div><div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Close</button></div></dialog>
 
@@ -443,6 +453,37 @@ document.querySelectorAll("[data-new]").forEach(b => b.onclick = () => {
   if(machines.length >= 8){ $("newdlg").close(); say("You can keep up to 8 machines. Delete one first."); return; }
   sel = fresh(b.dataset.new); machines.push(sel); persist(); $("newdlg").close(); fill(); draw(); show(b.dataset.new === "own" ? "machine" : "console");
 });
+const OSES = [
+  ["Linux", [
+    ["Debian", "Stable and widely used", "https://www.debian.org/distrib/"],
+    ["Arch Linux", "Rolling release, build it your way", "https://archlinux.org/download/"],
+    ["Gentoo", "Source-based, very customisable", "https://www.gentoo.org/downloads/"],
+    ["Fedora", "Workstation, Server and spins", "https://fedoraproject.org/workstation/download"],
+    ["CachyOS", "Fast Arch-based desktop", "https://cachyos.org/download"],
+    ["Ubuntu", "Desktop and Server", "https://ubuntu.com/download"],
+    ["Linux Mint", "Friendly desktop based on Ubuntu", "https://linuxmint.com/download.php"],
+    ["openSUSE", "Tumbleweed and Leap", "https://get.opensuse.org/"],
+    ["NixOS", "Declarative, reproducible", "https://nixos.org/download/"],
+    ["Alpine Linux", "Tiny; this is what the built-in machine uses", "https://alpinelinux.org/downloads/"]]],
+  ["Windows and macOS", [
+    ["Windows 11", "Official ISO from Microsoft (needs a licence key to activate)", "https://www.microsoft.com/software-download/windows11"],
+    ["macOS", "Apple only offers installers from its own page, and its licence limits macOS to Apple hardware", "https://support.apple.com/en-us/102662"]]]
+];
+(() => {
+  const box = $("oslist");
+  OSES.forEach(([title, items]) => {
+    const h = document.createElement("div"); h.className = "sub"; h.style.cssText = "margin:12px 0 2px;font-weight:700"; h.textContent = title; box.appendChild(h);
+    items.forEach(([name, note, url]) => {
+      const row = document.createElement("div"); row.className = "opt";
+      const d = document.createElement("div"), b = document.createElement("b"), n = document.createElement("div");
+      b.textContent = name; n.className = "sub"; n.textContent = note; d.append(b, n);
+      const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "Download ↗"; a.className = "pri";
+      a.style.cssText = "text-decoration:none;padding:8px 14px;border-radius:8px;white-space:nowrap;font-weight:600";
+      row.append(d, a); box.appendChild(row);
+    });
+  });
+  $("getos").onclick = () => $("getdlg").showModal();
+})();
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 const INFO = {
   help: ["Help", "Pick a machine and press Start. The first Alpine start downloads about 49 MB. Log in as root with no password. The machine runs on your own device, and nothing in it is shared with the chat. Closing this view keeps it running; closing or reloading the page ends it, so press Save first if you want to keep your place."],
@@ -451,6 +492,7 @@ document.querySelectorAll("[data-info]").forEach(b => b.onclick = () => { $("it"
 $("gosettings").onclick = () => show("machine");
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { show(b.dataset.tab); if(b.dataset.tab === "files" && live()) list(); });
 $("close").onclick = () => { if(window.parent !== window && window.parent.__pbVm) window.parent.__pbVm.close(); else location.href = "/"; };
+if(window.parent !== window) $("close").style.display = "none";   // inside the Emulator sub-tab, the sub-tab bar above is the way back
 addEventListener("beforeunload", e => { if(run && window.parent === window) e.preventDefault(); });
 
 $("from").textContent = "Nothing here yet.";

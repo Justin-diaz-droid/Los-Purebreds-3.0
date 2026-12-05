@@ -379,3 +379,19 @@ In the Canvas layout, the Chat Room (and any room or private message) shows the 
 ## Small animations
 
 `<style id="alive-css">` and `<script id="alive-js">` at the end of `source/index.html`: the spoiler eye blinks, the emoji face winks while the emoji search is open, the + turns, send flies, and icons hop or wiggle. Off with "reduce motion"; idle blinking is off in Chromebook mode.
+
+## Emulator sub-tab (Games & Media)
+
+The Linux virtual machine (`public/vm/`) is an **Emulator** sub-tab at the end of the Games & Media bar (Games | Proxy | Media | Music | Link Checker | PureTube | AI | Emulator). It is no longer its own tab or sidebar row. The code is `<style id="emu-css">` / `<script id="vm-launch">` at the end of `source/index.html`; the frame loads only the first time the sub-tab is opened, and switching to another sub-tab only hides it, so a running machine keeps running. `window.__pbVm.open()` / `.close()` still work (they switch sub-tabs).
+
+The AI sub-tab no longer has its own purple palette: its `--ai-*` variables in `<style id="ai-css">` point at the site theme (`--bg`, `--text`, `--muted`, `--accent`, `--row`, `--line`), so it follows the selected layout and theme.
+
+**Download OS images.** A "⬇ Download OS images" button under the machine list (`public/vm/index.html`, the `OSES` list in the script) opens a dialog with links to each project's official download page: Debian, Arch, Gentoo, Fedora, CachyOS, Ubuntu, Linux Mint, openSUSE, NixOS, Alpine, Windows 11 and macOS. They link to landing pages, not to specific ISO files, so they don't go out of date. To add one, add a `["Name", "note", "https://…"]` row to `OSES`.
+
+## Role tags: OWNER, MOD, TESTER
+
+Next to a name in chat (and on the profile card) the site shows **OWNER** (red), **MOD** (green) and **TESTER** (blue). A person can have more than one: a mod who is also a tester shows **MOD** then **TESTER**. TESTER follows the owner panel's Testers list (`reg.tst`), so adding or removing a tester updates the tag for everyone. "Hide my OWNER / MOD tag" in Settings hides only the OWNER / MOD tag; the TESTER tag stays. The code is `rolesOf` / `tagAll` in the "OWNER / MOD tags" block of `source/index.html`.
+
+## Test Mode button
+
+For owners and testers, the **Test Mode** button (`#tm-btn`, `<script id="test-mode">`) is a row in the **More** dropdown, between Edit history and Settings. In layouts that hide the More button (Discord and iOS), it falls back to the old round floating button at the bottom left. The Google Docs layout uses the dropdown. The test script opens the dropdown before clicking it.
