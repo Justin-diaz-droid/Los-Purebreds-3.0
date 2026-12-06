@@ -731,7 +731,7 @@ if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getIt
 </style>
 
 <style id="px-head-css">
-html.px-on #gate{visibility:hidden!important}
+html.px-on #gate,html.pb-skip #gate{visibility:hidden!important}html.pb-skip #gate{pointer-events:none!important}
 #autoload,html.autoload #autoload{display:none!important}
 </style>
 <script>(function(){try{document.documentElement.classList.add("px-on");localStorage.setItem("pb_setup2","1")}catch(e){}})();</script>
@@ -2374,19 +2374,34 @@ function buildQuote(r){
 
 /* ---------- messages ---------- */
 const HIST_CAP = 2000000;   // characters of chat history kept on this device; the rest of the browser's storage stays free for games, proxies, tabs, profiles…
-function persist(){
-  // keep storage under the cap (and the browser limit) by dropping the oldest messages if needed
-  while(true){
-    try {
-      const s = JSON.stringify(logs);
-      if(s.length > HIST_CAP && logs.length > 1) throw new Error("over cap");
-      localStorage.setItem("chat_history", s); return;
-    }
-    catch(e){ if(logs.length <= 1) return; let k = logs.findIndex(x => !x.pn && !x.to && !x.g); if(k < 0) k = logs.findIndex(x => !x.pn); logs.splice(k < 0 ? 0 : k, 1); }   // public history goes first, then private chats; pinned messages are the last to go
+/* Saving the history. Two things used to freeze the page here, sometimes for 30 seconds or more:
+   (1) when the history was over the cap (or the browser said "storage full"), it dropped ONE message, re-serialised the WHOLE history and tried again, so
+       thousands of messages meant thousands of full re-serialisations;
+   (2) it did that whole write after every single message, reaction or edit.
+   Now each message is serialised once, the oldest ones to drop are worked out in a single pass (public history first, then private chats, pinned last),
+   a "storage full" answer drops a few percent at a time, and writes that come in a burst are grouped into one (they are flushed when the page is hidden or closed). */
+let persistT = 0;
+function persist(){ if(!persistT) persistT = setTimeout(persistNow, 400); }
+function persistNow(){
+  clearTimeout(persistT); persistT = 0;
+  const n = logs.length, parts = new Array(n), size = new Array(n); let total = 2 + Math.max(0, n - 1);
+  for(let i = 0; i < n; i++){ let t; try { t = JSON.stringify(logs[i]); } catch(e){} if(typeof t !== "string") t = "null"; parts[i] = t; size[i] = t.length; total += t.length; }
+  const pub = [], prv = [], pin = [];
+  for(let i = 0; i < n; i++){ const x = logs[i] || {}; (x.pn ? pin : (x.to || x.g) ? prv : pub).push(i); }
+  const order = pub.concat(prv, pin), gone = new Uint8Array(n); let alive = n, di = 0;
+  const dropOne = () => { if(alive <= 1 || di >= order.length) return false; const k = order[di++]; gone[k] = 1; alive--; total -= size[k] + 1; return true; };
+  while(total > HIST_CAP && dropOne());
+  for(;;){
+    try { const out = []; for(let i = 0; i < n; i++) if(!gone[i]) out.push(parts[i]); localStorage.setItem("chat_history", "[" + out.join(",") + "]"); break; }
+    catch(e){ let k = Math.max(1, Math.ceil(alive * .06)), did = false; while(k-- > 0 && dropOne()) did = true; if(!did) break; }   // storage full: drop a few percent of the oldest and try again
   }
+  if(alive < n){ const keep = []; for(let i = 0; i < n; i++) if(!gone[i]) keep.push(logs[i]); logs.length = 0; for(const m of keep) logs.push(m); }
 }
+{ const flush = () => { if(persistT) persistNow(); };
+  addEventListener("pagehide", flush); addEventListener("beforeunload", flush);
+  document.addEventListener("visibilitychange", () => { if(document.hidden) flush(); }); }
 /* other features save through this: if the browser says "full", trim old chat history to make room, then try again */
-window.__pbFreeSpace = function(){ try{ persist(); }catch(e){} };
+window.__pbFreeSpace = function(){ try{ persistNow(); }catch(e){} };
 window.__pbSet = function(k, v){
   try{ localStorage.setItem(k, v); return true; }catch(e){}
   try{ window.__pbFreeSpace(); }catch(e){}
@@ -9111,6 +9126,7 @@ html{-webkit-tap-highlight-color:transparent}
     g.style.display = "flex"; g.classList.remove("leaving");
     finish();
   };
+  window.__pbEndAutoload = () => finish();
   const iv = setInterval(() => {
     const open = g.style.display === "none";
     if(window.__entering || window.__autoJoined) saw = true;
@@ -10333,6 +10349,8 @@ select.f{background:var(--s2)}
 .root[data-ld] .ldcd p{margin:0;color:#c9c9d0}.root[data-ld] #pc{font-size:1.6rem;font-weight:700;color:#f2f2f4}
 .root[data-ld] .ldbtn{margin-top:16px;border:2px solid #34343a;background:none;color:#f2f2f4;font:inherit;font-weight:600;padding:12px 30px;border-radius:16px;cursor:pointer}
 .root[data-ld] .ldbtn:hover{background:#26262a}
+.root[data-ld] .ldbtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}.root[data-ld] .ldbtns .ldbtn{margin-top:0}
+.root[data-ld] .ldbtn.skip{background:#1f6feb;border-color:#1f6feb;color:#fff}.root[data-ld] .ldbtn.skip:hover{background:#3b82f6}
 .root[data-ld] .tb{display:none}
 .root[data-ld] .icon:not(.mascot){color:#8ab4ff}
 .root[data-ld] h1{font-weight:700;letter-spacing:-.3px}
@@ -10380,7 +10398,7 @@ setInterval(function(){if(!document.hidden)tbtick()},1000);tbtick();
 function scr(icon,title,body,left,right){app.innerHTML='<div class="screen">'+icon+'<h1>'+title+'</h1>'+body+'</div><div class="bar">'+(left||"<span></span>")+(right||"")+'</div>'}
 function savedName(){var n=ls("chat_usr");return n&&n!=="User"?n:""}
 function gateOpen(){return gate.style.display==="none"||gate.classList.contains("leaving")}
-function showOv(){shown=true;H.classList.add("px-on");host.style.display="block";root.style.opacity=1;root.style.background=""}
+function showOv(){shown=true;H.classList.remove("pb-skip");H.classList.add("px-on");host.style.display="block";root.style.opacity=1;root.style.background=""}
 /* keeps the old gate hidden and shows a plain dark page; the new start screens (v3-js) sit on top of it */
 function blank(){clearInterval(tm);shown=true;H.classList.add("px-on");host.style.display="block";root.style.opacity=1;root.style.background="#0e0e10";app.innerHTML=""}
 function hideOv(){shown=false;H.classList.remove("px-on");root.style.opacity=0;setTimeout(function(){if(!shown)host.style.display="none"},320)}
@@ -10490,17 +10508,19 @@ function join(u,p){S.redo=false;
  G("g-go").click();
 }
 function loadScr(auto){
- app.innerHTML='<div class="screen ld"><div class="ldlg">LP</div><h1>Los Purebreds</h1><div class="ldsub">Room code remembered on this device</div><div class="ldcd"><div class="prog"><i id="fill"></i></div><p id="pc" class="dim">0%</p><p id="sub" class="dim">Connecting to the room…</p><button class="ldbtn" id="b">Cancel</button></div></div>';
+ app.innerHTML='<div class="screen ld"><div class="ldlg">LP</div><h1>Los Purebreds</h1><div class="ldsub">Room code remembered on this device</div><div class="ldcd"><div class="prog"><i id="fill"></i></div><p id="pc" class="dim">0%</p><p id="sub" class="dim">Connecting to the room…</p><div class="ldbtns"><button class="ldbtn skip" id="sk" title="Open the site now. The rest keeps loading in the background.">Skip loading</button><button class="ldbtn" id="b">Cancel</button></div></div></div>';
  $("#b").onclick=function(){clearInterval(tm);var sk=G("al-skip");if(auto&&H.classList.contains("autoload")&&sk)sk.click();else if(window.__leave&&window.__entering)window.__leave("");S.err="";login()};
- var p=0,t0=Date.now(),started=!auto,offAdded=false;
- function paint(){var n=Math.round(p),f=$("#fill");if(!f)return;f.style.width=p+"%";$("#pc").textContent=n+"%";$("#sub").textContent=n>=100?"All done!":n<30?"Connecting to the room…":n<70?"Checking your name & password…":"Loading chat…"}
+ var p=0,t0=Date.now(),started=!auto,offAdded=false,skipped=false;
+ /* Skip loading: open the site now. The join keeps going in the background; if it fails, the login screen comes back with the reason. */
+ $("#sk").onclick=function(){ if(skipped)return; skipped=true; if(!gateOpen())H.classList.add("pb-skip"); try{ if(window.__pbEndAutoload)window.__pbEndAutoload() }catch(e){} hideOv() };
+ function paint(){if(skipped)return;var n=Math.round(p),f=$("#fill");if(!f)return;f.style.width=p+"%";$("#pc").textContent=n+"%";$("#sub").textContent=n>=100?"All done!":n<30?"Connecting to the room…":n<70?"Checking your name & password…":"Loading chat…"}
  clearInterval(tm);
  tm=setInterval(function(){
   if(window.__entering||window.__autoJoined)started=true;
-  if(!offAdded&&Date.now()-t0>10000&&!gateOpen()){offAdded=true;addOfflineBtn()}
-  if(gateOpen()){clearInterval(tm);p=100;paint();setTimeout(hideOv,500);return}
-  var failed=(started&&!window.__entering)||(auto&&!started&&!H.classList.contains("autoload"))||Date.now()-t0>45000;
-  if(failed){clearInterval(tm);var m=(G("gerr").textContent||"").trim();S.err=(m&&m!=="Connecting…")?m:(auto&&!started?"":"Couldn’t join the room. Try again.");if(!S.user)S.user=savedName();login();return}
+  if(!skipped&&!offAdded&&Date.now()-t0>10000&&!gateOpen()){offAdded=true;addOfflineBtn()}
+  if(gateOpen()){clearInterval(tm);H.classList.remove("pb-skip");if(!skipped){p=100;paint();setTimeout(hideOv,500)}return}
+  var failed=(started&&!window.__entering)||(auto&&!started&&!H.classList.contains("autoload"))||(!skipped&&Date.now()-t0>45000);
+  if(failed){clearInterval(tm);H.classList.remove("pb-skip");if(skipped)showOv();var m=(G("gerr").textContent||"").trim();S.err=(m&&m!=="Connecting…")?m:(auto&&!started?"":"Couldn’t join the room. Try again.");if(!S.user)S.user=savedName();login();return}
   p+=(92-p)*.045+.12;if(p>93)p=93;paint();
  },100);
 }
@@ -26389,6 +26409,7 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
   "🎵":'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   "✏ ✎":'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/>',
   "📝":'<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5"/><path d="M9 12.5h7M9 16h7"/>',
+  "🐧":'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7.5 8.5l3 2.5-3 2.5M12.5 14h4M9 21h6M12 17v4"/>',
   "▶":'f|<path d="M7 4.5v15l12-7.5z"/>',
   "🌐":'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   "🔗":'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -27343,24 +27364,27 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
 #games #emuview .emu-frame{flex:1;min-height:0;width:100%;border:0;display:block;background:var(--bg)}
 </style>
 <script id="vm-launch">
-/* Emulator sub-tab: public/vm/index.html, loaded in a frame only when first opened.
-   Switching to another sub-tab only hides the frame, so a running machine keeps running. */
+/* Emulator sub-tab (public/vm/index.html). Nothing is built or downloaded until the sub-tab is first opened.
+   After that the frame stays in the page (hidden when you switch sub-tabs), so a running machine keeps running
+   until the page is refreshed. */
 (function(){
   if(window.__pbSandbox) return;
   const gv = document.getElementById("games");
-  const bar = gv && gv.querySelector(":scope > .gm-bar");
-  if(!gv || !bar) return;
-  const view = document.createElement("div"); view.id = "emuview";
-  const bar2 = document.createElement("div"); bar2.className = "gm-bar";
-  bar.querySelectorAll(".gm-sub").forEach(b => { const c = b.cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("small").forEach(x => x.remove()); c.classList.remove("on"); bar2.appendChild(c); });
-  view.appendChild(bar2); gv.appendChild(view);
-  let frame;
+  if(!gv) return;
+  let view, frame;
+  function build(){
+    const bar = gv.querySelector(":scope > .gm-bar"); if(!bar) return false;
+    view = document.createElement("div"); view.id = "emuview";
+    const bar2 = document.createElement("div"); bar2.className = "gm-bar";
+    bar.querySelectorAll(".gm-sub").forEach(b => { const c = b.cloneNode(true); c.removeAttribute("id"); c.querySelectorAll("small").forEach(x => x.remove()); c.classList.toggle("on", c.dataset.sub === "emu"); bar2.appendChild(c); });
+    view.appendChild(bar2); gv.appendChild(view);
+    frame = document.createElement("iframe"); frame.className = "emu-frame"; frame.id = "vm-frame"; frame.src = "/vm/"; frame.title = "Emulator";
+    frame.allow = "fullscreen; clipboard-write"; view.appendChild(frame);
+    return true;
+  }
   function show(on){
     if(!on) return;
-    if(!frame){
-      frame = document.createElement("iframe"); frame.className = "emu-frame"; frame.id = "vm-frame"; frame.src = "/vm/"; frame.title = "Emulator";
-      frame.allow = "fullscreen; clipboard-write"; view.appendChild(frame);
-    }
+    if(!view && !build()) return;
     try { frame.contentWindow.pbVmTheme && frame.contentWindow.pbVmTheme(); } catch(e){}
     frame.focus();
   }

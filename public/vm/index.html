@@ -121,6 +121,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
       <label>Name<input type="text" id="f-name" maxlength="40"></label>
       <label>Disk image<select id="f-disk"></select></label>
       <div class="btns"><button type="button" id="upload">Upload ISO/IMG…</button><input type="file" id="isofile" accept=".iso,.img,.bin" hidden></div>
+      <p>Images up to 5 GB. They are stored in this browser only, and the emulator reads just the parts it needs.</p>
       <p>Alpine is downloaded through this site and checked against its published checksum. Uploaded images stay in this browser. Only 32-bit x86 systems boot.</p>
       <label>Memory<select id="f-mem"><option value="128">128 MB</option><option value="256">256 MB (recommended)</option><option value="512">512 MB</option><option value="1024">1024 MB</option></select></label>
       <p>More memory is slower to save and restore. 256 MB suits Chromebooks.</p>
@@ -349,7 +350,11 @@ async function start(){
     const opts = { wasm_path: "/api/vm/v86.wasm", memory_size: m.mem * 1048576, vga_memory_size: 8 * 1048576,
       screen_container: $("screen"), bios: { url: "/api/vm/seabios.bin" }, vga_bios: { url: "/api/vm/vgabios.bin" },
       filesystem: {}, acpi: !!m.acpi, autostart: true };
-    opts[img ? (disk.byteLength <= 2949120 ? "fda" : "hda") : "cdrom"] = { buffer: disk.slice(0) };
+    /* an uploaded image is a stored File: the emulator reads just the parts it needs, so multi-GB images don't have to fit in memory.
+       (Older uploads and Alpine are ArrayBuffers, which are copied as before.) */
+    const file = disk instanceof ArrayBuffer ? null : (disk instanceof File ? disk : new File([disk], m.diskName || "disk"));
+    const size = file ? file.size : disk.byteLength;
+    opts[img ? (size <= 2949120 ? "fda" : "hda") : "cdrom"] = { buffer: file || disk.slice(0) };
     if(state){ opts.initial_state = { buffer: state }; r.restored = true; }
     say("Starting…");
     r.emu = new window.V86(opts);
@@ -432,12 +437,15 @@ $("form").onsubmit = async e => {
   Object.assign(sel, { name: $("f-name").value.trim() || "Machine", disk, mem, acpi, save: $("f-save").checked, setup: $("f-setup").checked });
   persist(); fill(); draw(); usage(); say("Saved.");
 };
+const MAXIMG = 5 * 1024 * 1048576, gb = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : (n / 1048576).toFixed(0) + " MB";
 $("upload").onclick = () => $("isofile").click();
 $("isofile").onchange = async () => {
   const f = $("isofile").files[0], m = sel; $("isofile").value = ""; if(!f) return;
-  if(f.size > 700 * 1048576){ say("That image is over 700 MB, which is too big to run here."); return; }
-  say("Storing " + f.name + "…");
-  try { await dbPut("disk:up:" + m.id, await f.arrayBuffer()); } catch(e){ say("Couldn't store it. The browser may be out of space."); return; }
+  if(f.size > MAXIMG){ say("That image is over 5 GB, which is too big to store here."); return; }
+  try { const q = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    if(q && q.quota && f.size > q.quota - (q.usage || 0)){ say("Not enough free browser storage for " + f.name + " (" + gb(f.size) + " needed, " + gb(Math.max(0, q.quota - (q.usage || 0))) + " free). Free up disk space or delete other machines."); return; } } catch(e){}
+  say("Storing " + f.name + " (" + gb(f.size) + ")… large images can take a minute.");
+  try { await dbPut("disk:up:" + m.id, f); } catch(e){ await dbDel("disk:up:" + m.id); say(e && e.name === "QuotaExceededError" ? "The browser won't store an image this big. Private or incognito windows allow far less, so try a normal window, and free up disk space or delete other machines." : "Couldn't store it. The browser may be out of space."); return; }
   await dbDel("state:" + m.id);
   m.disk = "up:" + m.id; m.diskName = f.name; m.setup = false; persist(); fill(); draw(); usage(); say(f.name + " is ready. Press Start.");
 };

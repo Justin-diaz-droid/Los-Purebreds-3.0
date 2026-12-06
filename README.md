@@ -395,3 +395,15 @@ Next to a name in chat (and on the profile card) the site shows **OWNER** (red),
 ## Test Mode button
 
 For owners and testers, the **Test Mode** button (`#tm-btn`, `<script id="test-mode">`) is a row in the **More** dropdown, between Edit history and Settings. In layouts that hide the More button (Discord and iOS), it falls back to the old round floating button at the bottom left. The Google Docs layout uses the dropdown. The test script opens the dropdown before clicking it.
+
+**Image size limit (5 GB).** Uploaded ISO/IMG files can be up to 5 GB (`MAXIMG` in `public/vm/index.html`). The upload is stored in IndexedDB as a file (not read into memory), and the emulator is handed that file, so it reads only the parts it needs. Older uploads stored as ArrayBuffers still work. The browser's own storage quota still applies: private windows allow far less, and the page reports "not enough storage" before storing.
+
+**Loading.** The Emulator sub-tab builds nothing and requests nothing until it is first opened (`<script id="vm-launch">`). After that the frame stays in the page, hidden when you switch sub-tabs or tabs, so a running machine keeps running until the page is refreshed. The sub-tab's icon (a screen with a prompt) is the `"🐧"` entry in the icon list in `<script id="v4-icons-js">`.
+
+## Skip loading
+
+The loading screen (progress bar while signing in) has a **Skip loading** button next to **Cancel**. Skip opens the site straight away and lets the sign-in finish in the background (the sign-in screen is kept hidden by `html.pb-skip`). It also ends the "Signing in as…" pop-up for returning members. If the sign-in fails later, the login screen comes back with the reason. **Cancel** still stops the sign-in. The code is `loadScr` in the start-screen script of `source/index.html`.
+
+## Saving the chat history (freeze fix)
+
+`persist()` / `persistNow()` in `source/index.html` save the chat history to the browser. They used to drop one old message at a time and re-serialise the **whole** history after each one whenever it was over the cap (`HIST_CAP`, 2 million characters) or the browser's storage was full, so a big history froze the page for many seconds (about 17 s for 6,000 messages in testing), and it also saved after every single message. Now each message is serialised once, the messages to drop are chosen in one pass (public history first, then private chats, pinned last, newest always kept), a "storage full" answer drops about 6% at a time, and a burst of saves becomes one save (400 ms later, or right away when the page is hidden or closed). The test script checks that 6,000 messages save in well under 1.5 s.
