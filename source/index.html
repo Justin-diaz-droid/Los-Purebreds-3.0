@@ -15064,6 +15064,7 @@ body.in-home #home{display:flex}
     play(){ const v = media(); if(v) v.play().catch(() => {}); else send("playVideo"); },
     toggle(){ const s = ctl.get(); if(!s) return; if(!s.playing) return ctl.play(); const v = media(); if(v) v.pause(); else { send("pauseVideo"); emb.state = 2; } },
     seek(t){ const v = media(); if(v) v.currentTime = t; else if(emb){ emb.t = t; send("seekTo", [t, true]); } },
+    captions(on){ send(on ? "loadModule" : "unloadModule", ["captions"]); },
     mute(){ const v = media(); if(v) v.muted = !v.muted; else if(emb){ emb.muted = !emb.muted; send(emb.muted ? "mute" : "unMute"); } },
   };
 
@@ -15333,14 +15334,12 @@ body.in-home #home{display:flex}
 }
 
 /* music home */
-#games #utview.pt-in-music{--text:#fff;--muted:#aaa;--row:rgba(255,255,255,.09);--line:rgba(255,255,255,.16);--bg:#0f0f0f;color:#fff;background:radial-gradient(900px 420px at 12% 0,rgba(40,90,110,.42),transparent 70%),radial-gradient(700px 300px at 45% 0,rgba(95,50,50,.3),transparent 70%),#030303}
 #utview.pt-in-music .pt-head .gm-sw,#utview.pt-in-music .pt-find{visibility:hidden}
-#utview.pt-in-music .pt-brand,#utview.pt-in-music .pt-tabs .ut-btn,#utview.pt-in-music .pt-sub{color:#fff}
 #utview.pt-in-music .pt-bar{margin-bottom:30px;gap:26px}
 #utview.pt-in-music .pt-msearch{margin:0;max-width:520px}
-#games #utview.pt-in-music .pt-msearch input{padding:13px 16px;border:1px solid var(--line);border-radius:9px;background:var(--row);color:#fff}
-#games #utview.pt-in-music .pt-chips .ut-btn{background:var(--row);color:#fff;border:1px solid rgba(255,255,255,.08);padding:10px 15px;font-weight:500}
-#games #utview.pt-in-music .pt-chips .ut-btn.on{background:#fff;color:#030303}
+#games #utview.pt-in-music .pt-msearch input{padding:13px 16px;border:1px solid var(--line);border-radius:9px;background:var(--row);color:var(--text)}
+#games #utview.pt-in-music .pt-chips .ut-btn{background:var(--row);color:var(--text);border:1px solid var(--line);padding:10px 15px;font-weight:500}
+#games #utview.pt-in-music .pt-chips .ut-btn.on{background:var(--text);color:var(--bg)}
 #utview .pt-shelf{grid-column:1/-1;min-width:0;margin-bottom:26px;animation:pt-rise .35s ease both}
 #utview .pt-shelfhead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
 #utview .pt-shelfhead h2{flex:1;margin:0;font-size:30px;font-weight:800;color:var(--text)}
@@ -15388,82 +15387,74 @@ body.in-home #home{display:flex}
 #utview .pt-ic-sound{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%209h4l5-4v14l-5-4H4zm12%200a4%204%200%200%201%200%206m2.5-8.500a8%208%200%200%201%200%2011%27/%3E%3C/svg%3E")}
 #utview .pt-ic-muted{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%209h4l5-4v14l-5-4H4zm12%200%205%206m0-6-5%206%27/%3E%3C/svg%3E")}
 #utview .pt-body{container-type:inline-size}
-#utview .pt-mrail,#utview .pt-mside,#utview .pt-mbar,#utview .pt-head .pt-msearch{display:none}
-#utview.pt-in-music .pt-tabs{display:none}
+#utview .pt-mside,#utview .pt-mbar,#utview .pt-head .pt-msearch{display:none}
 #utview.pt-in-music .pt-head .gm-sw,#utview.pt-in-music .pt-find{display:none}
 #utview.pt-in-music .pt-head .pt-msearch{display:flex;flex:1;max-width:520px;margin:0 auto}
 #utview.pt-in-music .pt-brand span::after{content:" music";color:#ff5a6e}
-#utview.pt-in-music .pt-mrail{display:flex;flex-direction:column;gap:3px;flex:none;width:200px;padding:10px 8px;overflow-y:auto;border-right:1px solid var(--line)}
-#games #utview .pt-mitem,#games #utview .pt-mnew,#games #utview .pt-mlist{display:flex;align-items:center;gap:16px;flex:none;border:0;border-radius:10px;background:none;color:#fff;padding:11px 12px;font:600 13.5px/1.2 inherit;font-family:inherit;text-align:left;cursor:pointer}
-#games #utview .pt-mitem:hover,#games #utview .pt-mlist:hover,#games #utview .pt-mitem.on{background:var(--row)}
-#games #utview .pt-mnew{justify-content:center;gap:8px;margin:14px 4px 8px;border-radius:999px;background:var(--row)}
-#utview .pt-mlists{display:flex;flex-direction:column}
-#games #utview .pt-mlist{flex-direction:column;align-items:flex-start;gap:3px}
-#utview .pt-mlist b,#utview .pt-mlist span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#utview .pt-mlist span{font-size:11.5px;color:var(--muted);font-weight:500}
+#utview .pt-mrail{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+#games #utview .pt-mitem{display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:var(--row);color:var(--text);padding:8px 14px;font:600 13px/1.2 inherit;font-family:inherit;cursor:pointer}
+#games #utview .pt-mitem:hover{background:var(--line)}
+#utview .pt-mitem .pt-ic{width:17px;height:17px}
 #utview .pt-moods{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
-#games #utview .pt-moods .ut-btn{padding:20px 14px;text-align:left;font-size:14px;background:var(--row);color:#fff;border:0;border-left:5px solid var(--accent)}
+#games #utview .pt-moods .ut-btn{padding:20px 14px;text-align:left;font-size:14px;background:var(--row);color:var(--text);border:0;border-left:5px solid var(--accent)}
 #utview .pt-songs{display:flex;flex-direction:column}
 
 /* player */
 #utview.pt-mplay #ut-watch:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,40%);gap:30px;align-items:start}
 #utview.pt-mplay .pt-aside,#utview.pt-mplay .ut-meta,#utview.pt-mplay .pt-main .pt-acts,#utview.pt-mplay .pt-desc,#utview.pt-mplay .ut-note,#utview.pt-mplay .ut-wbar b,#utview.pt-mplay .ut-q{display:none}
 #utview.pt-mplay .pt-mside{display:block;min-width:0}
-#utview.pt-mplay .pt-main .ut-player{aspect-ratio:1;max-width:min(100%,calc(100vh - 330px));min-width:min(100%,260px);margin:0 auto;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--art) center/cover,#111}
+#utview.pt-mplay .pt-main .ut-player{aspect-ratio:1;max-width:min(100%,calc(100vh - 330px));min-width:min(100%,260px);margin:0 auto;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--art,none) center/cover,#111}
 #utview.pt-mplay .pt-main .ut-player video,#utview.pt-mplay .pt-main .ut-player iframe{height:auto;aspect-ratio:16/9;background:transparent}
 #utview .pt-mtabs{display:flex;border-bottom:1px solid var(--line)}
 #games #utview .pt-mtabs button{flex:1;min-width:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:13px 2px;font:600 12.5px/1 inherit;font-family:inherit;cursor:pointer}
-#games #utview .pt-mtabs button.on{color:#fff;border-bottom-color:#fff}
+#games #utview .pt-mtabs button.on{color:var(--text);border-bottom-color:var(--text)}
 #utview .pt-mpane{max-height:calc(100vh - 340px);min-height:260px;overflow-y:auto;padding-top:12px}
 #utview .pt-mfrom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
 #utview .pt-mfrom div{display:flex;flex-direction:column;gap:3px;min-width:0}
 #utview .pt-mfrom span{font-size:12px;color:var(--muted)}
 #utview .pt-mfrom b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#games #utview .pt-msave{flex:none;border:0;border-radius:999px;background:#fff;color:#0f0f0f;padding:9px 16px;font:700 13px/1 inherit;font-family:inherit;cursor:pointer}
+#games #utview .pt-msave{flex:none;border:0;border-radius:999px;background:var(--text);color:var(--bg);padding:9px 16px;font:700 13px/1 inherit;font-family:inherit;cursor:pointer}
 #utview .pt-mpane .pt-chips{margin-bottom:8px}
 #utview .pt-qrow{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 #utview .pt-qrow.on,#utview .pt-qrow:hover{background:var(--row)}
-#games #utview .pt-qmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:#fff;padding:7px 8px;text-align:left;font-family:inherit;cursor:pointer}
+#games #utview .pt-qmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:var(--text);padding:7px 8px;text-align:left;font-family:inherit;cursor:pointer}
 #utview .pt-qmain img{width:38px;height:38px;object-fit:cover;border-radius:4px;flex:none}
 #utview .pt-qrow.on img{outline:2px solid #ff5a6e}
 #utview .pt-qtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 #utview .pt-qtx b,#utview .pt-qtx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
 #utview .pt-qtx span,#utview .pt-qmain small{color:var(--muted);font-size:12.5px}
 #utview .pt-mnote{color:var(--muted);font-size:13.5px}
+#utview .pt-mhead{margin:18px 0 8px;font-size:13px}
+#utview .pt-mdesc{margin:0 0 14px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #utview .pt-mlink{color:#3ea6ff;font-size:14px}
-#utview.pt-mplay .pt-mbar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;flex:none;padding:12px 16px 10px;background:#212121;color:#fff}
+#utview.pt-mplay .pt-mbar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;flex:none;padding:12px 16px 10px;background:var(--row);border-top:1px solid var(--line);color:var(--text)}
 #games #utview .pt-mseek{position:absolute;left:0;right:0;top:-6px;width:100%;height:12px;margin:0;padding:0;border:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
-#games #utview .pt-mseek::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,#ff2d45 var(--p,0%),#4a4a4a var(--p,0%))}
+#games #utview .pt-mseek::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,#ff2d45 var(--p,0%),var(--line) var(--p,0%))}
 #games #utview .pt-mseek::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4px;border-radius:50%;background:#ff2d45}
-#utview .pt-mseek::-moz-range-track{height:3px;background:#4a4a4a}
+#utview .pt-mseek::-moz-range-track{height:3px;background:var(--line)}
 #utview .pt-mseek::-moz-range-progress{height:3px;background:#ff2d45}
 #utview .pt-mnow{display:flex;align-items:center;gap:12px;min-width:0}
 #utview .pt-mnow img{width:42px;height:42px;object-fit:cover;border-radius:4px;flex:none}
 #utview .pt-mnow div{display:flex;flex-direction:column;gap:3px;min-width:0}
 #utview .pt-mnow b,#utview .pt-mnow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
-#utview .pt-mnow span,#utview .pt-mtime{color:#aaa;font-size:12.5px}
+#utview .pt-mnow span,#utview .pt-mtime{color:var(--muted);font-size:12.5px}
 #utview .pt-mmid,#utview .pt-mright{display:flex;align-items:center;gap:6px}
-#utview .pt-mright{justify-content:flex-end;color:#fff}
+#utview .pt-mright{justify-content:flex-end}
 #utview .pt-mtime{margin-right:8px;white-space:nowrap}
-#games #utview .pt-mc{position:relative;width:38px;height:38px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer;opacity:.85}
-#games #utview .pt-mc:hover{background:rgba(255,255,255,.12);opacity:1}
+#games #utview .pt-mc{position:relative;width:38px;height:38px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--text);cursor:pointer;opacity:.85}
+#games #utview .pt-mc:hover{background:var(--row);opacity:1}
 #games #utview .pt-mc.on{color:#ff5a6e;opacity:1}
-#games #utview .pt-mplaybtn{width:48px;height:48px;background:rgba(255,255,255,.1)}
+#games #utview .pt-mplaybtn{width:48px;height:48px;background:var(--row)}
 #utview .pt-mc sup{position:absolute;right:5px;top:4px;font-size:10px;font-weight:800}
 @container (max-width:820px){
   #utview.pt-mplay #ut-watch:not([hidden]){grid-template-columns:minmax(0,1fr);gap:18px}
   #utview .pt-mpane{max-height:none}
 }
 @media(max-width:900px){
-  #utview.pt-in-music .pt-mrail{width:72px;padding:8px 4px}
-  #games #utview .pt-mitem{flex-direction:column;gap:5px;font-size:10.5px;text-align:center;padding:11px 2px}
-  #utview .pt-mlists,#utview .pt-mnew{display:none !important}
   #utview.pt-mplay .pt-mbar{grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:10px 8px}
-  #utview .pt-mnow img,#utview .pt-mtime,#utview .pt-mright .pt-mc:not(:last-of-type){display:none}
+  #utview .pt-mtime,#utview .pt-mright .pt-mc:not(:last-of-type){display:none}
 }
 @media(max-width:700px){
-  #utview.pt-in-music .pt-mrail{width:auto;flex-direction:row;overflow-x:auto;border-right:0;padding:4px 8px}
-  #games #utview .pt-mitem{min-width:66px}
   #games #utview .pt-mmid .pt-mc:first-child,#games #utview .pt-mmid .pt-mc:last-child{display:none}
 }
 </style>
@@ -15908,11 +15899,11 @@ body.in-home #home{display:flex}
     box.append(inp); head.querySelector(".pt-msearch")?.remove(); head.insertBefore(box, signIn);
     inp.onfocus = () => { if(view.classList.contains("pt-mplay")){ goMusic(); head.querySelector(".pt-msearch input").focus(); } };
     MOODS.forEach(([name]) => row.appendChild(btn(name, () => loadMusic("", !musicQ && name === musicG ? "" : name), !musicQ && name === musicG)));
-    bar.replaceChildren(row);
+    bar.replaceChildren(mrail, row);
   }
   /* ---- music player screen: big art, Up next / Lyrics / Related on the side, controls along the bottom ---- */
   const mrail = el("div", "pt-mrail"), mside = el("div", "pt-mside"), mbar2 = el("div", "pt-mbar");
-  let mTab = "next", mChip = "All", mTick = 0, shuffled = false, repeat = 0, mRel = null;
+  let mTab = "next", mChip = "All", mTick = 0, shuffled = false, repeat = 0, mRel = null, mText = null, captions = false;
   const lists = () => Object.values(D.p || {}).filter(p => p.on).sort((a, b) => b.t - a.t);
   const likedMusic = () => liked().filter(e => e.v.music).map(e => e.v);
   const inList = (p, v) => p.items.some(x => x.id === v.id);
@@ -15923,19 +15914,14 @@ body.in-home #home{display:flex}
     putList(id, p => { p.n = n; p.items = (items || []).map(small); }); return id;
   }
   const icon = name => el("i", "pt-ic pt-ic-" + name);
-  function railItem(name, ic, fn, cls){ const b = el("button", cls || "pt-mitem"); b.type = "button"; if(ic) b.appendChild(icon(ic)); b.appendChild(el("span", null, name)); b.onclick = fn; return b; }
+  function railItem(name, ic, fn){ const b = el("button", "pt-mitem"); b.type = "button"; b.append(icon(ic), el("span", null, name)); b.onclick = fn; return b; }
   const leaveWatch = () => { queue2 = null; P.close(); $$("ut-scroll").scrollTop = 0; };
   function goMusic(fn){ leaveWatch(); show("music"); if(fn) fn(); }
   function drawRail(){
-    const mine = el("div", "pt-mlists");
-    const entry = (n, sub, fn) => { const b = el("button", "pt-mlist"); b.type = "button"; b.append(el("b", null, n), el("span", null, sub)); b.onclick = fn; return b; };
-    mine.append(entry("Liked Music", "Auto playlist", () => goMusic(() => openList(null))),
-      ...lists().map(p => entry(p.n, p.items.length + (p.items.length === 1 ? " song" : " songs"), () => goMusic(() => openList(p.id)))));
-    mrail.replaceChildren(railItem("Home", "foryou", () => goMusic()), railItem("Explore", "explore", () => goMusic(explore)), railItem("Library", "saved", () => goMusic(library)),
-      railItem("Videos", "shorts", () => { leaveWatch(); show("foryou"); }),
-      railItem("New playlist", "plus", () => { const id = newList([]); if(id) goMusic(() => openList(id)); }, "pt-mnew"), mine);
+    mrail.replaceChildren(railItem("Music home", "music", () => goMusic()), railItem("Explore", "explore", () => goMusic(explore)), railItem("Library", "saved", () => goMusic(library)),
+      railItem("New playlist", "plus", () => { const id = newList([]); if(id) goMusic(() => openList(id)); }));
   }
-  function musicPage(title){ P.take("music"); bar.replaceChildren(); $$("ut-ht").textContent = title; }
+  function musicPage(title){ P.take("music"); bar.replaceChildren(mrail); $$("ut-ht").textContent = title; }
   const heading = t => { const h = el("div", "pt-shelfhead"); h.appendChild(el("h2", null, t)); return h; };
   function explore(){
     musicPage("Explore"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
@@ -15960,7 +15946,7 @@ body.in-home #home{display:flex}
   }
   function queueRow(v, play, extra, on){
     const row = el("div", "pt-qrow" + (on ? " on" : "")), main = el("button", "pt-qmain"), im = el("img"), tx = el("span", "pt-qtx"); main.type = "button";
-    im.alt = ""; im.loading = "lazy"; im.src = art(v.id); im.onerror = () => { im.onerror = null; im.src = "https://i.ytimg.com/vi/" + encodeURIComponent(v.id) + "/mqdefault.jpg"; };
+    im.alt = ""; im.loading = "lazy"; pic2(im, v.id);
     tx.append(el("b", null, v.title), el("span", null, v.author || ""));
     main.append(im, tx, el("small", null, v.len ? clock(v.len) : "")); main.onclick = play;
     row.append(main, dots(extra.concat(lists().filter(p => !inList(p, v)).map(p => ["Add to " + p.n, () => putList(p.id, x => x.items.push(small(v)))]),
@@ -15968,6 +15954,12 @@ body.in-home #home{display:flex}
     return row;
   }
   const art = id => "/api/yt/thumb?id=" + encodeURIComponent(id);
+  const direct = id => "https://i.ytimg.com/vi/" + encodeURIComponent(id) + "/mqdefault.jpg";
+  function pic2(im, id){ im.onerror = () => { im.onerror = null; im.src = direct(id); }; im.src = art(id); }
+  function stageArt(id){
+    const set = src => { if(song() && song().id === id) $$("ut-pl").style.setProperty("--art", 'url("' + src + '")'); };
+    const probe = new Image(); probe.onload = () => set(probe.src); probe.onerror = () => set(direct(id)); probe.src = art(id);
+  }
   function playSong(songs, i, from){ if(!songs.length) return; shuffled = false; queue2 = { list: songs.slice(), i, music: true, from: from || songs[i].title + " Mix" }; P.open(songs[i].id, songs[i]); }
   const song = () => queue2 && queue2.music ? queue2.list[queue2.i] : null;
   function jump(i){ if(!song() || !queue2.list[i]) return; queue2.i = i; P.nextUp(queue2.list[i]); }
@@ -15995,8 +15987,12 @@ body.in-home #home{display:flex}
       body2.append(from, chipRow(["All", "Familiar", "Discover"], mChip, n => { mChip = n; drawSide(); }));
       queue2.list.forEach((x, i) => { if(i !== queue2.i && mChip !== "All" && heard.has(x.id) !== (mChip === "Familiar")) return; body2.appendChild(queueRow(x, () => jump(i), [], i === queue2.i)); });
     }else if(mTab === "lyrics"){
+      if(!mText || mText.id !== v.id){ mText = { id: v.id, text: null }; const mine = mText;
+        P.api("video?id=" + encodeURIComponent(v.id)).then(j => mine.text = String(j.description || "").trim()).catch(() => mine.text = "").then(() => { if(mText === mine && mTab === "lyrics") drawSide(); }); }
+      const cc = btn(captions ? "Hide captions on the player" : "Show captions on the player", () => { captions = !captions; P.ctl.captions(captions); drawSide(); }, captions);
       const a = el("a", "pt-mlink", "Search the web for the lyrics"); a.target = "_blank"; a.rel = "noopener noreferrer"; a.href = "https://duckduckgo.com/?q=" + encodeURIComponent(v.title + " " + (v.author || "") + " lyrics");
-      body2.append(el("p", "pt-mnote", "PureTube has no lyrics source of its own."), a);
+      if($$("ut-pl").querySelector("iframe")) body2.append(cc, el("p", "pt-mnote", "Captions appear only if this upload has them."));
+      body2.append(el("h4", "pt-mhead", "From the uploader's description"), el("p", mText.text ? "pt-mdesc" : "pt-mnote", mText.text === null ? "Loading…" : mText.text || "This upload has no description."), a);
     }else{
       if(!mRel || mRel.id !== v.id){ mRel = { id: v.id, items: null }; const mine = mRel;
         P.api("search?q=" + encodeURIComponent((v.author || v.title) + " songs") + "&fb=1").then(j => { if(!(j.items || []).length) throw 0; return j; }).catch(() => P.api("music"))
@@ -16013,7 +16009,7 @@ body.in-home #home{display:flex}
   let playBtn = null, muteBtn = null;
   function drawBar(){
     const v = song(); if(!v) return mbar2.replaceChildren();
-    const left = el("div", "pt-mnow"), im = el("img"), tx = el("div"); im.alt = ""; im.src = art(v.id); tx.append(el("b", null, v.title), el("span", null, v.author || "")); left.append(im, tx);
+    const left = el("div", "pt-mnow"), im = el("img"), tx = el("div"); im.alt = ""; pic2(im, v.id); tx.append(el("b", null, v.title), el("span", null, v.author || "")); left.append(im, tx);
     const mid = el("div", "pt-mmid"), right = el("div", "pt-mright");
     const sh2 = ctlBtn("shuffle", "Shuffle", shuffleQueue); sh2.classList.toggle("on", shuffled);
     const rp = ctlBtn("repeat", ["Repeat off", "Repeat all", "Repeat one"][repeat], () => { repeat = (repeat + 1) % 3; drawBar(); }); rp.classList.toggle("on", repeat > 0); if(repeat === 2) rp.appendChild(el("sup", null, "1"));
@@ -16035,8 +16031,9 @@ body.in-home #home{display:flex}
   }
   function musicOff(){ clearInterval(mTick); view.classList.remove("pt-mplay"); }
   function musicWatch(v){
+    captions = false;
     view.classList.add("pt-in-music", "pt-mplay"); cur = Object.assign({}, v); relFor = ""; mark("music");
-    $$("ut-pl").style.setProperty("--art", 'url("' + art(v.id) + '")');
+    $$("ut-pl").style.removeProperty("--art"); stageArt(v.id);
     drawSide(); drawBar(); drawRail(); clearInterval(mTick); mTick = setInterval(tickBar, 500);
   }
   function musicEnded(){
@@ -16367,7 +16364,7 @@ body.in-home #home{display:flex}
   matchMedia("(min-width:1100px)").addEventListener("change", sideSubs);
   $$("ut-by").addEventListener("click", () => { if(cur && cur.ch){ const c = cur; P.close(); openChannel(c.ch, $$("ut-by").textContent || c.author); } });
 
-  body.insertBefore(mrail, scroll); view.appendChild(mbar2); $$("ut-watch").appendChild(mside);
+  view.appendChild(mbar2); $$("ut-watch").appendChild(mside);
 
   P.hooks = {
     channel: (id, name) => { P.close(); openChannel(id, name); },

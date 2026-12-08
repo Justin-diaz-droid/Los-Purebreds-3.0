@@ -57,7 +57,7 @@ def serve(r):
     else: r.fulfill(status=404,body='')
 
 
-import json as J
+import base64, json as J
 fails=[]; errs=[]
 def check(name,ok):
     print(('PASS ' if ok else 'FAIL ')+name)
@@ -70,7 +70,7 @@ if(e.data==='end')parent.postMessage(JSON.stringify({info:{playerState:0}}),'*')
 def api(r):
     op=r.request.url.split('/api/yt/')[1]
     if op.startswith('thumb') or op.startswith('stream'): return r.fulfill(status=404,body='')
-    if op.startswith('video'): body={'title':'','author':'','len':200,'streams':[],'related':[]}
+    if op.startswith('video'): body={'description':'words from the uploader','title':'','author':'','len':200,'streams':[],'related':[]}
     elif op.startswith('chpics'): body={'pics':{}}
     elif op.startswith('channel'): body={'items':[dict(x,author='Channel 0') for x in ITEMS]}
     else: body={'items':ITEMS}
@@ -81,6 +81,7 @@ with sync_playwright() as p:
     br=p.chromium.launch(**({'executable_path':CHROME} if CHROME else {}))
     c=br.new_context(viewport={'width':1440,'height':860}); c.route('**/*',serve); c.route_web_socket('**/ws?*',relay)
     c.route('**/api/yt/**',api)
+    c.route('https://i.ytimg.com/**',lambda r:r.fulfill(body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),content_type='image/png'))
     c.route('https://www.youtube-nocookie.com/**',lambda r:r.fulfill(body=PLAYER,content_type='text/html'))
     c.add_init_script("if(location.hostname==='localhost') localStorage.setItem('pb_admin','testownerkey')")
     g=c.new_page(); g.on('pageerror',lambda e:errs.append(str(e))); g.goto('http://localhost/'); g.wait_for_timeout(1500)
@@ -128,17 +129,18 @@ with sync_playwright() as p:
     tab('music'); wait(1000); check('music home has mixes and albums',count('#ut-grid .pt-mixes .ut-card')==8 and count('#ut-grid .pt-albums .ut-card')==8); shot('6-music')
     g.click('#ut-grid .pt-mixes .ut-card >> nth=0'); wait(1200); check('a song opens the music player',ev("document.getElementById('utview').classList.contains('pt-mplay')") and not ev("document.getElementById('ut-watch').hidden"))
     wait(1500); title2=lambda:ev("document.getElementById('ut-title').textContent")
-    check('music player has rail, side tabs and bottom bar',g.is_visible('#utview .pt-mrail') and g.is_visible('#utview .pt-mbar') and count('#utview .pt-mtabs button')==3 and count('#utview .pt-mpane .pt-qrow')==8)
+    check('music player keeps the PureTube sidebar, with side tabs and bottom bar',g.is_visible('#utview .pt-tabs') and g.is_visible('#utview .pt-mbar') and count('#utview .pt-mtabs button')==3 and count('#utview .pt-mpane .pt-qrow')==8)
     shot('9-music-player')
+    check('cover and bottom-bar pictures load without the Worker thumbnail',ev("document.querySelector('#utview .pt-mnow img').naturalWidth>0 && document.getElementById('ut-pl').style.getPropertyValue('--art').includes('i.ytimg.com')"))
     first=title2(); g.click('#utview .pt-mbar [aria-label=Next]'); wait(1200); check('Next plays the following song',title2()!=first)
     g.click('#utview .pt-mbar [aria-label="Play or pause"]'); wait(50)
     g.click('#utview .pt-mbar [aria-label=Like]'); wait(300); g.click('#utview .pt-mbar [aria-label=Like]'); wait(300);   # the test data already likes it: off, then on check('a song liked here is marked as music',ev("Object.values(JSON.parse(localStorage.getItem('pt_lib:alice')).r).some(e=>e.r===1&&e.v.music)"))
-    g.once('dialog',lambda d:d.accept('Road trip')); g.click('#utview .pt-msave'); wait(500); check('Save makes a playlist in the rail','Road trip' in ev("document.querySelector('#utview .pt-mlists').textContent"))
-    g.click('#utview .pt-mtabs >> text=LYRICS'); wait(200); check('Lyrics tab links to a web search',count('#utview .pt-mlink')==1)
-    g.click('#utview .pt-mlist >> text=Road trip'); wait(900); check('the playlist opens with its songs',count('#ut-grid .pt-qrow')==8 and not g.is_visible('#utview .pt-mbar'))
+    g.once('dialog',lambda d:d.accept('Road trip')); g.click('#utview .pt-msave'); wait(500); check('Save makes a playlist',ev("Object.values(JSON.parse(localStorage.getItem('pt_lib:alice')).p).some(p=>p.n==='Road trip')"))
+    g.click('#utview .pt-mtabs >> text=LYRICS'); wait(200); check('Lyrics tab has captions button, uploader text and web search',count('#utview .pt-mlink')==1 and 'words from the uploader' in ev("document.querySelector('#utview .pt-mpane').textContent") and 'captions' in ev("document.querySelector('#utview .pt-mpane').textContent"))
+    tab('music'); g.click('#utview .pt-mrail >> text=Library'); wait(400); g.click('#ut-grid >> text=Road trip'); wait(900); check('the playlist opens from Library with its songs',count('#ut-grid .pt-qrow')==8 and not g.is_visible('#utview .pt-mbar'))
+    shot('12-music-library')
     g.set_viewport_size({'width':900,'height':900}); g.click('#ut-grid .pt-qmain >> nth=0'); wait(1200); shot('10-music-player-medium'); g.set_viewport_size({'width':1440,'height':860})
-    ev("document.querySelector('#utview .pt-mrail .pt-mitem:nth-child(4)').click()"); wait(900)
-    check('Videos leaves music',g.is_visible('#utview .pt-tabs') and not g.is_visible('#utview .pt-mbar'))
+    tab('foryou'); check('the sidebar leads back to videos',g.is_visible('#utview .pt-tabs') and not g.is_visible('#utview .pt-mbar') and not g.is_visible('#utview .pt-mrail'))
     shot('11-icons')
     g.fill('#ut-q','cats'); g.press('#ut-q','Enter'); wait(1200); g.click('#ut-grid > .ut-card >> nth=0'); wait(1800)
     authors=ev("[...document.querySelectorAll('#utview .pt-rel .ut-card .ut-tx .ut-ch:nth-child(2)')].map(e=>e.textContent)")
