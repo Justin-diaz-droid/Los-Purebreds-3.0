@@ -81,6 +81,16 @@ with sync_playwright() as p:
     br=p.chromium.launch(**({'executable_path':CHROME} if CHROME else {}))
     c=br.new_context(viewport={'width':1440,'height':860}); c.route('**/*',serve); c.route_web_socket('**/ws?*',relay)
     c.route('**/api/yt/**',api)
+    gs={'in':False}
+    def google(r):
+        op=r.request.url.split('/api/google/')[1]
+        body={'status':{'ready':True,'signedIn':gs['in'],'name':'Test Person'},'start':{'code':'ABCD-EFGH','url':'https://www.google.com/device','ticket':'t','interval':5,'expires':600},
+              'poll':{'signedIn':True,'name':'Test Person'},'signout':{'ok':True},
+              'import':{'subs':[{'id':'UC'+'g'*22,'n':'From Google'}],'liked':[{'id':'googlelike1','title':'Liked on YouTube','author':'From Google','len':100,'views':1,'ch':'UC'+'g'*22}],'missed':[]}}[op]
+        if op=='poll': gs['in']=True
+        if op=='signout': gs['in']=False
+        r.fulfill(body=J.dumps(body),content_type='application/json')
+    c.route('**/api/google/**',google)
     c.route('https://i.ytimg.com/**',lambda r:r.fulfill(body=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='),content_type='image/png'))
     c.route('https://www.youtube-nocookie.com/**',lambda r:r.fulfill(body=PLAYER,content_type='text/html'))
     c.add_init_script("if(location.hostname==='localhost') localStorage.setItem('pb_admin','testownerkey')")
@@ -146,6 +156,15 @@ with sync_playwright() as p:
     authors=ev("[...document.querySelectorAll('#utview .pt-rel .ut-card .ut-tx .ut-ch:nth-child(2)')].map(e=>e.textContent)")
     check('related "All" mixes channels',len(set(authors))>=3 and len(set(authors[:3]))==3)
     g.set_viewport_size({'width':420,'height':800}); tab('music'); shot('7-music-narrow'); tab('saved'); shot('8-later-narrow')
+    g.set_viewport_size({'width':1440,'height':860}); tab('sync')
+    text=lambda:ev("document.querySelector('#utview .pt-google').textContent")
+    check('Sync page offers Google sign-in','Sign in with Google' in text()); shot('14-google')
+    g.click('#utview .pt-google >> text=Sign in with Google'); wait(800)
+    check('shows the code and a link to Google',ev("document.querySelector('#utview .pt-gcode').textContent")=='ABCD-EFGH' and ev("document.querySelector('#utview .pt-glink').href")=='https://www.google.com/device'); shot('15-google-code')
+    wait(6000)
+    check('signs in and copies subscriptions and likes','Signed in as Test Person' in text() and 'Added 1 new subscriptions and 1 new liked videos' in text()); shot('16-google-in')
+    tab('liked'); check('the copied like is in Liked videos','Liked on YouTube' in ev("document.getElementById('ut-grid').textContent"))
+    tab('sync'); g.click('#utview .pt-google >> text=Sign out of Google'); wait(800); check('sign out returns to the sign-in button','Sign in with Google' in text())
     check('no page errors',not errs)
     for e in errs: print('   ',e)
     print('FAILED: %d'%len(fails) if fails else 'ALL PASSED')

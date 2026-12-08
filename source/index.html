@@ -15457,6 +15457,13 @@ body.in-home #home{display:flex}
 @media(max-width:700px){
   #games #utview .pt-mmid .pt-mc:first-child,#games #utview .pt-mmid .pt-mc:last-child{display:none}
 }
+#games #utview .pt-google{grid-column:1/-1;justify-self:start;max-width:520px;box-sizing:border-box;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--row);color:var(--text)}
+#utview .pt-google h3{margin:0 0 8px;font-size:17px}
+#utview .pt-google p{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:var(--muted)}
+#utview .pt-google .pt-gnote{margin:12px 0 0;color:var(--text)}
+#utview .pt-grow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#utview .pt-gcode{margin:0 0 14px;font:700 30px/1.2 ui-monospace,Consolas,monospace;letter-spacing:3px;user-select:all}
+#games #utview .pt-glink{display:inline-block;padding:9px 16px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:600;text-decoration:none}
 </style>
 <script id="ptlib-js">
 /* PureTube library: For You, likes, save for later, history, subscriptions, optional encrypted sync */
@@ -15620,7 +15627,7 @@ body.in-home #home{display:flex}
   const find = el("button", "pt-find"), signIn = el("button", "pt-signin", "Sign in"); find.type = signIn.type = "button";
   find.title = "Search"; find.setAttribute("aria-label", "Search"); find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
   find.onclick = () => { const q = $$("ut-q"); if(q.value.trim()) P.search(q.value); else q.focus(); };
-  signIn.title = "Sign in with your sync passcode"; signIn.onclick = () => openSync();
+  signIn.title = "Sign in with Google or your sync passcode"; signIn.onclick = () => openSync();
   head.append(brand, view.querySelector(".gm-sw"), find, signIn);
   scroll.before(head, body); body.append(tabs, scroll);
   const font = el("link"); font.rel = "stylesheet"; font.href = "https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap"; document.head.appendChild(font);
@@ -15702,10 +15709,10 @@ body.in-home #home{display:flex}
   function signState(){
     if(!signBox){
       signBox = el("div", "pt-signbox"); const b = el("button", "pt-signin", "Sign in"); b.type = "button"; b.onclick = openSync;
-      signBox.append(el("p", null, "Sign in with your sync passcode to keep likes and history on every device."), b);
+      signBox.append(el("p", null, "Sign in with Google to bring in your subscriptions, or with a sync passcode to keep history on every device."), b);
       tabs.appendChild(signBox);
     }
-    signBox.hidden = !!cfg(); view.querySelector(".pt-head .pt-signin").hidden = !!cfg();
+    signBox.hidden = !!cfg() || gOn(); view.querySelector(".pt-head .pt-signin").hidden = !!cfg() || gOn();
   }
   function welcome(){
     view.classList.add("pt-in-empty"); $$("ut-rf").hidden = true;
@@ -16073,8 +16080,81 @@ body.in-home #home{display:flex}
     try{ const items = await forYou(); if(!P.live(my)) return; cache = { items, at: Date.now(), user }; P.fill(P.grid, items, "Nothing new yet. Watch or like a few videos."); }
     catch(e){ if(P.live(my)) P.msg(P.grid, P.why(e), () => show("foryou", true)); }
   }
+  /* ---- Google sign-in (optional): a code typed on Google's own page, then subscriptions and likes are copied in ---- */
+  let gWho = null, gState = null, gFlow = null, gNote = "", gBusy = false;
+  async function gAsk(op, body){
+    const post = op === "start" || op === "poll" || op === "signout";
+    let r, j = null;
+    try{ r = await fetch("/api/google/" + op, { method: post ? "POST" : "GET", cache: "no-store", credentials: "same-origin",
+      headers: { "X-PT-User": encodeURIComponent(user), "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); j = await r.json(); }catch(e){}
+    if(!j) throw new Error("Google sign-in needs the newest Worker file, opened from your site's own address.");
+    if(!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+    return j;
+  }
+  const gOn = () => !!(gState && gState.signedIn);
+  const gShown = () => tab === "sync" && P.mode() !== "search" && !!P.grid.querySelector(".pt-google");
+  function gRedraw(){ signState(); if(gShown()) P.grid.replaceChildren(googleCard()); }
+  async function gCheck(){
+    if(gWho === user) return; const me = gWho = user; gState = null; gFlow = null; gNote = "";
+    let s; try{ s = await gAsk("status"); }catch(e){ s = { ready: false, why: e.message }; }
+    if(me === user){ gState = s; gRedraw(); }
+  }
+  async function gImport(){
+    const me = user; gBusy = true; gNote = "Copying your subscriptions and likes…"; gRedraw();
+    try{
+      const j = await gAsk("import"); if(me !== user) return;
+      useAccount(); let c = 0, l = 0; const top = Math.max(now(), D.w + 1000);
+      (j.subs || []).forEach(s => { if(!D.c[s.id]){ D.c[s.id] = { t: now(), on: true, id: s.id, n: s.n }; c++; } });
+      (j.liked || []).forEach((v, i) => { if(!D.r[v.id]){ D.r[v.id] = { t: top - i, r: 1, v: small(v) }; l++; } });
+      if(c || l){ keep(); cache = null; }
+      gNote = "Added " + c + " new subscriptions and " + l + " new liked videos." + ((j.missed || []).length ? " Couldn't read: " + j.missed.join(", ") + "." : "");
+    }catch(e){ gNote = e.message; gWho = null; }
+    finally{ gBusy = false; if(me === user){ if(gWho === null){ const n = gNote; await gCheck(); gNote = n; } gRedraw(); } }
+  }
+  async function gStart(){
+    const me = user; gBusy = true; gNote = "Asking Google for a code…"; gRedraw();
+    try{
+      const j = await gAsk("start"); if(me !== user) return;
+      const flow = gFlow = { code: j.code, url: j.url }; gNote = "Waiting for you to approve on Google's page…";
+      let wait = j.interval; const until = Date.now() + j.expires * 1000;
+      const again = () => setTimeout(async () => {
+        if(gFlow !== flow || who() !== me) return;
+        if(Date.now() > until){ gFlow = null; gNote = "That code ran out. Start again."; return gRedraw(); }
+        let p; try{ p = await gAsk("poll", { ticket: j.ticket }); }catch(e){ if(gFlow !== flow) return; gFlow = null; gNote = e.message; return gRedraw(); }
+        if(gFlow !== flow || who() !== me) return;
+        if(p.pending){ if(p.slow) wait += 5; return again(); }
+        gFlow = null; gState = { ready: true, signedIn: true, name: p.name }; gImport();
+      }, wait * 1000);
+      again();
+    }catch(e){ gNote = e.message; }
+    finally{ gBusy = false; gRedraw(); }
+  }
+  function googleCard(){
+    const box = el("div", "pt-google"); box.appendChild(el("h3", null, "Google account"));
+    const p = t => box.appendChild(el("p", null, t));
+    const row = (...k) => { const r = el("div", "pt-grow"); r.append(...k); box.appendChild(r); };
+    if(!gState) p("Checking…");
+    else if(!gState.ready) p(gState.why || "Google sign-in isn't set up on this site yet.");
+    else if(gOn()){
+      p("Signed in" + (gState.name ? " as " + gState.name : "") + ". PureTube can only view your YouTube account, not change it.");
+      const imp = btn("Copy subscriptions and likes again", () => gImport()), out = btn("Sign out of Google", async () => {
+        try{ await gAsk("signout"); gState = { ready: true, signedIn: false }; gNote = "Signed out. Videos already copied stay until you delete your PureTube data."; }catch(e){ gNote = e.message; }
+        gRedraw(); });
+      imp.disabled = out.disabled = gBusy; row(imp, out);
+    }else if(gFlow){
+      p("Open Google's page, type this code, and choose your account. Never type a code that someone else sent you.");
+      box.appendChild(el("div", "pt-gcode", gFlow.code));
+      const a = el("a", "pt-glink", "Open " + gFlow.url.replace(/^https:\/\/(www\.)?/, "")); a.href = /^https:\/\//.test(gFlow.url) ? gFlow.url : "https://www.google.com/device"; a.target = "_blank"; a.rel = "noopener noreferrer";
+      row(a, btn("Cancel", () => { gFlow = null; gNote = ""; gRedraw(); }));
+    }else{
+      p("Bring your YouTube subscriptions and liked videos into PureTube. You type a short code on Google's own page, so this site never sees your password.");
+      const b = btn("Sign in with Google", () => gStart()); b.disabled = gBusy; row(b);
+    }
+    if(gNote) box.appendChild(el("p", "pt-gnote", gNote));
+    return box;
+  }
   function syncScreen(){
-    P.grid.replaceChildren();
+    P.grid.replaceChildren(googleCard()); gCheck();
     if(cfg()){
       bar.append(el("span", null, "Sync is on for “" + user + "” on this device."), btn("Sync now", () => { say("Syncing…"); sync(); }),
         btn("Turn off on this device", () => { localStorage.removeItem("pt_sync:" + user); say(""); show("sync"); signState(); }));
@@ -16378,7 +16458,7 @@ body.in-home #home{display:flex}
     search: q => { put("pt_searched:" + user, 1); leaveShorts(); tab = "search"; query = q; resetMore(); mark(""); chips(q); $$("ut-rf").hidden = false; },
     refresh: () => show(tab, true),
     home: () => show("foryou"),
-    visible: () => { const switched = useAccount(); sideSubs(); if(cfg() && Date.now() - lastPull > 60000){ lastPull = Date.now(); sync(); } if(switched){ cache = null; reel = []; at = 0; show("foryou"); } },
+    visible: () => { const switched = useAccount(); gCheck(); sideSubs(); if(cfg() && Date.now() - lastPull > 60000){ lastPull = Date.now(); sync(); } if(switched){ cache = null; reel = []; at = 0; show("foryou"); } },
   };
 })();
 </script>

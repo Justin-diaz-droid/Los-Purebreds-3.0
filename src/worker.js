@@ -30,6 +30,7 @@ export default {
     if (url.pathname === "/api/linkcheck") return linkCheck(request, url);
     if (url.pathname.startsWith("/api/yt/")) return ytApi(request, url, env);
     if (url.pathname === "/api/ai") return aiApi(request, env);
+    if (url.pathname.startsWith("/api/google/")) return googleApi(request, url, env);
     if (url.pathname.startsWith("/api/vm/")) return vmFile(request, url, ctx);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -770,4 +771,108 @@ async function aiApi(request, env) {
     if (out && typeof out.getReader === "function") return new Response(out, { headers: sse });
     return J({ response: String((out && out.response) || "") });
   } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }
+}
+
+// ---------------------------------------------------------------------------
+// Google sign-in for PureTube: Google's "TVs and limited input devices" flow. The person types a short code on
+// Google's own page, so this site never sees a password. Permission asked for: view-only YouTube.
+// Needs two secrets: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Nothing is stored on the server: the long-lived
+// Google token is encrypted into an HttpOnly cookie that page scripts can't read.
+//   GET  /api/google/status    -> { ready, signedIn, name }
+//   POST /api/google/start     -> { code, url, ticket, interval, expires }
+//   POST /api/google/poll      -> { pending } | { signedIn, name }      body: { ticket }
+//   GET  /api/google/import    -> { subs: [{id,n}], liked: [...], missed: [...] }
+//   POST /api/google/signout   -> { ok }
+// Every request must carry X-PT-User (the chat name). No CORS headers are sent, so other sites can't call these.
+const G_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const G_AGE = 15552000;   // cookie lifetime: 180 days
+const gRes = (obj, status = 200, cookie) => new Response(JSON.stringify(obj), { status, headers: {
+  "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...(cookie !== undefined ? { "set-cookie":
+  "pt_g=" + cookie + "; Path=/api/google; HttpOnly; Secure; SameSite=Strict; Max-Age=" + (cookie ? G_AGE : 0) } : {}) } });
+async function gKey(env) {
+  const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pt-google:" + String(env.GOOGLE_CLIENT_SECRET).trim()));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function gSeal(env, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await gKey(env), new TextEncoder().encode(JSON.stringify(obj))));
+  return btoa(String.fromCharCode(...iv, ...ct)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function gOpen(env, text, kind) {
+  try {
+    const u = Uint8Array.from(atob(String(text).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.subarray(0, 12) }, await gKey(env), u.subarray(12))));
+    return o.k === kind ? o : null;
+  } catch (e) { return null; }
+}
+async function gForm(where, fields) {
+  const r = await fetch("https://oauth2.googleapis.com/" + where, { method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields), signal: AbortSignal.timeout(8000) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  return { ok: r.ok, j };
+}
+async function gGet(token, what, params) {
+  const r = await fetch("https://www.googleapis.com/youtube/v3/" + what + "?" + new URLSearchParams(params),
+    { headers: { authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) });
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || !j) throw new Error("YouTube " + r.status + (j?.error?.errors?.[0]?.reason ? " " + String(j.error.errors[0].reason).slice(0, 40) : ""));
+  return j;
+}
+async function gPages(token, what, params, max, add) {
+  let page = "";
+  for (let i = 0; i < max; i++) {
+    const j = await gGet(token, what, { ...params, maxResults: "50", ...(page ? { pageToken: page } : {}) });
+    (j.items || []).forEach(add);
+    page = j.nextPageToken; if (!page) break;
+  }
+}
+async function googleApi(request, url, env) {
+  const op = url.pathname.slice("/api/google/".length);
+  const post = op === "start" || op === "poll" || op === "signout";
+  if (request.method !== (post ? "POST" : "GET")) return gRes({ error: "method" }, 405);
+  const who = request.headers.get("x-pt-user"), origin = request.headers.get("origin");
+  if (!who || (origin && origin !== url.origin)) return gRes({ error: "not allowed" }, 403);
+  const id = String(env.GOOGLE_CLIENT_ID || "").trim(), secret = String(env.GOOGLE_CLIENT_SECRET || "").trim();
+  if (!id || !secret) return gRes({ ready: false, error: "Google sign-in isn't set up on this site yet." }, op === "status" ? 200 : 503);
+  const found = (request.headers.get("cookie") || "").match(/(?:^|;\s*)pt_g=([\w-]+)/);
+  const me = found ? await gOpen(env, found[1], "c") : null, mine = me && me.u === who ? me : null;
+  try {
+    if (op === "status") return gRes({ ready: true, signedIn: !!mine, name: mine ? mine.n : "" });
+    if (op === "start") {
+      const { ok, j } = await gForm("device/code", { client_id: id, scope: G_SCOPE });
+      if (!ok || !j.device_code) return gRes({ error: "Google wouldn't start a sign-in (" + String(j.error || j.error_code || "no reason given").slice(0, 60) + ")." }, 502);
+      const life = Math.min(1800, +j.expires_in || 1800);
+      return gRes({ code: j.user_code, url: j.verification_url, interval: Math.max(5, +j.interval || 5), expires: life,
+        ticket: await gSeal(env, { k: "t", d: j.device_code, u: who, x: Date.now() + life * 1000 }) });
+    }
+    if (op === "poll") {
+      let body = {}; try { body = await request.json(); } catch (e) {}
+      const t = await gOpen(env, body.ticket, "t");
+      if (!t || t.u !== who || t.x < Date.now()) return gRes({ error: "That code ran out. Start again." }, 400);
+      const { ok, j } = await gForm("token", { client_id: id, client_secret: secret, device_code: t.d, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
+      if (j.error === "authorization_pending" || j.error === "slow_down") return gRes({ pending: true, slow: j.error === "slow_down" });
+      if (!ok || !j.refresh_token) return gRes({ error: j.error === "access_denied" ? "Sign-in was cancelled on Google's page." : "Google didn't finish the sign-in (" + String(j.error || "no token").slice(0, 60) + ")." }, 400);
+      let name = ""; try { name = String((await gGet(j.access_token, "channels", { part: "snippet", mine: "true" })).items?.[0]?.snippet?.title || "").slice(0, 80); } catch (e) {}
+      return gRes({ signedIn: true, name }, 200, await gSeal(env, { k: "c", r: j.refresh_token, u: who, n: name }));
+    }
+    if (op === "signout") {
+      if (!mine) return gRes({ ok: true });
+      try { await gForm("revoke", { token: mine.r }); } catch (e) {}
+      return gRes({ ok: true }, 200, "");
+    }
+    if (op === "import") {
+      if (!mine) return gRes({ error: "Not signed in." }, 401);
+      const { ok, j } = await gForm("token", { client_id: id, client_secret: secret, refresh_token: mine.r, grant_type: "refresh_token" });
+      if (j.error === "invalid_grant") return gRes({ error: "Google ended this sign-in. Sign in again." }, 401, "");
+      if (!ok || !j.access_token) return gRes({ error: "Google couldn't be reached. Try again." }, 502);
+      const subs = [], liked = [], missed = [];
+      try { await gPages(j.access_token, "subscriptions", { part: "snippet", mine: "true", order: "alphabetical" }, 8, s => {
+        const c = s.snippet?.resourceId?.channelId; if (/^UC[\w-]{22}$/.test(c || "")) subs.push({ id: c, n: String(s.snippet.title || "").slice(0, 60) }); }); }
+      catch (e) { missed.push("subscriptions (" + e.message + ")"); }
+      try { await gPages(j.access_token, "videos", { part: VPARTS, myRating: "like" }, 4, v => { const i = ytItem(v); if (i) liked.push(i); }); }
+      catch (e) { missed.push("liked videos (" + e.message + ")"); }
+      return gRes({ subs, liked, missed });
+    }
+    return gRes({ error: "not found" }, 404);
+  } catch (e) { return gRes({ error: "Google couldn't be reached. Try again." }, 502); }
 }

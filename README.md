@@ -215,6 +215,7 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 - **YouTube Music tab.** A music home with the same sidebar and background as the rest of PureTube; Music home, Explore, Library and New playlist are buttons at the top (playlists live in Library): search box, mood chips (Podcasts, Relax, Sleep, Energize and more), **Song mixes** in columns and an **Albums for you** carousel (full-album videos). Songs play in the same player as every video, and the next one starts when one ends.
 - **First visit.** Before any search, watch, like, subscription or sync sign-in, Home shows "Try searching to get started" with a **Sign in** button (your sync passcode).
 - **Music player.** Songs open a player with Up next, Lyrics (captions switch, the uploader's description and a web search link; there is no lyrics database), and Related tabs, a bottom control bar, playlists and Liked Music.
+- **Google sign-in (optional).** Sync & data has a code-based Google sign-in that copies subscriptions and liked videos (view-only). Needs the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets: see `GOOGLE-SIGN-IN-SETUP.md`.
 - **Hover preview.** Resting the mouse on a video plays a muted preview with sound and caption buttons. Off for touch screens and reduced motion.
 - **Watch later, Liked videos and Watch history.** Playlist pages with Play all and Shuffle; history grouped by day with search, clear and pause (pause is per device).
 
