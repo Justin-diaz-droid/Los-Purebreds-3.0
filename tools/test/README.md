@@ -16,3 +16,5 @@ Two more scripts run the **real** login rules or a single feature (they need the
     python3 tools/test/puretube.py # welcome screen, hover preview, Watch later / Liked / History, music home (pretend videos)
 
 `node tools/test/google.mjs` checks the Google sign-in routes against a pretend Google.
+
+`python3 tools/test/zoom.py` checks drawing-board zoom and pinch.

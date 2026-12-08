@@ -5925,8 +5925,13 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
 #dsize{width:110px;accent-color:var(--accent)}
 #dsz{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--bar-text,var(--muted))}
 #dwho{margin-left:auto;font-size:12px;color:var(--bar-text,var(--muted));min-height:16px}
-#dwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden}
-#dstage{position:relative}
+#dwrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;touch-action:none}
+#dstage{position:relative;flex:none;transform-origin:0 0}
+#dstage .dcur{transform:translate(-50%,-50%) scale(var(--dz-inv,1))}
+#dloupe{transform:scale(var(--dz-inv,1));transform-origin:0 0}
+#dzoom{position:absolute;right:14px;bottom:14px;z-index:8;border:1px solid var(--line);border-radius:999px;background:var(--side,#222);color:var(--text);padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#dzoom[hidden]{display:none}
+#dwrap.dpan,#dwrap.dpan #dcv{cursor:grab !important}
 #dcv{background:#fff;border-radius:var(--r,16px);box-shadow:0 8px 30px rgba(0,0,0,.35);touch-action:none;cursor:crosshair;display:block;width:100%;height:100%}
 #dcur{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:var(--r,16px)}
 #dsel{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:var(--r,16px)}
@@ -6019,7 +6024,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       <span id="dwho"></span>
     </div>
     <div id="dinvp"></div>
-    <div id="dwrap"><div id="dstage"><canvas id="dcv" width="${W}" height="${H}"></canvas><canvas id="dsel" width="${W}" height="${H}"></canvas><div id="dcur"></div><div id="dloupe"><i></i><b></b></div></div></div>`;
+    <div id="dwrap"><div id="dstage"><canvas id="dcv" width="${W}" height="${H}"></canvas><canvas id="dsel" width="${W}" height="${H}"></canvas><div id="dcur"></div><div id="dloupe"><i></i><b></b></div></div><button type="button" id="dzoom" title="Back to the whole board" hidden></button></div>`;
   $$("box").after(board);
   const cv = $$("dcv"), stage = $$("dstage"), ov = $$("dsel"), ox = ov.getContext("2d");
   let cx = cv.getContext("2d");
@@ -6765,7 +6770,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   function topText(x, y){ const tol = 6 * unit(); for(let i = S.strokes.length - 1; i >= 0; i--){ const s = S.strokes[i]; if(s.t === "tx" && hitStroke(s, x, y, tol)) return s; } return null; }
   function sizeEd(){
     if(!ed) return;
-    const k = stage.getBoundingClientRect().width / W || 1, fs = ed.fs * k, el = ed.el;
+    const k = stage.offsetWidth / W || 1, fs = ed.fs * k, el = ed.el;
     el.style.fontSize = fs + "px"; el.style.fontWeight = ed.bd ? "700" : "400"; el.style.color = ed.c;
     const lines = el.value.split("\n"); mcx.font = (ed.bd ? "bold " : "") + fs + "px " + TXF;
     let w = 0; lines.forEach(l => { w = Math.max(w, mcx.measureText(l || " ").width); });
@@ -6780,7 +6785,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(ed.r) el.style.transform = "translate(-50%,-50%) rotate(" + ed.r + "rad)";
     stage.appendChild(el);
     if(ex) redraw();
-    sizeEd(); el.focus();
+    sizeEd(); el.focus({ preventScroll: true });
     el.addEventListener("input", sizeEd);
     el.addEventListener("keydown", ev => {
       ev.stopPropagation();
@@ -6873,7 +6878,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(tool === "lasso") hoverCursor(e);
     if(tool === "pick"){
       const r = cv.getBoundingClientRect(), hex = sample(hx, hy), lp = $$("dloupe");
-      lp.style.display = "flex"; lp.style.left = (e.clientX - r.left + 16) + "px"; lp.style.top = (e.clientY - r.top - 40) + "px";
+      lp.style.display = "flex"; lp.style.left = ((e.clientX - r.left + 16) / zoom) + "px"; lp.style.top = ((e.clientY - r.top - 40) / zoom) + "px";
       lp.firstChild.style.background = hex; lp.lastChild.textContent = hex.toUpperCase();
     }
     if(shp){
@@ -7318,12 +7323,106 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     applyX(S, o.del, adds, uid, usr); sendOps(o.del, adds); pushOp(adds.map(a => a.id), olds);
   }
 
+  /* ---------- zoom and pan: pinch, mouse wheel, trackpad. Only my view changes; the drawing itself is untouched ---------- */
+  var zoom = 1, panX = 0, panY = 0;
+  const ZMAX = 8, wrapEl = $$("dwrap"), zbtn = $$("dzoom");
+  function place(){
+    if(zoom <= 1.001){ zoom = 1; panX = panY = 0; }
+    else{
+      const w = wrapEl.getBoundingClientRect(), r = stage.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(stage).transform);
+      const bx = r.left - m.e - w.left, by = r.top - m.f - w.top, pad = 12;
+      const keepIn = (p, base, size, room) => size <= room - pad * 2 ? (room - size) / 2 - base : Math.min(pad - base, Math.max(room - pad - size - base, p));
+      panX = keepIn(panX, bx, stage.offsetWidth * zoom, w.width); panY = keepIn(panY, by, stage.offsetHeight * zoom, w.height);
+    }
+    stage.style.transform = zoom === 1 ? "" : "translate(" + panX + "px," + panY + "px) scale(" + zoom + ")";
+    stage.style.setProperty("--dz-inv", 1 / zoom);
+    zbtn.hidden = zoom === 1; zbtn.textContent = Math.round(zoom * 100) + "% · Reset";
+    wrapEl.scrollLeft = wrapEl.scrollTop = 0;
+    if(sel || lz) drawOv();
+  }
+  /* zoom so that the spot at (fx, fy) on screen stays under (tx, ty) */
+  function zoomAt(factor, fx, fy, tx = fx, ty = fy){
+    const z = Math.min(ZMAX, Math.max(1, zoom * factor)), r = stage.getBoundingClientRect(), bx = r.left - panX, by = r.top - panY, k = z / zoom;
+    panX = tx - bx - (fx - r.left) * k; panY = ty - by - (fy - r.top) * k; zoom = z; place();
+  }
+  zbtn.onclick = () => { zoom = 1; place(); };
+  wrapEl.addEventListener("wheel", e => {
+    e.preventDefault(); if(cur || shp || lz) return;
+    const max = e.ctrlKey ? 25 : 100, dy = Math.max(-max, Math.min(max, e.deltaY * (e.deltaMode === 1 ? 16 : 1)));
+    zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+  }, { passive: false });
+
+  const fingers = new Map();      // touches on the board
+  let gesture = false, two = null, drag = null, held = null, began = 0, redoWas = [], spaceDown = false;
+  const spread = () => { const [a, b] = [...fingers.values()]; return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  /* a second finger means "pinch", so take back whatever the first finger had just started */
+  function dropAction(){
+    held = null; tx0 = null;
+    if(lz) lzCancel();
+    else if(shp){ shp = null; base = null; redraw(); S.redoS = redoWas; }
+    else if(cur){
+      if(Date.now() - began < 500){ clearTimeout(flushT); flushT = 0; pend = []; sendD({ k: "u", s: cur.id }); S.mine = S.mine.filter(id => id !== cur.id); rm(S, cur.id); cur = null; S.redoS = redoWas; }
+      else end();
+    }
+    updBtns();
+  }
+  wrapEl.addEventListener("pointerdown", e => {
+    if(e.target === zbtn) return;
+    if(e.pointerType === "touch"){
+      if(e.isPrimary) { fingers.clear(); gesture = false; }
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(fingers.size >= 2){
+        e.stopPropagation(); e.preventDefault();
+        if(!gesture){ gesture = true; dropAction(); }
+        if(fingers.size === 2) two = spread();
+        return;
+      }
+      began = Date.now(); redoWas = S.redoS.slice();
+      if(e.target === cv && (tool === "fill" || tool === "pick")){ held = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.stopPropagation(); e.preventDefault(); }   // wait: it may be a pinch
+      return;
+    }
+    if(e.button === 1 || (e.button === 0 && spaceDown)){ e.stopPropagation(); e.preventDefault(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try{ wrapEl.setPointerCapture(e.pointerId); }catch(x){} }
+  }, true);
+  wrapEl.addEventListener("pointermove", e => {
+    if(drag && e.pointerId === drag.id){ e.stopPropagation(); panX += e.clientX - drag.x; panY += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; place(); return; }
+    const f = fingers.get(e.pointerId); if(!f) return;
+    f.x = e.clientX; f.y = e.clientY;
+    if(!gesture) return;
+    e.stopPropagation(); e.preventDefault();
+    if(fingers.size >= 2 && two){ const n = spread(); zoomAt(n.d / two.d, two.x, two.y, n.x, n.y); two = n; }
+  }, true);
+  const lift = e => {
+    if(drag && e.pointerId === drag.id){ drag = null; e.stopPropagation(); return; }
+    if(!fingers.delete(e.pointerId)) return;
+    if(gesture){ e.stopPropagation(); two = fingers.size >= 2 ? spread() : null; return; }
+    if(held && held.id === e.pointerId){
+      const h = held; held = null;
+      if(e.type === "pointerup" && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 12) cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: h.x, clientY: h.y, button: 0, pointerType: "mouse" }));
+    }
+  };
+  wrapEl.addEventListener("pointerup", lift, true);
+  wrapEl.addEventListener("pointercancel", lift, true);
+  wrapEl.addEventListener("mousedown", e => { if(e.button === 1) e.preventDefault(); });      // no autoscroll circle
+  /* Safari on a Mac reports a trackpad pinch as "gesture" events */
+  let pinchScale = 1;
+  wrapEl.addEventListener("gesturestart", e => { e.preventDefault(); pinchScale = 1; });
+  wrapEl.addEventListener("gesturechange", e => { e.preventDefault(); if(fingers.size) return; zoomAt(e.scale / pinchScale, e.clientX, e.clientY); pinchScale = e.scale; });
+  /* hold Space and drag to move around */
+  const spaceSet = on => { spaceDown = on; wrapEl.classList.toggle("dpan", on); };
+  document.addEventListener("keydown", e => {
+    if(e.code !== "Space" || zoom === 1 || !document.body.classList.contains("in-draw") || /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName) || e.target.isContentEditable) return;
+    e.preventDefault(); spaceSet(true);
+  });
+  document.addEventListener("keyup", e => { if(e.code === "Space") spaceSet(false); });
+  window.addEventListener("blur", () => spaceSet(false));
+
   /* ---------- fit the canvas to the pane (16:9) ---------- */
   function fit(){
     const wrap = $$("dwrap"), aw = wrap.clientWidth - 24, ah = wrap.clientHeight - 24;
     if(aw <= 0 || ah <= 0) return;
     const w = Math.max(120, Math.min(aw, ah * W / H));
     stage.style.width = w + "px"; stage.style.height = (w * H / W) + "px";
+    place();
     if(sel || lz) drawOv();
     if(ed) sizeEd();
   }

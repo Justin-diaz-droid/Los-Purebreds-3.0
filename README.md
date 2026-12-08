@@ -431,3 +431,7 @@ The loading screen (progress bar while signing in) has a **Skip loading** button
 ## Saving the chat history (freeze fix)
 
 `persist()` / `persistNow()` in `source/index.html` save the chat history to the browser. They used to drop one old message at a time and re-serialise the **whole** history after each one whenever it was over the cap (`HIST_CAP`, 2 million characters) or the browser's storage was full, so a big history froze the page for many seconds (about 17 s for 6,000 messages in testing), and it also saved after every single message. Now each message is serialised once, the messages to drop are chosen in one pass (public history first, then private chats, pinned last, newest always kept), a "storage full" answer drops about 6% at a time, and a burst of saves becomes one save (400 ms later, or right away when the page is hidden or closed). The test script checks that 6,000 messages save in well under 1.5 s.
+
+## Drawing board zoom
+
+Pinch on a touchscreen, or use the mouse wheel / trackpad, to zoom up to 800%. Move around with two fingers, a middle-button drag, or Space + drag. The Reset button (bottom right) shows the whole board again. Only your own view changes.
