@@ -336,6 +336,7 @@ export class Store extends DurableObject {
 // PureTube: search / play YouTube videos through Invidious, proxied by the edge.
 //   GET /api/yt/trending            -> { items: [...] }
 //   GET /api/yt/search?q=...        -> { items: [...] }
+//   GET /api/yt/music[?q=...]       -> { items: [...] }  popular music, or songs matching q
 //   GET /api/yt/video?id=...        -> { title, author, len, streams: [{itag,label}], related: [...] }
 //   GET /api/yt/stream?id=&itag=    -> the video bytes (Range supported), itag 18 = 360p, 22 = 720p
 //   GET /api/yt/thumb?id=...        -> the thumbnail image
@@ -461,10 +462,11 @@ async function ytPopular(env, category, depth = 0) {
   }
   return [];
 }
-async function ytSearch(env, q, page) {
+async function ytSearch(env, q, page, category) {
   let token = "", j;
   for (let i = 1; i <= page; i++) {
     const p = { part: "snippet", type: "video", maxResults: "50", regionCode: "US", safeSearch: "strict", q };
+    if (category) p.videoCategoryId = category;
     if (token) p.pageToken = token;
     j = await ytOfficialGet(env, "search", p, 21600000);
     token = j.nextPageToken; if (i < page && !token) return [];
@@ -589,6 +591,22 @@ async function ytApi(request, url, env) {
     const log = [why], j = await ytJson(env, "/api/v1/search?type=video&q=" + encodeURIComponent(q) + "&page=" + page, 7000, log);
     if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
+  }
+  if (op === "music") {                         // YouTube Music tab: popular music with no q, or songs matching q
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
+    const page = Math.min(20, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1));
+    let why = "YouTube: no YT_API_KEY secret on the Worker";
+    if (env.YT_API_KEY) {
+      try {
+        if (!q) return ytJsonRes({ items: await ytPopular(env, "10", Math.min(page - 1, 3)) }, 200, { "cache-control": "public, max-age=300" });
+        return ytJsonRes({ items: await ytSearch(env, q, Math.min(page, 5), "10") });     // music category only
+      } catch (e) { why = String(e.message); }
+    }
+    const log = [why];
+    // Invidious has a music chart; for typed searches "official audio" steers results to the song uploads YouTube Music uses
+    const j = await ytJson(env, q ? "/api/v1/search?type=video&q=" + encodeURIComponent(q + " official audio") + "&page=" + page : "/api/v1/trending?type=music&region=US", 7000, log);
+    if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
+    return ytJsonRes({ items: j.filter(v => v && (!v.type || v.type === "video")).map(ytVid).filter(Boolean).slice(0, 36) }, 200, q ? {} : { "cache-control": "public, max-age=300" });
   }
   if (op === "video") {
     if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);

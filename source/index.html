@@ -3847,15 +3847,27 @@ label.plus.open{transform:rotate(45deg)}
   // the person picked, so they just join again with the same name + password. Requests expire after 14 days. Owners and mods keep a copy (pb_pend) so a new host can carry on.
   const PEND_MAX=50, PEND_TTL=14*86400000;
   const pendOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&typeof e.v==="string"&&HEX.test(e.v)&&+e.ts>0&&Date.now()-e.ts<PEND_TTL;
-  const pendClean=a=>(Array.isArray(a)?a:[]).filter(pendOk).map(e=>({n:String(e.n),d:String(e.d||e.n).slice(0,12),v:e.v,ts:+e.ts})).slice(0,PEND_MAX);
+  const pendClean=a=>(Array.isArray(a)?a:[]).filter(pendOk).map(e=>({n:String(e.n),d:String(e.d||e.n).slice(0,12),v:e.v,ts:+e.ts,m:String(e.m||"").replace(/[\u0000-\u001f<>]/g," ").slice(0,140)})).slice(0,PEND_MAX);
   let pend=[]; try{ pend=pendClean(JSON.parse(load("pb_pend","[]"))); }catch(e){ pend=[]; }
   const savePend=()=>save("pb_pend",JSON.stringify(pend));
   const pendFor=l=>pend.find(e=>e.n===l);
-  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); const m={t:"PN",i:newId(),list:pend}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners + mods only, never broadcast
+  /* invites (like adding someone in Google Docs' Share box): an invited name needs no approval, the first time it joins it creates its account. Kept by the host and by owners/mods. */
+  const INV_MAX=100, INV_TTL=14*86400000, DEN_TTL=86400000;
+  const invOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&+e.ts>0&&Date.now()-e.ts<INV_TTL;
+  const invClean=a=>(Array.isArray(a)?a:[]).filter(invOk).map(e=>({n:String(e.n).toLowerCase(),d:String(e.d||e.n).slice(0,12),ts:+e.ts})).slice(0,INV_MAX);
+  let inv=[]; try{ inv=invClean(JSON.parse(load("pb_inv","[]"))); }catch(e){ inv=[]; }
+  const saveInv=()=>save("pb_inv",JSON.stringify(inv));
+  const invFor=l=>inv.find(e=>e.n===l);
+  /* declined requests: the same name + password is told "declined" (not asked again every few seconds) for a day */
+  let den=[]; try{ den=(JSON.parse(load("pb_den","[]"))||[]).filter(e=>e&&typeof e.n==="string"&&typeof e.v==="string"&&Date.now()-(+e.ts||0)<DEN_TTL).slice(0,200); }catch(e){ den=[]; }
+  const saveDen=()=>save("pb_den",JSON.stringify(den));
+  const denFor=(l,v)=>den.find(e=>e.n===l&&e.v===v&&Date.now()-e.ts<DEN_TTL);
+  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); inv=invClean(inv); const m={t:"PN",i:newId(),list:pend,inv}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners + mods only, never broadcast
   function dropPend(l){ const n=pend.length; pend=pend.filter(e=>e.n!==l); if(pend.length!==n){ savePend(); return true; } return false; }
-  function addPend(l,shown,v){
-    pend=pendClean(pend); pend.push({n:l,d:String(shown||l).trim().slice(0,12),v,ts:Date.now()}); savePend(); pushPend();
-    const t="📝 "+String(shown||l).trim().slice(0,12)+" wants to create an account. Open the Owner panel to approve or deny it.";
+  function addPend(l,shown,v,note){
+    const nt=String(note||"").replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,140);
+    pend=pendClean(pend); pend.push({n:l,d:String(shown||l).trim().slice(0,12),v,ts:Date.now(),m:nt}); savePend(); pushPend();
+    const t="🔑 "+String(shown||l).trim().slice(0,12)+" is requesting access"+(nt?': "'+nt+'"':"")+". Open the Owner panel to approve or deny.";
     conns.forEach(c=>{ if(isStaffConn(c)){ try{ c.send({t:"E",i:newId(),msg:t}); }catch(e){} } });
     if(staffNow()){ try{ sys(t); }catch(e){} }
   }
@@ -3863,9 +3875,38 @@ label.plus.open{transform:rotate(45deg)}
     const e=pendFor(l); if(!e) return say("That request is already gone.");
     if(own(reg.acc,l)){ dropPend(l); pushPend(); return say('"'+e.d+'" already has an account.'); }
     if(reg.bans.includes(l)){ dropPend(l); pushPend(); return say('"'+e.d+'" is banned, so the request was removed.'); }
-    reg.acc[l]=e.v; logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
+    reg.acc[l]=e.v; if(accLog.some(x=>x&&x.n===l)){ dropPend(l); pushPend(); } else logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
   }
-  function pendDeny(l,say){ const e=pendFor(l); if(!e) return say("That request is already gone."); dropPend(l); pushPend(); say('Denied "'+e.d+'". The name is free again.'); }
+  // A person who ALREADY had an account can end up in the pending list when the host's registry is missing it (new host, cleared browser data, older copy).
+  // Owners and mods keep their own synced copy of the registry (reg.acc), so when a request's name AND password verifier are exactly what that copy holds,
+  // it is a returning member, not a stranger: approve it automatically. Nothing the joiner sends is trusted for this; only the staff member's own copy counts.
+  const autoDone=new Set();
+  function autoReturning(){
+    if(isHost&&!staffNow()) return;
+    pend.forEach(e=>{
+      const k=e.n+":"+e.v; if(autoDone.has(k)) return;
+      if(own(reg.acc,e.n)===e.v&&!reg.bans.includes(e.n)){ autoDone.add(k); if(autoDone.size>200) autoDone.clear(); try{ if(adminMode) adminDo({a:"pendok",name:e.n}); else modDo({a:"pendok",name:e.n}); }catch(x){} }
+    });
+  }
+  function pendDeny(l,say){ const e=pendFor(l); if(!e) return say("That request is already gone."); den=den.filter(x=>x.n!==l); den.push({n:l,v:e.v,ts:Date.now()}); if(den.length>200) den=den.slice(-200); saveDen(); dropPend(l); pushPend(); say('Declined "'+e.d+'". They are told their request was declined.'); }
+  function invAdd(names,say){
+    if(!isHost) return;
+    const list=(Array.isArray(names)?names:String(names||"").split(/[,\n]+/)).map(x=>String(x).trim().slice(0,12)).filter(Boolean).slice(0,20);
+    if(!list.length) return say("Type at least one name to invite.");
+    const done=[], skip=[];
+    list.forEach(nm=>{
+      const l=low(nm);
+      if(own(reg.acc,l)){ skip.push(nm+" (already has an account)"); return; }
+      if(reg.bans.includes(l)){ skip.push(nm+" (banned)"); return; }
+      if(pendFor(l)){ pendApprove(l,()=>{}); done.push(nm+" (their request was approved)"); return; }
+      den=den.filter(e=>e.n!==l); saveDen();
+      if(!invFor(l)){ if(inv.length>=INV_MAX){ skip.push(nm+" (invite list is full)"); return; } inv.push({n:l,d:nm,ts:Date.now()}); }
+      done.push(nm);
+    });
+    saveInv(); pushPend();
+    say((done.length?"✉️ Invited: "+done.join(", ")+". They can join with a new password and need no approval. ":"")+(skip.length?"Skipped: "+skip.join(", ")+".":""));
+  }
+  function invRemove(l,say){ const n=inv.length; inv=inv.filter(e=>e.n!==l); if(inv.length!==n){ saveInv(); pushPend(); say("Invite removed."); } }
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
   // Accounts that existed before the tracker (no creation date known) get an entry too, so every account can be tracked, not just new ones.
@@ -3892,7 +3933,7 @@ label.plus.open{transform:rotate(45deg)}
   const _addConn=addConn;
   addConn=function(c){
     const os=c.send.bind(c);
-    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); d.s=myPwSaved?1:0; if(adminMode) d.k=ADMIN_KEY; } return os(d); };
+    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); d.s=myPwSaved?1:0; try{ d.m=String(($("g-msg")||{}).value||"").trim().slice(0,140); }catch(e){} if(adminMode) d.k=ADMIN_KEY; } return os(d); };
     _addConn(c);
   };
 
@@ -3928,10 +3969,14 @@ label.plus.open{transform:rotate(45deg)}
     const v=own(reg.acc,l); if(v&&hVer(String(hh||""))!==v) return "password";
     if(!v){                                     // no password on this name yet: they must create one now
       if(!HEX.test(String(hh||""))) return "setpw";
-      const pv=hVer(String(hh)), pe=pendFor(l);        // a new account is never created here: an owner has to approve it
+      const pv=hVer(String(hh)), pe=pendFor(l);        // a new account is only created here for an invited name: otherwise an owner has to approve the request
       if(pe) return pe.v===pv?"pending":"pendtaken";
-      if(pend.length>=PEND_MAX) return "pendfull";
-      addPend(l,nm,pv); return "pending";
+      if(denFor(l,pv)) return "denied";
+      if(invFor(l)){ inv=inv.filter(e=>e.n!==l); saveInv(); reg.acc[l]=pv; logAcc(l,nm); commit(); pushPend(); }     // invited: no approval needed, carry on to the ID step below
+      else{
+        if(pend.length>=PEND_MAX) return "pendfull";
+        addPend(l,nm,pv,conn.note); return "pending";
+      }
     }
     const av=own(reg.aid,l);
     if(!av || aidHash(normAid(conn.xid))!==av){
@@ -4008,6 +4053,8 @@ label.plus.open{transform:rotate(45deg)}
       if(m.u===uid) applyRename(nn); else { const c=conn(m.u); c.allow=nl; c.send({t:"Z",i:newId(),n:nn}); }
       say(old+" is now "+nn+".");
     }
+    else if(m.a==="invite") invAdd(m.names,say);
+    else if(m.a==="uninvite") invRemove(low(m.name),say);
     else if(m.a==="pendok") pendApprove(low(m.name),say);
     else if(m.a==="penddeny") pendDeny(low(m.name),say);
     else if(m.a==="resetaid"){
@@ -4117,6 +4164,8 @@ label.plus.open{transform:rotate(45deg)}
     const name=f.conn?f.conn.userName:usr;
     if(f.conn&&(!f.conn.ok2||f.conn.denied)) return;
     if(!reg.mods.includes(low(name))){ if(m.a==="ce"&&m.op==="del") return ceOp(m,f,false,say,name); return say("You're not a moderator."); }   // ex-mods can still remove stickers they made
+    if(m.a==="invite") return invAdd(m.names,say);
+    if(m.a==="uninvite") return invRemove(low(m.name),say);
     if(m.a==="pendok") return pendApprove(low(m.name),say);
     if(m.a==="penddeny") return pendDeny(low(m.name),say);
     if(m.a==="announce"){
@@ -4412,7 +4461,7 @@ label.plus.open{transform:rotate(45deg)}
         const nm=String(d.u||"").slice(0,12), first=!from.ok2;
         const changed=first||(from.userName&&low(nm)!==low(from.userName));
         if(d.k===ADMIN_KEY) from.admin=true;
-        if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s;
+        if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s; if(typeof d.m==="string") from.note=d.m.slice(0,140);
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
         if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); pushPend(from); }
         else if(reg.mods.includes(low(nm))) pushPend(from); }
@@ -4454,11 +4503,12 @@ label.plus.open{transform:rotate(45deg)}
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
       if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
-      if(d.t==="PN"){ if(staffNow()&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); try{ window.__pbPendRefresh(); }catch(e){} } return; }
+      if(d.t==="PN"){ if(staffNow()&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); if(Array.isArray(d.inv)){ inv=invClean(d.inv); saveInv(); } try{ window.__pbPendRefresh(); }catch(e){} autoReturning(); } return; }
       if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
-        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":why==="pending"?"Your new account is waiting for an owner to approve it. Once they do, join again with the same name and password.":why==="pendtaken"?"Someone already asked for an account with that name and it is waiting for an owner. Pick a different name.":why==="pendfull"?"Too many account requests are waiting right now. Ask an owner to clear them, then try again.":"That name is protected — enter its password."); return;
+        if(why==="pending") waitStart(); else waitStop(true);
+        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":why==="pending"?"":why==="denied"?"An owner declined your request. Pick a different name, or ask them directly.":why==="pendtaken"?"Someone already asked for an account with that name and it is waiting for an owner. Pick a different name.":why==="pendfull"?"Too many account requests are waiting right now. Ask an owner to clear them, then try again.":"That name is protected — enter its password."); return;
       }
       if(d.t==="Z"){ if(typeof d.n==="string") applyRename(d.n); return; }
       if(d.t==="E"){ note(String(d.msg||"").slice(0,200)); sys(String(d.msg||"").slice(0,200)); return; }
@@ -4552,6 +4602,33 @@ label.plus.open{transform:rotate(45deg)}
   const lab=document.createElement("label"); lab.className="fld";
   lab.innerHTML='<span>Password <i style="text-transform:none;font-weight:400;opacity:.7">(required — a new name uses it to create its password)</i></span><input id="g-pw" type="password" autocomplete="current-password" placeholder="At least 4 characters">';
   $("gerr").before(lab);
+  { const ml=document.createElement("label"); ml.className="fld";
+    ml.innerHTML='<span>Message to the owner <i style="text-transform:none;font-weight:400;opacity:.7">(optional, only for a new name)</i></span><input id="g-msg" type="text" maxlength="140" autocomplete="off" placeholder="Who are you? (like asking for access)">';
+    $("gerr").before(ml); $("g-msg").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); }); }
+  /* "You need access" screen: the request is sent once; this page checks again every few seconds and lets the person in as soon as an owner approves */
+  const wcard=document.createElement("div"); wcard.id="g-wait"; wcard.hidden=true;
+  wcard.innerHTML='<b>🔒 Request sent</b><span id="gw-t"></span><button type="button" id="gw-x">Cancel request</button>';
+  $("gerr").after(wcard);
+  { const wc=document.createElement("style");
+    wc.textContent="#g-wait{margin:10px 0 2px;padding:12px 14px;border:1px solid var(--line,#444);border-radius:12px;background:var(--row,#2a2a2a);color:var(--text,#fff);display:flex;flex-direction:column;gap:6px;font-size:13px}#g-wait[hidden]{display:none}#g-wait b{font-size:14px}#g-wait span{color:var(--muted,#aaa);line-height:1.35}#g-wait button{align-self:flex-start;border:0;background:none;color:var(--accent,#0a84ff);font-weight:700;cursor:pointer;padding:2px 0;font-size:13px}";
+    document.head.appendChild(wc); }
+  const wait={on:false,n:0,t:0};
+  function waitStop(clearPw){ const was=wait.on; wait.on=false; wait.n=0; clearTimeout(wait.t); wcard.hidden=true; if(clearPw&&was){ try{ save("pb_pwh",""); }catch(e){} } }   // only forget the password if we were the ones who saved it for the retries
+  function waitStart(){
+    wait.on=true; wcard.hidden=false; try{ save("pb_pwh",myPwH||""); }catch(e){}       // so the automatic retries use the password that was typed
+    const tx=$("gw-t");
+    if(++wait.n>150){ wait.on=false; tx.textContent="Still no answer. Press Continue to check again."; return; }
+    tx.textContent="Waiting for an owner to approve “"+usr+"”. You will be let in automatically, so keep this page open.";
+    clearTimeout(wait.t);
+    const tick=()=>{
+      if(!wait.on) return;
+      if($("gate").style.display==="none"){ waitStop(false); return; }                // we got in
+      if(window.__entering||document.hidden){ wait.t=setTimeout(tick,4000); return; }
+      $("g-go").click();
+    };
+    wait.t=setTimeout(tick,8000);
+  }
+  $("gw-x").onclick=()=>waitStop(true);
   /* (no Account ID box: logging in only takes the name + password) */
   $("g-pw").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
 
@@ -5081,23 +5158,55 @@ label.plus.open{transform:rotate(45deg)}
         rb.onclick=()=>{ const n=prompt("Whose Account ID should be reset? Type the account name.\nThey get a new ID the next time they log in with their password."); if(n&&n.trim()) adminDo({a:"resetaid",name:n.trim()}); }; ow.appendChild(rb); } }
   })();
 
-  /* ---- Owner + Mod panels: pending account requests ---- */
+  /* ---- Owner + Mod panels: access requests + invites (works like Google Docs' "request access" and Share box) ---- */
   (function(){
-    const secs=[$("amb"),$("mmb")].filter(Boolean).map(box=>{
-      const w=mk("div"), h=mk("h4","","📝 Pending accounts"), list=mk("div"); w.append(h,list); box.insertBefore(w,box.firstChild); return {h,list};
-    });
+    const css=document.createElement("style");
+    css.textContent=".acc-box{margin-bottom:12px}.acc-box h4{margin:0 0 6px}.acc-note{font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.35}"
+      +".acc-inv{display:flex;gap:6px;margin:0 0 10px}.acc-inv input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--input,var(--row));color:var(--text);font-size:13px;outline:none}.acc-inv input:focus{border-color:var(--accent)}"
+      +".acc-inv button,.acc-req button,.acc-bulk button,.acc-chip button{padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--row);color:var(--text);font-weight:700;font-size:12px;cursor:pointer}"
+      +".acc-inv button,.acc-req button.ok{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent}"
+      +".acc-req{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--row)}"
+      +".acc-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}"
+      +".acc-tx{flex:1;min-width:0}.acc-tx b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acc-tx small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}.acc-tx q{display:block;font-size:12.5px;margin-top:5px;line-height:1.35;word-break:break-word;quotes:\"“\" \"”\"}"
+      +".acc-act{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.acc-bulk{display:flex;gap:6px;margin:4px 0 8px;flex-wrap:wrap}"
+      +".acc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acc-chip{display:flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;background:var(--row)}.acc-chip button{padding:2px 8px;border:0;background:none;font-size:13px}";
+    document.head.appendChild(css);
+    const ago=ts=>{ const x=Math.max(1,Math.round((Date.now()-ts)/1000)); return x<60?"just now":x<3600?Math.floor(x/60)+" min ago":x<86400?Math.floor(x/3600)+" h ago":Math.floor(x/86400)+" d ago"; };
+    const hue=n=>{ let h=0; for(const c of n) h=(h*31+c.charCodeAt(0))%360; return "hsl("+h+" 55% 45%)"; };
     const act=m=>{ if(adminMode) adminDo(m); else modDo(m); };
+    const secs=[$("amb"),$("mmb")].filter(Boolean).map(box=>{
+      const w=mk("div","acc-box"), h=mk("h4","","🔑 Access requests"), nt=mk("div","acc-note","New members ask for access and you approve or decline, like requests in Google Docs. Invite a name first and it can join without asking."),
+        row=mk("div","acc-inv"), inp=mk("input"), go=mk("button","","Invite"), bulk=mk("div","acc-bulk"), list=mk("div"), chips=mk("div","acc-chips");
+      inp.type="text"; inp.placeholder="Invite names, separated by commas"; inp.maxLength=200; inp.autocomplete="off"; go.type="button";
+      const send=()=>{ const v=inp.value.trim(); if(!v) return; act({a:"invite",names:v.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean)}); inp.value=""; };
+      go.onclick=send; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
+      row.append(inp,go); w.append(h,nt,row,bulk,list,chips); box.insertBefore(w,box.firstChild); return {h,list,bulk,chips};
+    });
+    let sure=0;
     window.__pbPendRefresh=function(){
       if(!staffNow()&&!isHost) return;
-      pend=pendClean(pend);
-      secs.forEach(({h,list})=>{
-        h.textContent="📝 Pending accounts"+(pend.length?" ("+pend.length+")":"");
-        if(!pend.length){ list.replaceChildren(mk("div","none","No one is waiting for an account.")); return; }
-        list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
-          const r=mk("div","arow"); r.append(mk("span","an",e.d+" · "+new Date(e.ts).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})));
-          const ok=mk("button","","Approve"), no=mk("button","red","Deny"); ok.type=no.type="button";
+      pend=pendClean(pend); inv=invClean(inv);
+      secs.forEach(({h,list,bulk,chips})=>{
+        h.textContent="🔑 Access requests"+(pend.length?" ("+pend.length+")":"");
+        bulk.replaceChildren();
+        if(pend.length>1){
+          const a=mk("button","","Approve all"), d=mk("button","",sure?"Sure? Decline all":"Decline all"); a.type=d.type="button";
+          a.onclick=()=>pend.slice().forEach(e=>act({a:"pendok",name:e.n}));
+          d.onclick=()=>{ if(!sure){ sure=1; setTimeout(()=>{ sure=0; window.__pbPendRefresh(); },3000); window.__pbPendRefresh(); return; } sure=0; pend.slice().forEach(e=>act({a:"penddeny",name:e.n})); };
+          bulk.append(a,d);
+        }
+        if(!pend.length) list.replaceChildren(mk("div","none","No one is waiting for access."));
+        else list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
+          const r=mk("div","acc-req"), av=mk("div","acc-av",(e.d||"?").charAt(0).toUpperCase()), tx=mk("div","acc-tx");
+          av.style.background=hue(e.n);
+          tx.append(mk("b","",e.d),mk("small","","Requested access · "+ago(e.ts)));
+          if(e.m) tx.append(mk("q","",e.m));
+          const ok=mk("button","ok","Approve"), no=mk("button","","Decline"), ac=mk("div","acc-act"); ok.type=no.type="button";
           ok.onclick=()=>act({a:"pendok",name:e.n}); no.onclick=()=>act({a:"penddeny",name:e.n});
-          r.append(ok,no); return r;
+          ac.append(ok,no); tx.append(ac); r.append(av,tx); return r;
+        }));
+        chips.replaceChildren(...(inv.length?[mk("div","acc-note","Invited, not joined yet:")]:[]),...inv.map(e=>{
+          const c=mk("span","acc-chip",e.d), x=mk("button","","✕"); x.type="button"; x.title="Remove invite"; x.onclick=()=>act({a:"uninvite",name:e.n}); c.append(x); return c;
         }));
       });
     };
@@ -14776,6 +14885,8 @@ body.in-home #home{display:flex}
     if(v.live) th.appendChild(el("span", "ut-dur live", "LIVE")); else if(v.len) th.appendChild(el("span", "ut-dur", fmtLen(v.len)));
     const tx = el("div", "ut-tx"), info2 = el("div", "ut-info"); tx.append(el("div", "ut-ti", v.title), el("div", "ut-ch", v.author || ""), el("div", "ut-ch", fmtViews(v.views))); info2.append(el("span", "ut-av", (v.author || "?").trim().charAt(0).toUpperCase()), tx); c.append(th, info2);
     if(v.ch) c.dataset.ch = v.ch;
+    const at0 = v.len ? resumeAt(v.id) : 0; if(at0){ const p = el("i", "pt-prog"); p.style.width = Math.min(100, at0 / v.len * 100) + "%"; th.appendChild(p); }
+    if(hook.card) hook.card(c, v);
     if(v.ch) info2.querySelectorAll(".ut-av, .ut-ch:first-of-type, .ut-ti + .ut-ch").forEach(x => { x.classList.add("pt-link"); x.onclick = e => { if(!hook.channel) return; e.stopPropagation(); hook.channel(v.ch, v.author); }; });
     const go = () => open(v.id, v);
     c.onclick = go; c.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } };
@@ -14820,7 +14931,8 @@ body.in-home #home{display:flex}
     let d; try{ d = JSON.parse(e.data); }catch(x){ return; }
     const i = d && d.info; if(!i) return;
     if(i.duration > 0) emb.len = i.duration;
-    if(typeof i.playerState === "number") emb.state = i.playerState;
+    if(typeof i.playerState === "number"){ const was = emb.state; emb.state = i.playerState; if(i.playerState === 0 && was !== 0 && hook.ended) hook.ended(emb.id); }
+    if(typeof i.muted === "boolean") emb.muted = i.muted;
     if(typeof i.currentTime === "number" && i.currentTime > 0){ emb.t = i.currentTime; savePos(emb.id, emb.t, emb.len); }
   });
   const embedSrc = (id, t) => "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(id) + "?autoplay=1&rel=0&enablejsapi=1" + (t ? "&start=" + Math.floor(t) : "");
@@ -14893,6 +15005,7 @@ body.in-home #home{display:flex}
     v.dataset.id = curId;
     v.onloadedmetadata = () => { clearTimeout(wait); const t = resumeAt(v.dataset.id); if(t && t < v.duration - 15) v.currentTime = t; };
     v.ontimeupdate = () => savePos(v.dataset.id, v.currentTime, v.duration);
+    v.onended = () => { if(v.isConnected && hook.ended) hook.ended(v.dataset.id); };
     v.onpause = () => { if(v.isConnected && v.readyState > 0) savePos(v.dataset.id, v.currentTime, v.duration, true); }; watchdog();
     v.onerror = () => {
       clearTimeout(wait); if(!v.isConnected) return;
@@ -14942,9 +15055,21 @@ body.in-home #home{display:flex}
     if(on && !grid.firstChild && hook.home) hook.home();
   }).observe(view);
 
+  /* one set of controls for both players (the video element and the embedded one) */
+  const media = () => pl.querySelector("video");
+  const send = (func, args) => { if(emb && emb.f.contentWindow) emb.f.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "*"); };
+  const ctl = {
+    get(){ const v = media(); if(v) return { t: v.currentTime || 0, len: v.duration || 0, playing: !v.paused && !v.ended, muted: v.muted };
+      return emb ? { t: emb.t || 0, len: emb.len || 0, playing: emb.state === 1 || emb.state === 3, muted: !!emb.muted } : null; },
+    play(){ const v = media(); if(v) v.play().catch(() => {}); else send("playVideo"); },
+    toggle(){ const s = ctl.get(); if(!s) return; if(!s.playing) return ctl.play(); const v = media(); if(v) v.pause(); else { send("pauseVideo"); emb.state = 2; } },
+    seek(t){ const v = media(); if(v) v.currentTime = t; else if(emb){ emb.t = t; send("seekTo", [t, true]); } },
+    mute(){ const v = media(); if(v) v.muted = !v.muted; else if(emb){ emb.muted = !emb.muted; send(emb.muted ? "mute" : "unMute"); } },
+  };
+
   /* what the library script (ptlib-js) builds on */
   window.__pt = { el, api, card, fill, msg, why, grid, trending: loadTrending, mode: () => mode, take: k => { mode = k; return ++tok; }, live: n => n === tok,
-    search: doSearch, open, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
+    search: doSearch, open, ctl, nextUp: v => { const floating = pl.parentNode === mbody; open(v.id, v); if(floating) float(); }, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
 })();
 </script>
 <style id="ptmini-css">
@@ -15085,6 +15210,9 @@ body.in-home #home{display:flex}
 #utview .pt-head .gm-sw,#utview .pt-head .gm-sw .gm-search{border-radius:999px !important}
 #utview #ut-ht{font-size:18px}
 #utview .pt-chips{display:flex;gap:10px;overflow-x:auto;width:100%;scrollbar-width:none}
+#utview .pt-msearch{display:flex;gap:8px;margin-bottom:10px;width:100%}
+#utview .pt-msearch input{flex:1;min-width:0;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--input,var(--row));color:var(--text);font-size:14px;font-family:inherit;outline:none}
+#utview .pt-msearch input:focus{border-color:var(--accent)}
 #utview .pt-chips .ut-btn{flex:none;border:0;border-radius:8px;font-size:13.5px}
 #utview .pt-chips .ut-btn.on{background:var(--text);color:#111}
 #utview .pt-row{grid-column:1/-1;border-top:3px solid var(--line);border-bottom:3px solid var(--line);padding:14px 0 16px;min-width:0}
@@ -15118,6 +15246,227 @@ body.in-home #home{display:flex}
   #utview .pt-tabs{flex-direction:row;width:auto;overflow-x:auto;padding:6px 10px}
 }
 </style>
+<style id="ptyt-css">
+/* PureTube: welcome box, hover preview, playlist and history pages, music home */
+#games #utview{position:relative}
+#games #utview .pt-find{flex:none;width:52px;height:36px;margin-left:-12px;display:grid;place-items:center;border:1px solid var(--line);border-radius:999px;background:var(--row);color:var(--text);cursor:pointer}
+#games #utview .pt-find svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+#games #utview .pt-signin{flex:none;border:1px solid var(--line);border-radius:999px;background:none;color:#3ea6ff;padding:8px 16px;font:700 13.5px/1.2 inherit;font-family:inherit;cursor:pointer;white-space:nowrap}
+#games #utview .pt-signin:hover{background:rgba(62,166,255,.18)}
+#games #utview .pt-signin[hidden],#games #utview .pt-signbox[hidden]{display:none}
+#games #utview .pt-signbox{display:none;order:2;border-top:1px solid var(--line);margin-top:8px;padding:12px;font-size:13px;line-height:1.45}
+#games #utview .pt-signbox p{margin:0 0 10px}
+@media(min-width:1100px) and (min-height:600px){#games #utview .pt-signbox{display:block;flex:none}}
+#utview.pt-in-empty .ut-sh,#utview.pt-in-list .ut-sh,#utview.pt-in-music .ut-sh{display:none}
+#utview .pt-welcome{grid-column:1/-1;justify-self:center;box-sizing:border-box;width:min(100%,700px);margin-top:6px;padding:26px 20px 18px;text-align:center;border:1px solid var(--line);border-radius:12px;background:var(--row);animation:pt-rise .35s ease both}
+#utview .pt-welcome h2{margin:0 0 14px;font:700 26px/1.2 Oswald,"Roboto Condensed","Arial Narrow",sans-serif}
+#utview .pt-welcome p{margin:0;color:var(--muted);font-size:14px}
+@keyframes pt-rise{from{opacity:0;transform:translateY(8px)}}
+
+/* thumbnails: how far you got, and the hover preview */
+#utview .pt-prog{position:absolute;left:0;bottom:0;height:4px;background:#ff2d45;z-index:1}
+#utview .ut-grid>.ut-card,#utview .pt-rel>.ut-card{transition:background-color .2s,box-shadow .2s}
+@media(hover:hover){#utview .ut-grid>.ut-card:hover,#utview .pt-rel>.ut-card:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 15%,transparent)}}
+#utview .pt-pv{position:absolute;inset:0;z-index:2;opacity:0;background:#000;transition:opacity .25s;pointer-events:none}
+#utview .pt-pv.on{opacity:1}
+#utview .pt-pv iframe{width:100%;height:100%;border:0;pointer-events:none}
+#games #utview .pt-pv button{position:absolute;right:8px;width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font:800 12px/1 sans-serif;cursor:pointer}
+#utview .pt-pv.on button{pointer-events:auto}
+#games #utview .pt-pv .pt-pvmute{top:8px}
+#games #utview .pt-pv .pt-pvcc{top:50px;opacity:.6}
+#games #utview .pt-pv .pt-pvcc.on{opacity:1}
+#utview .pt-pv svg{width:19px;height:19px;fill:currentColor}
+#utview .pt-pv svg .s{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#utview .pt-pvbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#ff2d45 var(--p,0%),rgba(255,255,255,.3) var(--p,0%))}
+#utview .pt-pv .ut-dur{bottom:12px}
+
+/* ⋮ menu */
+#games #utview .pt-dots,#games #utview .pt-x{flex:none;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);font-size:19px;cursor:pointer}
+#games #utview .pt-dots:hover{background:var(--row)}
+#utview .pt-menu{position:absolute;z-index:30;display:flex;flex-direction:column;min-width:210px;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--bg);box-shadow:0 10px 30px rgba(0,0,0,.45);animation:pt-rise .15s ease both}
+#utview .pt-menu .ut-btn{border:0;background:none;text-align:left;padding:10px 12px}
+#utview .pt-menu .ut-btn:hover{background:var(--row)}
+
+/* rows used by playlists and history */
+#utview #ut-home{container-type:inline-size}
+#utview .pt-line{display:flex;align-items:flex-start;gap:8px;padding:6px;border-radius:12px;transition:background .15s}
+#utview .pt-line:hover{background:var(--row)}
+#utview .pt-line>.ut-card{flex:1;min-width:0;flex-direction:row;gap:12px;align-items:flex-start}
+#utview .pt-line .ut-th{width:clamp(130px,30%,210px);flex:none;border-radius:9px}
+#utview .pt-line .ut-info{padding:0;flex:1;min-width:0}
+#utview .pt-line .ut-av{display:none}
+#utview .pt-num{align-self:center;width:20px;flex:none;text-align:center;font-size:12px;color:var(--muted)}
+
+#utview .pt-pl{grid-column:1/-1;display:flex;gap:18px;align-items:flex-start;min-width:0}
+#utview .pt-cover{position:sticky;top:0;isolation:isolate;overflow:hidden;flex:none;width:clamp(240px,32%,360px);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:22px;border-radius:16px;color:#fff;background:#222;animation:pt-rise .3s ease both}
+#utview .pt-tint{position:absolute;inset:-40px;z-index:-1;background-size:cover;background-position:center;filter:blur(38px) brightness(.6) saturate(1.5)}
+#utview .pt-cover>img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:8px}
+#utview .pt-cover h2{margin:0;font-size:26px;font-weight:800;color:#fff}
+#utview .pt-cover span{font-size:12.5px;opacity:.75}
+#utview .pt-coveracts{display:flex;gap:8px;margin-top:8px}
+#games #utview .pt-coveracts .ut-btn{flex:1;border:0;border-radius:999px;padding:11px}
+#games #utview .pt-coveracts .pt-playall{background:#fff;color:#0f0f0f}
+#games #utview .pt-coveracts .pt-shuffle{background:rgba(255,255,255,.18);color:#fff}
+#utview .pt-lines{flex:1;min-width:0}
+#utview .pt-lines .pt-chips{margin-bottom:8px}
+
+#utview .pt-hist{grid-column:1/-1;display:flex;gap:28px;align-items:flex-start;justify-content:center;min-width:0}
+#utview .pt-histmain{flex:1;min-width:0;max-width:860px}
+#utview .pt-histmain>h2{margin:4px 0 14px;font-size:30px;font-weight:800}
+#utview .pt-day{margin:22px 0 10px;font-size:18px;font-weight:800}
+#utview .pt-histmain .pt-row{border:0;padding:0 0 12px}
+#utview .pt-histtools{position:sticky;top:0;flex:none;width:250px;display:flex;flex-direction:column;gap:6px;padding-top:56px}
+#utview .pt-histtools input{padding:9px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--text);font:inherit;font-size:14px;outline:none}
+#utview .pt-histtools input:focus{border-bottom-color:var(--text)}
+#utview .pt-histtools .ut-btn{border:0;background:none;text-align:left;border-radius:999px}
+#utview .pt-histtools .ut-btn:hover{background:var(--row)}
+#utview .pt-histtools p{margin:4px 12px;font-size:12.5px;color:var(--muted)}
+#utview .pt-strip .ut-card{position:relative}
+#games #utview .pt-x{position:absolute;top:6px;right:6px;width:28px;height:28px;font-size:12px;background:rgba(0,0,0,.65);color:#fff;z-index:2}
+#utview .pt-lines .pt-chips .ut-btn.on,#utview .pt-hist .pt-chips .ut-btn.on{background:var(--text);color:var(--bg)}
+@container (max-width:720px){
+  #utview .pt-pl,#utview .pt-hist{flex-direction:column;align-items:stretch}
+  #utview .pt-cover{position:static;width:100%}
+  #utview .pt-cover>img{max-width:360px}
+  #utview .pt-histmain{max-width:none}
+  #utview .pt-histtools{position:static;order:-1;width:auto;padding-top:0}
+}
+
+/* music home */
+#games #utview.pt-in-music{--text:#fff;--muted:#aaa;--row:rgba(255,255,255,.09);--line:rgba(255,255,255,.16);--bg:#0f0f0f;color:#fff;background:radial-gradient(900px 420px at 12% 0,rgba(40,90,110,.42),transparent 70%),radial-gradient(700px 300px at 45% 0,rgba(95,50,50,.3),transparent 70%),#030303}
+#utview.pt-in-music .pt-head .gm-sw,#utview.pt-in-music .pt-find{visibility:hidden}
+#utview.pt-in-music .pt-brand,#utview.pt-in-music .pt-tabs .ut-btn,#utview.pt-in-music .pt-sub{color:#fff}
+#utview.pt-in-music .pt-bar{margin-bottom:30px;gap:26px}
+#utview.pt-in-music .pt-msearch{margin:0;max-width:520px}
+#games #utview.pt-in-music .pt-msearch input{padding:13px 16px;border:1px solid var(--line);border-radius:9px;background:var(--row);color:#fff}
+#games #utview.pt-in-music .pt-chips .ut-btn{background:var(--row);color:#fff;border:1px solid rgba(255,255,255,.08);padding:10px 15px;font-weight:500}
+#games #utview.pt-in-music .pt-chips .ut-btn.on{background:#fff;color:#030303}
+#utview .pt-shelf{grid-column:1/-1;min-width:0;margin-bottom:26px;animation:pt-rise .35s ease both}
+#utview .pt-shelfhead{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+#utview .pt-shelfhead h2{flex:1;margin:0;font-size:30px;font-weight:800;color:var(--text)}
+#utview .pt-face{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-size:24px;font-weight:800}
+#games #utview .pt-arrow{width:38px;height:38px;padding:0 0 3px;border:1px solid var(--line);border-radius:50%;background:none;color:var(--text);font-size:22px;line-height:1;cursor:pointer}
+#games #utview .pt-arrow:disabled{opacity:.3;cursor:default}
+#utview .pt-mixes{display:grid;grid-auto-flow:column;grid-template-rows:repeat(4,auto);grid-auto-columns:calc((100% - 32px)/3);gap:8px 16px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}
+#utview .pt-mixes .ut-card{flex-direction:row;align-items:center;gap:14px;padding:5px;border-radius:8px;scroll-snap-align:start;min-width:0}
+#utview .pt-mixes .ut-card:hover{background:var(--row)}
+#utview .pt-mixes .ut-th{width:52px;height:52px;aspect-ratio:1;flex:none;border-radius:5px}
+#utview .pt-mixes .ut-info{padding:0;flex:1;min-width:0}
+#utview .pt-mixes .ut-ti,#utview .pt-mixes .ut-ch{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#utview .pt-mixes .ut-av,#utview .pt-mixes .ut-dur,#utview .pt-albums .ut-av,#utview .pt-albums .ut-dur{display:none}
+#utview .pt-albums{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(140px,calc((100% - 80px)/6),200px);gap:16px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory}
+#utview .pt-albums .ut-card{scroll-snap-align:start;min-width:0}
+#utview .pt-albums .ut-th{aspect-ratio:1;border-radius:8px;transition:filter .2s}
+#utview .pt-albums .ut-card:hover .ut-th{filter:brightness(1.18)}
+@container (max-width:820px){#utview .pt-mixes{grid-auto-columns:calc((100% - 16px)/2)}}
+@container (max-width:520px){#utview .pt-mixes{grid-auto-columns:90%}#utview .pt-shelfhead h2{font-size:22px}}
+@media(max-width:700px){#games #utview .pt-head .pt-find{display:none}#games #utview .pt-head .gm-sw{order:0;flex:1 1 0;min-width:0;width:auto;margin:0}#games #utview .pt-head .pt-signin{order:1;padding:6px 10px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){#utview .pt-welcome,#utview .pt-shelf,#utview .pt-cover,#utview .pt-menu{animation:none}#utview .pt-pv,#utview .ut-card{transition:none}}
+</style>
+<style id="ptmusic-css">
+/* PureTube icons (drawn for this site), music rail, music player */
+#utview .pt-tabs .ut-btn::before,#utview .pt-ic{content:"";display:inline-block;flex:none;width:21px;height:21px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#games #utview .pt-tabs .ut-btn::before{content:"";width:21px;height:21px}
+#utview .pt-ic-foryou,#utview .pt-tabs .ut-btn[data-k=foryou]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2011%2012%204l8%207v9h-5v-6H9v6H4z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-shorts,#utview .pt-tabs .ut-btn[data-k=shorts]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%276%27%20y%3D%273%27%20width%3D%2712%27%20height%3D%2718%27%20rx%3D%273%27/%3E%3Cpath%20d%3D%27m10%209%205%203-5%203z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-trending,#utview .pt-tabs .ut-btn[data-k=trending]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%203c1%204%206%206%206%2011a6%206%200%200%201-12%200c0-3%202-4%202-6%202%201%202%203%202%203%202-2%203-5%202-8z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-music,#utview .pt-tabs .ut-btn[data-k=music]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M9%2018V6l10-2v12%27/%3E%3Ccircle%20cx%3D%276.5%27%20cy%3D%2718%27%20r%3D%272.5%27/%3E%3Ccircle%20cx%3D%2716.5%27%20cy%3D%2716%27%20r%3D%272.5%27/%3E%3C/svg%3E")}
+#utview .pt-ic-subs,#utview .pt-tabs .ut-btn[data-k=subs]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%273%27%20y%3D%278%27%20width%3D%2718%27%20height%3D%2712%27%20rx%3D%272%27/%3E%3Cpath%20d%3D%27M6%205h12M8.5%202h7m-5%209%204%203-4%203z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-saved,#utview .pt-tabs .ut-btn[data-k=saved]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M6%203h12v18l-6-4-6%204z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-history,#utview .pt-tabs .ut-btn[data-k=history]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012a8%208%200%201%200%202.4-5.7L4%208.5M4%204v4.5h4.5M12%208v4.5l3%202%27/%3E%3C/svg%3E")}
+#utview .pt-ic-liked,#utview .pt-tabs .ut-btn[data-k=liked]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M7%2011v9H4v-9zm0%200%204-8c2%200%203%201%202.5%203L13%209h5.5a2%202%200%200%201%202%202.4l-1.4%207a2%202%200%200%201-2%201.6H7%27/%3E%3C/svg%3E")}
+#utview .pt-ic-dislike{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M7%2013V4H4v9zm0%200%204%208c2%200%203-1%202.500-3L13%2015h5.500a2%202%200%200%200%202-2.4l-1.4-7a2%202%200%200%200-2-1.6H7%27/%3E%3C/svg%3E")}
+#utview .pt-ic-sync,#utview .pt-tabs .ut-btn[data-k=sync]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M7%2018a4.500%204.500%200%200%201-.5-9%206%206%200%200%201%2011.500%201.500%203.800%203.800%200%200%201-.5%207.500z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-explore{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279%27/%3E%3Cpath%20d%3D%27m15.500%208.500-2%205-5%202%202-5z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-plus{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%205v14M5%2012h14%27/%3E%3C/svg%3E")}
+#utview .pt-ic-play{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M7%204v16l13-8z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-pause{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M6%204h4v16H6zm8%200h4v16h-4z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-prev{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M5%205h3v14H5zm14%200v14L9%2012z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-next{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%3E%3Cpath%20d%3D%27M16%205h3v14h-3zM5%205l10%207-10%207z%27/%3E%3C/svg%3E")}
+#utview .pt-ic-shuffle{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%207h4l9%2010h5M3%2017h4l9-10h5m-3-3%203%203-3%203m0%204%203%203-3%203%27/%3E%3C/svg%3E")}
+#utview .pt-ic-repeat{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012V9a3%203%200%200%201%203-3h13m-3-3%203%203-3%203M20%2012v3a3%203%200%200%201-3%203H4m3%203-3-3%203-3%27/%3E%3C/svg%3E")}
+#utview .pt-ic-sound{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%209h4l5-4v14l-5-4H4zm12%200a4%204%200%200%201%200%206m2.5-8.500a8%208%200%200%201%200%2011%27/%3E%3C/svg%3E")}
+#utview .pt-ic-muted{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%209h4l5-4v14l-5-4H4zm12%200%205%206m0-6-5%206%27/%3E%3C/svg%3E")}
+#utview .pt-body{container-type:inline-size}
+#utview .pt-mrail,#utview .pt-mside,#utview .pt-mbar,#utview .pt-head .pt-msearch{display:none}
+#utview.pt-in-music .pt-tabs{display:none}
+#utview.pt-in-music .pt-head .gm-sw,#utview.pt-in-music .pt-find{display:none}
+#utview.pt-in-music .pt-head .pt-msearch{display:flex;flex:1;max-width:520px;margin:0 auto}
+#utview.pt-in-music .pt-brand span::after{content:" music";color:#ff5a6e}
+#utview.pt-in-music .pt-mrail{display:flex;flex-direction:column;gap:3px;flex:none;width:200px;padding:10px 8px;overflow-y:auto;border-right:1px solid var(--line)}
+#games #utview .pt-mitem,#games #utview .pt-mnew,#games #utview .pt-mlist{display:flex;align-items:center;gap:16px;flex:none;border:0;border-radius:10px;background:none;color:#fff;padding:11px 12px;font:600 13.5px/1.2 inherit;font-family:inherit;text-align:left;cursor:pointer}
+#games #utview .pt-mitem:hover,#games #utview .pt-mlist:hover,#games #utview .pt-mitem.on{background:var(--row)}
+#games #utview .pt-mnew{justify-content:center;gap:8px;margin:14px 4px 8px;border-radius:999px;background:var(--row)}
+#utview .pt-mlists{display:flex;flex-direction:column}
+#games #utview .pt-mlist{flex-direction:column;align-items:flex-start;gap:3px}
+#utview .pt-mlist b,#utview .pt-mlist span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#utview .pt-mlist span{font-size:11.5px;color:var(--muted);font-weight:500}
+#utview .pt-moods{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+#games #utview .pt-moods .ut-btn{padding:20px 14px;text-align:left;font-size:14px;background:var(--row);color:#fff;border:0;border-left:5px solid var(--accent)}
+#utview .pt-songs{display:flex;flex-direction:column}
+
+/* player */
+#utview.pt-mplay #ut-watch:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,40%);gap:30px;align-items:start}
+#utview.pt-mplay .pt-aside,#utview.pt-mplay .ut-meta,#utview.pt-mplay .pt-main .pt-acts,#utview.pt-mplay .pt-desc,#utview.pt-mplay .ut-note,#utview.pt-mplay .ut-wbar b,#utview.pt-mplay .ut-q{display:none}
+#utview.pt-mplay .pt-mside{display:block;min-width:0}
+#utview.pt-mplay .pt-main .ut-player{aspect-ratio:1;max-width:min(100%,calc(100vh - 330px));min-width:min(100%,260px);margin:0 auto;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--art) center/cover,#111}
+#utview.pt-mplay .pt-main .ut-player video,#utview.pt-mplay .pt-main .ut-player iframe{height:auto;aspect-ratio:16/9;background:transparent}
+#utview .pt-mtabs{display:flex;border-bottom:1px solid var(--line)}
+#games #utview .pt-mtabs button{flex:1;min-width:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:13px 2px;font:600 12.5px/1 inherit;font-family:inherit;cursor:pointer}
+#games #utview .pt-mtabs button.on{color:#fff;border-bottom-color:#fff}
+#utview .pt-mpane{max-height:calc(100vh - 340px);min-height:260px;overflow-y:auto;padding-top:12px}
+#utview .pt-mfrom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+#utview .pt-mfrom div{display:flex;flex-direction:column;gap:3px;min-width:0}
+#utview .pt-mfrom span{font-size:12px;color:var(--muted)}
+#utview .pt-mfrom b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#games #utview .pt-msave{flex:none;border:0;border-radius:999px;background:#fff;color:#0f0f0f;padding:9px 16px;font:700 13px/1 inherit;font-family:inherit;cursor:pointer}
+#utview .pt-mpane .pt-chips{margin-bottom:8px}
+#utview .pt-qrow{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+#utview .pt-qrow.on,#utview .pt-qrow:hover{background:var(--row)}
+#games #utview .pt-qmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:#fff;padding:7px 8px;text-align:left;font-family:inherit;cursor:pointer}
+#utview .pt-qmain img{width:38px;height:38px;object-fit:cover;border-radius:4px;flex:none}
+#utview .pt-qrow.on img{outline:2px solid #ff5a6e}
+#utview .pt-qtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#utview .pt-qtx b,#utview .pt-qtx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+#utview .pt-qtx span,#utview .pt-qmain small{color:var(--muted);font-size:12.5px}
+#utview .pt-mnote{color:var(--muted);font-size:13.5px}
+#utview .pt-mlink{color:#3ea6ff;font-size:14px}
+#utview.pt-mplay .pt-mbar{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;flex:none;padding:12px 16px 10px;background:#212121;color:#fff}
+#games #utview .pt-mseek{position:absolute;left:0;right:0;top:-6px;width:100%;height:12px;margin:0;padding:0;border:0;background:transparent;-webkit-appearance:none;appearance:none;cursor:pointer}
+#games #utview .pt-mseek::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,#ff2d45 var(--p,0%),#4a4a4a var(--p,0%))}
+#games #utview .pt-mseek::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;margin-top:-4px;border-radius:50%;background:#ff2d45}
+#utview .pt-mseek::-moz-range-track{height:3px;background:#4a4a4a}
+#utview .pt-mseek::-moz-range-progress{height:3px;background:#ff2d45}
+#utview .pt-mnow{display:flex;align-items:center;gap:12px;min-width:0}
+#utview .pt-mnow img{width:42px;height:42px;object-fit:cover;border-radius:4px;flex:none}
+#utview .pt-mnow div{display:flex;flex-direction:column;gap:3px;min-width:0}
+#utview .pt-mnow b,#utview .pt-mnow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+#utview .pt-mnow span,#utview .pt-mtime{color:#aaa;font-size:12.5px}
+#utview .pt-mmid,#utview .pt-mright{display:flex;align-items:center;gap:6px}
+#utview .pt-mright{justify-content:flex-end;color:#fff}
+#utview .pt-mtime{margin-right:8px;white-space:nowrap}
+#games #utview .pt-mc{position:relative;width:38px;height:38px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer;opacity:.85}
+#games #utview .pt-mc:hover{background:rgba(255,255,255,.12);opacity:1}
+#games #utview .pt-mc.on{color:#ff5a6e;opacity:1}
+#games #utview .pt-mplaybtn{width:48px;height:48px;background:rgba(255,255,255,.1)}
+#utview .pt-mc sup{position:absolute;right:5px;top:4px;font-size:10px;font-weight:800}
+@container (max-width:820px){
+  #utview.pt-mplay #ut-watch:not([hidden]){grid-template-columns:minmax(0,1fr);gap:18px}
+  #utview .pt-mpane{max-height:none}
+}
+@media(max-width:900px){
+  #utview.pt-in-music .pt-mrail{width:72px;padding:8px 4px}
+  #games #utview .pt-mitem{flex-direction:column;gap:5px;font-size:10.5px;text-align:center;padding:11px 2px}
+  #utview .pt-mlists,#utview .pt-mnew{display:none !important}
+  #utview.pt-mplay .pt-mbar{grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:10px 8px}
+  #utview .pt-mnow img,#utview .pt-mtime,#utview .pt-mright .pt-mc:not(:last-of-type){display:none}
+}
+@media(max-width:700px){
+  #utview.pt-in-music .pt-mrail{width:auto;flex-direction:row;overflow-x:auto;border-right:0;padding:4px 8px}
+  #games #utview .pt-mitem{min-width:66px}
+  #games #utview .pt-mmid .pt-mc:first-child,#games #utview .pt-mmid .pt-mc:last-child{display:none}
+}
+</style>
 <script id="ptlib-js">
 /* PureTube library: For You, likes, save for later, history, subscriptions, optional encrypted sync */
 (function(){
@@ -15132,8 +15481,8 @@ body.in-home #home{display:flex}
   const who = () => { try{ return String((typeof usr === "string" && usr) || localStorage.getItem("chat_usr") || "User").toLowerCase(); }catch(e){ return "user"; } };
 
   /* ---- data: h = history, r = ratings, s = saved, c = channels; every entry has t (when) so devices can merge ---- */
-  const CAP = { h: 300, r: 400, s: 200, c: 400 };
-  const blank = () => ({ w: 0, hc: 0, h: {}, r: {}, s: {}, c: {} });
+  const CAP = { h: 300, r: 400, s: 200, c: 400, p: 50 };
+  const blank = () => ({ w: 0, hc: 0, h: {}, r: {}, s: {}, c: {}, p: {} });
   function merge(a, b){
     const o = blank();
     o.w = Math.max(a.w || 0, b.w || 0); o.hc = Math.max(a.hc || 0, b.hc || 0);
@@ -15149,7 +15498,7 @@ body.in-home #home{display:flex}
   function useAccount(){ const n = who(); if(n === user) return false; user = n; D = merge(blank(), get("pt_lib:" + n, blank())); status = ""; lastPull = 0; return true; }
   const now = () => Math.max(Date.now(), D.w + 1, D.hc + 1);
   function keep(){ D = merge(blank(), D); put("pt_lib:" + user, D); queuePush(); }
-  const small = v => ({ id: v.id, title: String(v.title || "").slice(0, 120), author: String(v.author || "").slice(0, 60), len: v.len || 0, ch: v.ch || "" });
+  const small = v => ({ id: v.id, title: String(v.title || "").slice(0, 120), author: String(v.author || "").slice(0, 60), len: v.len || 0, ch: v.ch || "", views: v.views || 0, short: !!v.short, music: !!v.music });
   const list = (k, test) => Object.values(D[k]).filter(test).sort((a, b) => b.t - a.t);
   const history = () => list("h", e => !e.x);
   const saved = () => list("s", e => e.on);
@@ -15193,10 +15542,11 @@ body.in-home #home{display:flex}
   function queuePush(){ if(!cfg()) return; clearTimeout(pushT); pushT = setTimeout(sync, 2500); }
 
   /* ---- actions ---- */
-  function watched(v){ useAccount(); D.h[v.id] = { t: now(), v: small(v) }; keep(); }
+  const paused = () => !!get("pt_pause:" + user, false);
+  function watched(v){ useAccount(); if(paused()) return; D.h[v.id] = { t: now(), v: small(v) }; keep(); }
   function details(v){                       // real title / channel arrived after the video opened
     useAccount(); const s = small(v); let changed = false;
-    for(const k of ["h", "r", "s"]){ const e = D[k][v.id]; if(e && !e.x && (e.v.ch !== s.ch || e.v.title !== s.title)){ e.v = s; e.t = now(); changed = true; } }
+    for(const k of ["h", "r", "s"]){ const e = D[k][v.id]; if(e && !e.x && (e.v.ch !== s.ch || e.v.title !== s.title)){ e.v = Object.assign({}, s, { views: s.views || e.v.views || 0, short: s.short || !!e.v.short, music: s.music || !!e.v.music }); e.t = now(); changed = true; } }
     if(changed) keep();
   }
   function rate(v, n){ useAccount(); const old = D.r[v.id]; D.r[v.id] = { t: now(), r: old && old.r === n ? 0 : n, v: small(v) }; keep(); }
@@ -15255,7 +15605,7 @@ body.in-home #home{display:flex}
     const jobs = seeds.map(v => P.api("video?id=" + v.id).then(j => j.related || []));
     shuffle(topics).slice(0, 2).forEach(t => jobs.push(P.api("search?q=" + encodeURIComponent(t) + "&bg=1").then(j => j.items || [])));
     if(subs().length) jobs.push(subVideos(10).then(r => r.items));
-    jobs.push(P.api("trending").then(j => (j.items || []).slice(0, seeds.length || subs().length ? 8 : 36)));
+    jobs.push(P.api("trending").then(j => j.items || []));
     const arrived = [], all = Promise.allSettled(jobs.map(j => j.then(items => { arrived.push(...items); return items; })));
     await Promise.race([all, new Promise(done => setTimeout(done, 4000))]);
     if(arrived.length) return rank(arrived);
@@ -15266,17 +15616,21 @@ body.in-home #home{display:flex}
   }
 
   /* ---- screens ---- */
-  const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["subs", "Subscriptions"], ["saved", "Saved"], ["history", "History"], ["liked", "Liked"], ["sync", "Sync & data"]];
+  const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["music", "YouTube Music"], ["subs", "Subscriptions"], ["saved", "Watch later"], ["history", "History"], ["liked", "Liked videos"], ["sync", "Sync & data"]];
   const tabs = el("div", "pt-tabs"), bar = el("div", "pt-bar"), home = $$("ut-home");
   let tab = "foryou", cache = null;
-  TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.dataset.i = { foryou: "🏠", shorts: "📱", trending: "🔥", subs: "📺", saved: "🔖", history: "🕘", liked: "👍", sync: "☁️" }[k]; b.onclick = () => { $$("ut-q").value = ""; P.close(); $$("ut-scroll").scrollTop = 0; show(k); }; tabs.appendChild(b); });
+  TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.dataset.i = { foryou: "🏠", shorts: "📱", trending: "🔥", music: "🎵", subs: "📺", saved: "🔖", history: "🕘", liked: "👍", sync: "☁️" }[k]; b.onclick = () => { $$("ut-q").value = ""; P.close(); $$("ut-scroll").scrollTop = 0; show(k); }; tabs.appendChild(b); });
   home.prepend(bar);
 
   /* header and side menu */
   const view = $$("utview"), scroll = $$("ut-scroll"), head = el("div", "pt-head"), body = el("div", "pt-body");
   const brand = el("button", "pt-brand"), logo = el("img"); brand.type = "button"; logo.src = "assets/puretube_logo.svg"; logo.alt = "";
   brand.append(logo, el("span", null, "puretube")); brand.onclick = () => { $$("ut-q").value = ""; P.close(); show("foryou"); };
-  head.append(brand, view.querySelector(".gm-sw"));
+  const find = el("button", "pt-find"), signIn = el("button", "pt-signin", "Sign in"); find.type = signIn.type = "button";
+  find.title = "Search"; find.setAttribute("aria-label", "Search"); find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  find.onclick = () => { const q = $$("ut-q"); if(q.value.trim()) P.search(q.value); else q.focus(); };
+  signIn.title = "Sign in with your sync passcode"; signIn.onclick = () => openSync();
+  head.append(brand, view.querySelector(".gm-sw"), find, signIn);
   scroll.before(head, body); body.append(tabs, scroll);
   const font = el("link"); font.rel = "stylesheet"; font.href = "https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap"; document.head.appendChild(font);
 
@@ -15305,7 +15659,7 @@ body.in-home #home{display:flex}
     })().finally(() => loading = null);
   }
   function hush(){ frame.replaceChildren(); side.replaceChildren(); }
-  function leaveShorts(){ if(chPage) chPage.hidden = true; hush(); sh.hidden = true; view.classList.remove("pt-in-shorts"); }
+  function leaveShorts(){ unpreview(); closeMenu(); musicOff(); view.classList.remove("pt-in-music", "pt-in-list", "pt-in-empty"); if(chPage) chPage.hidden = true; hush(); sh.hidden = true; view.classList.remove("pt-in-shorts"); }
   function playShort(){
     const v = reel[at]; hush(); if(!v) return;
     const iframe = () => { const f = el("iframe"); f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(v.id) + "?autoplay=1&rel=0&playsinline=1&loop=1&playlist=" + encodeURIComponent(v.id);
@@ -15323,7 +15677,7 @@ body.in-home #home{display:flex}
     const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on;
     const b = (icon, label, fn, on) => { const x = btn(icon, fn, on); x.title = label; x.setAttribute("aria-label", label); return x; };
     side.replaceChildren(b("▲", "Previous short", () => step(-1)), b("👍", "Like", () => { rate(v, 1); cache = null; shortButtons(v); }, r === 1),
-      b("👎", "Dislike", () => { rate(v, -1); cache = null; shortButtons(v); }, r === -1), b("🔖", "Save for later", () => { save(v); shortButtons(v); }, s), b("📤", "Share to a chat", () => { if(window.__ptShare) window.__ptShare(v); }), b("▼", "Next short", () => step(1)));
+      b("👎", "Dislike", () => { rate(v, -1); cache = null; shortButtons(v); }, r === -1), b("🔖", "Watch later", () => { save(v); shortButtons(v); }, s), b("📤", "Share to a chat", () => { if(window.__ptShare) window.__ptShare(v); }), b("▼", "Next short", () => step(1)));
   }
   async function step(n){
     const next = at + n; if(next < 0) return;
@@ -15350,10 +15704,344 @@ body.in-home #home{display:flex}
 
   const mark = k => Array.from(tabs.querySelectorAll(":scope > .ut-btn")).forEach(b => b.classList.toggle("on", b.dataset.k === k));
   const btn = (text, fn, on) => { const b = el("button", "ut-btn" + (on ? " on" : ""), text); b.type = "button"; b.onclick = fn; return b; };
-  function stored(entries, empty, remove){
-    if(!entries.length) return P.msg(P.grid, empty);
-    P.grid.replaceChildren(...entries.map(e => { const c = P.card(e.v), b = btn("Remove", ev => { ev.stopPropagation(); remove(e.v.id); keep(); show(tab); });
-      b.classList.add("pt-rm"); b.onkeydown = ev => ev.stopPropagation(); c.appendChild(b); return c; }));
+  /* ---- signed out and never searched: the welcome box instead of a feed ---- */
+  const fresh = () => !cfg() && !get("pt_searched:" + user, 0) && !history().length && !liked().length && !saved().length && !subs().length;
+  function openSync(){ $$("ut-q").value = ""; P.close(); scroll.scrollTop = 0; show("sync"); }
+  let signBox = null;
+  function signState(){
+    if(!signBox){
+      signBox = el("div", "pt-signbox"); const b = el("button", "pt-signin", "Sign in"); b.type = "button"; b.onclick = openSync;
+      signBox.append(el("p", null, "Sign in with your sync passcode to keep likes and history on every device."), b);
+      tabs.appendChild(signBox);
+    }
+    signBox.hidden = !!cfg(); view.querySelector(".pt-head .pt-signin").hidden = !!cfg();
+  }
+  function welcome(){
+    view.classList.add("pt-in-empty"); $$("ut-rf").hidden = true;
+    const box = el("div", "pt-welcome");
+    box.append(el("h2", null, "Try searching to get started"), el("p", null, "Start watching videos to help us build a feed of videos you'll love."));
+    P.grid.replaceChildren(box);
+  }
+
+  /* ---- the little ⋮ menu ---- */
+  let menu = null;
+  function closeMenu(){ if(menu){ menu.remove(); menu = null; } }
+  function dots(items){
+    const b = el("button", "pt-dots", "⋮"); b.type = "button"; b.title = "More"; b.setAttribute("aria-label", "More actions");
+    b.onclick = e => {
+      e.stopPropagation(); closeMenu(); menu = el("div", "pt-menu");
+      items.forEach(([label, fn]) => menu.appendChild(btn(label, () => { closeMenu(); fn(); })));
+      view.appendChild(menu);
+      const r = b.getBoundingClientRect(), v = view.getBoundingClientRect();
+      menu.style.left = Math.max(6, r.right - v.left - menu.offsetWidth) + "px";
+      menu.style.top = Math.max(6, Math.min(r.bottom - v.top + 4, v.height - menu.offsetHeight - 6)) + "px";
+    };
+    return b;
+  }
+  document.addEventListener("click", e => { if(menu && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener("keydown", e => { if(e.key === "Escape") closeMenu(); });
+  $$("ut-scroll").addEventListener("scroll", closeMenu, { passive: true });
+  const share = v => { if(window.__ptShare) window.__ptShare(v); };
+  const unsave = id => D.s[id] = Object.assign({}, D.s[id], { t: now(), on: false });
+  const unlike = id => D.r[id] = Object.assign({}, D.r[id], { t: now(), r: 0 });
+  const unwatch = id => D.h[id] = Object.assign({}, D.h[id], { t: now(), x: 1 });
+
+  /* ---- playing a whole list: the next video starts when one ends ---- */
+  let queue2 = null;
+  function playList(list, i){ if(!list.length) return; queue2 = { list, i }; P.open(list[i].id, list[i]); }
+  function setPlay(card, fn){ card.onclick = fn; card.onkeydown = e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); fn(); } }; }
+  function line(v, play, actions){
+    const row = el("div", "pt-line"), c = P.card(v); delete c.dataset.ch; setPlay(c, play);
+    row.append(c, dots(actions)); return row;
+  }
+  const ago = t => { const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? new Date(t).toLocaleDateString(undefined, { weekday: "long" }) : new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+
+  /* ---- Watch later and Liked videos: cover panel on the left, numbered list on the right ---- */
+  let kindFilter = "All";
+  function chipRow(names, current, pick){ const row = el("div", "pt-chips"); names.forEach(n => row.appendChild(btn(n, () => pick(n), n === current))); return row; }
+  const ofKind = (entries, f) => f === "All" ? entries : entries.filter(e => isShort(e.v) === (f === "Shorts"));
+  function playlist(k){
+    const later = k === "saved", entries = later ? saved() : liked(), name = later ? "Watch later" : "Liked videos";
+    view.classList.add("pt-in-list"); $$("ut-rf").hidden = true;
+    if(!entries.length) return P.msg(P.grid, later ? "Nothing here yet. Open a video and press Watch later." : "No liked videos yet.");
+    const wrap = el("div", "pt-pl"), cover = el("div", "pt-cover"), right = el("div", "pt-lines");
+    const src = "/api/yt/thumb?id=" + encodeURIComponent(entries[0].v.id);
+    const tint = el("div", "pt-tint"); tint.style.backgroundImage = 'url("' + src + '")';
+    const pic = el("img"); pic.alt = ""; pic.src = src; pic.onerror = () => { pic.onerror = null; pic.src = "https://i.ytimg.com/vi/" + encodeURIComponent(entries[0].v.id) + "/mqdefault.jpg"; tint.style.backgroundImage = 'url("' + pic.src + '")'; };
+    let shown = [];
+    const play = btn("▶ Play all", () => playList(shown, 0)); play.classList.add("pt-playall");
+    const mix = btn("🔀 Shuffle", () => playList(shuffle(shown.slice()), 0)); mix.classList.add("pt-shuffle");
+    const acts2 = el("div", "pt-coveracts"); acts2.append(play, mix);
+    cover.append(tint, pic, el("h2", null, name), el("b", null, user), el("span", null, entries.length + (entries.length === 1 ? " video" : " videos") + " · Updated " + ago(entries[0].t).replace(/^(Today|Yesterday)$/, x => x.toLowerCase())), acts2);
+    function draw(){
+      const some = ofKind(entries, kindFilter); shown = some.map(e => e.v);
+      const rows = some.map((e, i) => {
+        const v = e.v, row = line(v, () => playList(shown, i), [
+          [later ? "Remove from Watch later" : "Remove from Liked videos", () => { (later ? unsave : unlike)(v.id); cache = null; keep(); show(k); }]
+        ].concat(later ? [] : [["Save to Watch later", () => { if(!(D.s[v.id] && D.s[v.id].on)) save(v); }]], [["Share to a chat", () => share(v)]]));
+        row.prepend(el("span", "pt-num", String(i + 1))); return row;
+      });
+      right.replaceChildren(chipRow(["All", "Videos", "Shorts"], kindFilter, n => { kindFilter = n; draw(); }), ...(rows.length ? rows : [el("div", "ut-msg", "Nothing of that kind here.")]));
+    }
+    draw(); wrap.append(cover, right); P.grid.replaceChildren(wrap);
+  }
+
+  /* ---- Watch history: grouped by day, Shorts in a row, tools on the right ---- */
+  let histFilter = "All";
+  function historyPage(){
+    view.classList.add("pt-in-list"); $$("ut-rf").hidden = true;
+    const wrap = el("div", "pt-hist"), main = el("div", "pt-histmain"), tools = el("div", "pt-histtools"), days = el("div"), find = el("input");
+    find.type = "search"; find.placeholder = "Search watch history"; find.setAttribute("aria-label", "Search watch history"); find.autocomplete = "off"; find.onkeydown = e => e.stopPropagation(); find.oninput = () => draw();
+    const clear = btn("🗑 Clear all watch history", () => { if(!history().length || !confirm("Clear your whole PureTube watch history?")) return; D.hc = now(); keep(); cache = null; show("history"); });
+    const pause = btn(paused() ? "▶ Turn on watch history" : "⏸ Pause watch history", () => { put("pt_pause:" + user, !paused()); show("history"); });
+    tools.append(find, clear, pause);
+    if(paused()) tools.appendChild(el("p", null, "Watch history is paused on this device."));
+    const chipsBox = el("div");
+    function draw(){
+      chipsBox.replaceChildren(chipRow(["All", "Videos", "Shorts"], histFilter, n => { histFilter = n; draw(); }));
+      const q = find.value.trim().toLowerCase();
+      const some = ofKind(history(), histFilter).filter(e => !q || (e.v.title + " " + e.v.author).toLowerCase().includes(q));
+      const groups = new Map(); some.forEach(e => { const d = ago(e.t); if(!groups.has(d)) groups.set(d, []); groups.get(d).push(e); });
+      const out = [];
+      const drop = v => { unwatch(v.id); keep(); draw(); };
+      groups.forEach((list, day) => {
+        out.push(el("h3", "pt-day", day));
+        const clips = list.filter(e => isShort(e.v)).map(e => e.v);
+        if(clips.length){
+          const row = shortsRow(clips);
+          row.querySelectorAll(".ut-card").forEach((c, i) => { const x = el("button", "pt-x", "✕"); x.type = "button"; x.title = "Remove from watch history"; x.setAttribute("aria-label", x.title); x.onclick = e => { e.stopPropagation(); drop(clips[i]); }; x.onkeydown = e => e.stopPropagation(); c.appendChild(x); });
+          out.push(row);
+        }
+        list.filter(e => !isShort(e.v)).forEach(e => { const v = e.v; out.push(line(v, () => { queue2 = null; P.open(v.id, v); },
+          [["Remove from watch history", () => drop(v)], ["Save to Watch later", () => { if(!(D.s[v.id] && D.s[v.id].on)) save(v); }], ["Share to a chat", () => share(v)]])); });
+      });
+      days.replaceChildren(...(out.length ? out : [el("div", "ut-msg", q ? "No matches in your history." : "No watch history yet.")]));
+    }
+    draw(); main.append(el("h2", null, "Watch history"), chipsBox, days); wrap.append(main, tools); P.grid.replaceChildren(wrap);
+  }
+
+  /* ---- hover preview: a muted clip plays inside the card, with sound and caption buttons ---- */
+  let pv = null, pvWait = 0;
+  function unpreview(){ clearTimeout(pvWait); if(!pv) return; clearTimeout(pv.give); pv.box.remove(); pv.card.classList.remove("pt-playing"); pv = null; }
+  const tell = (func, args) => { if(pv) pv.f.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: args || [] }), "*"); };
+  const SPEAKER = on => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-5v16l-5-5H4z"/>' + (on ? '<path class="s" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>' : '<path class="s" d="m16 9 6 6m0-6-6 6"/>') + '</svg>';
+  function startPreview(card, v){
+    unpreview(); if(!card.isConnected) return;
+    const th = card.querySelector(".ut-th"), box = el("div", "pt-pv"), f = el("iframe"), bar2 = el("i", "pt-pvbar"), left = el("span", "ut-dur", v.len ? clock(v.len) : "");
+    f.src = "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(v.id) + "?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&disablekb=1&cc_load_policy=1&enablejsapi=1";
+    f.allow = "autoplay; encrypted-media"; f.title = "Preview"; f.tabIndex = -1;
+    f.onload = () => { try{ f.contentWindow.postMessage('{"event":"listening","id":2,"channel":"widget"}', "*"); }catch(e){} };
+    let sound = false, cc = true;
+    const key = (cls, label, fn) => { const b = el("button", cls); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.onclick = e => { e.stopPropagation(); fn(b); }; b.onkeydown = e => e.stopPropagation(); return b; };
+    const mute = key("pt-pvmute", "Sound on or off", b => { sound = !sound; tell(sound ? "unMute" : "mute"); b.innerHTML = SPEAKER(sound); });
+    mute.innerHTML = SPEAKER(false);
+    const subsBtn = key("pt-pvcc on", "Captions on or off", b => { cc = !cc; tell(cc ? "loadModule" : "unloadModule", ["captions"]); b.classList.toggle("on", cc); });
+    subsBtn.textContent = "CC";
+    box.append(f, mute, subsBtn, bar2, left); th.appendChild(box);
+    pv = { card, box, f, bar: bar2, left, len: v.len || 0, give: setTimeout(unpreview, 8000) };      // nothing played (blocked or no internet): keep the thumbnail
+  }
+  const clock = n => { n = Math.max(0, n | 0); const h = n / 3600 | 0, m = n % 3600 / 60 | 0; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(n % 60).padStart(2, "0"); };
+  window.addEventListener("message", e => {
+    if(!pv || e.source !== pv.f.contentWindow) return;
+    let d; try{ d = JSON.parse(e.data); }catch(x){ return; }
+    const i = d && d.info; if(!i) return;
+    if(i.duration > 0) pv.len = i.duration;
+    if(i.playerState === 1 || i.currentTime > 0){ clearTimeout(pv.give); pv.box.classList.add("on"); pv.card.classList.add("pt-playing"); }
+    if(i.playerState === 0) return unpreview();
+    if(i.currentTime >= 0 && pv.len){ pv.bar.style.setProperty("--p", Math.min(100, i.currentTime / pv.len * 100) + "%"); pv.left.textContent = clock(pv.len - i.currentTime); }
+  });
+  function previewable(card, v){
+    if(v.live) return;
+    card.addEventListener("pointerenter", e => {
+      if(e.pointerType !== "mouse" || matchMedia("(prefers-reduced-motion: reduce)").matches || card.closest(".pt-strip,.pt-mixes,.pt-albums")) return;
+      clearTimeout(pvWait); pvWait = setTimeout(() => startPreview(card, v), 600);
+    });
+    card.addEventListener("pointerleave", unpreview);
+    card.addEventListener("click", unpreview);
+  }
+  new IntersectionObserver(es => { if(!es[es.length - 1].isIntersecting){ unpreview(); closeMenu(); } }).observe(view);
+
+  /* ---- YouTube Music: mood chips, song mixes in columns, albums in a carousel. Songs play in the same player as every video ---- */
+  const MOODS = [["Podcasts", "podcast"], ["Relax", "relaxing music"], ["Sleep", "sleep music"], ["Energize", "energizing songs"], ["Feel good", "feel good songs"], ["Sad", "sad songs"], ["Romance", "love songs"], ["Workout", "workout music"], ["Party", "party songs"], ["Commute", "driving songs"], ["Focus", "focus music"]];
+  let musicQ = "", musicG = "";
+  function songCard(v, list, i, album){
+    const c = P.card(v); delete c.dataset.ch; setPlay(c, () => playSong(list, i, album ? v.title : ""));
+    const meta = c.querySelectorAll(".ut-ch");
+    meta[0].textContent = album ? "Album • " + (v.author || "") : [v.author, v.views ? fmtPlays(v.views) : ""].filter(Boolean).join(" • "); meta[1].remove();
+    return c;
+  }
+  const fmtPlays = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? Math.round(n / 1e6) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "K" : n) + " plays";
+  function shelf(title, cls, items, album, face){
+    const sec = el("section", "pt-shelf"), head2 = el("div", "pt-shelfhead"), track = el("div", cls);
+    if(face) head2.appendChild(el("span", "pt-face", (user || "?").charAt(0).toUpperCase()));
+    const move = d => track.scrollBy({ left: d * track.clientWidth, behavior: "smooth" });
+    const prev = btn("‹", () => move(-1)), next = btn("›", () => move(1)); prev.className = next.className = "pt-arrow"; prev.setAttribute("aria-label", "Scroll back"); next.setAttribute("aria-label", "Scroll forward");
+    head2.append(el("h2", null, title), prev, next);
+    items.forEach((v, i) => track.appendChild(songCard(v, items, i, album)));
+    const ends = () => { prev.disabled = track.scrollLeft < 4; next.disabled = track.scrollLeft + track.clientWidth > track.scrollWidth - 4; };
+    track.addEventListener("scroll", ends, { passive: true }); requestAnimationFrame(ends);
+    sec.append(head2, track); return sec;
+  }
+  async function loadMusic(q, mood){
+    musicQ = q; musicG = mood; const my = P.take("music"), home2 = !q && !mood;
+    view.classList.add("pt-in-music"); $$("ut-rf").hidden = true; mark("music"); drawRail();
+    $$("ut-ht").textContent = q ? "Music results for “" + q + "”" : (mood || "YouTube Music");
+    drawMusicBar(); P.msg(P.grid, q ? "Searching…" : "Loading…");
+    const gq = q || (MOODS.find(g => g[0] === mood) || ["", ""])[1];
+    const live = () => P.live(my) && tab === "music";
+    try{
+      const j = await P.api(mood === "Podcasts" ? "search?q=podcast" : "music" + (gq ? "?q=" + encodeURIComponent(gq) : ""));
+      if(!live()) return;
+      const songs = j.items || [];
+      if(!songs.length) return P.msg(P.grid, "No songs found.");
+      P.grid.replaceChildren(shelf(home2 ? "Song mixes" : mood || "Songs", "pt-mixes", songs, false, home2));
+      if(!home2) return;
+      const a = await P.api("music?q=full%20album").catch(() => null);
+      if(live() && a && a.items && a.items.length) P.grid.appendChild(shelf("Albums for you", "pt-albums", a.items, true));
+    }catch(e){ if(live()) P.msg(P.grid, P.why(e), () => loadMusic(q, mood)); }
+  }
+  function drawMusicBar(){
+    const row = el("div", "pt-chips"), box = el("div", "pt-msearch"), inp = el("input");
+    inp.type = "search"; inp.placeholder = "Search songs, albums, artists, podcasts"; inp.maxLength = 100; inp.value = musicQ; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search YouTube Music");
+    inp.onkeydown = e => { e.stopPropagation(); if(e.key === "Enter"){ e.preventDefault(); loadMusic(inp.value.trim(), ""); } };
+    box.append(inp); head.querySelector(".pt-msearch")?.remove(); head.insertBefore(box, signIn);
+    inp.onfocus = () => { if(view.classList.contains("pt-mplay")){ goMusic(); head.querySelector(".pt-msearch input").focus(); } };
+    MOODS.forEach(([name]) => row.appendChild(btn(name, () => loadMusic("", !musicQ && name === musicG ? "" : name), !musicQ && name === musicG)));
+    bar.replaceChildren(row);
+  }
+  /* ---- music player screen: big art, Up next / Lyrics / Related on the side, controls along the bottom ---- */
+  const mrail = el("div", "pt-mrail"), mside = el("div", "pt-mside"), mbar2 = el("div", "pt-mbar");
+  let mTab = "next", mChip = "All", mTick = 0, shuffled = false, repeat = 0, mRel = null;
+  const lists = () => Object.values(D.p || {}).filter(p => p.on).sort((a, b) => b.t - a.t);
+  const likedMusic = () => liked().filter(e => e.v.music).map(e => e.v);
+  const inList = (p, v) => p.items.some(x => x.id === v.id);
+  function putList(id, change){ useAccount(); const p = Object.assign({ id, n: "Playlist", items: [], on: true }, D.p[id]); change(p); p.t = now(); p.items = p.items.slice(0, 100); D.p[id] = p; keep(); drawRail(); }
+  function newList(items, name){
+    const n = (prompt("Playlist name", name || "My playlist") || "").trim().slice(0, 60); if(!n) return null;
+    const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    putList(id, p => { p.n = n; p.items = (items || []).map(small); }); return id;
+  }
+  const icon = name => el("i", "pt-ic pt-ic-" + name);
+  function railItem(name, ic, fn, cls){ const b = el("button", cls || "pt-mitem"); b.type = "button"; if(ic) b.appendChild(icon(ic)); b.appendChild(el("span", null, name)); b.onclick = fn; return b; }
+  const leaveWatch = () => { queue2 = null; P.close(); $$("ut-scroll").scrollTop = 0; };
+  function goMusic(fn){ leaveWatch(); show("music"); if(fn) fn(); }
+  function drawRail(){
+    const mine = el("div", "pt-mlists");
+    const entry = (n, sub, fn) => { const b = el("button", "pt-mlist"); b.type = "button"; b.append(el("b", null, n), el("span", null, sub)); b.onclick = fn; return b; };
+    mine.append(entry("Liked Music", "Auto playlist", () => goMusic(() => openList(null))),
+      ...lists().map(p => entry(p.n, p.items.length + (p.items.length === 1 ? " song" : " songs"), () => goMusic(() => openList(p.id)))));
+    mrail.replaceChildren(railItem("Home", "foryou", () => goMusic()), railItem("Explore", "explore", () => goMusic(explore)), railItem("Library", "saved", () => goMusic(library)),
+      railItem("Videos", "shorts", () => { leaveWatch(); show("foryou"); }),
+      railItem("New playlist", "plus", () => { const id = newList([]); if(id) goMusic(() => openList(id)); }, "pt-mnew"), mine);
+  }
+  function musicPage(title){ P.take("music"); bar.replaceChildren(); $$("ut-ht").textContent = title; }
+  const heading = t => { const h = el("div", "pt-shelfhead"); h.appendChild(el("h2", null, t)); return h; };
+  function explore(){
+    musicPage("Explore"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
+    MOODS.forEach(([name]) => grid.appendChild(btn(name, () => loadMusic("", name))));
+    sec.append(heading("Moods and moments"), grid); P.grid.replaceChildren(sec);
+  }
+  function library(){
+    musicPage("Library"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
+    grid.appendChild(btn("Liked Music", () => openList(null)));
+    lists().forEach(p => grid.appendChild(btn(p.n, () => openList(p.id))));
+    grid.appendChild(btn("+ New playlist", () => { const id = newList([]); if(id) openList(id); }));
+    sec.append(heading("Library"), grid); P.grid.replaceChildren(sec);
+  }
+  function openList(id){
+    const p = id && D.p[id], name = p ? p.n : "Liked Music", songs = p ? p.items : likedMusic();
+    musicPage(name); const sec = el("section", "pt-shelf"), head2 = heading(name), rows = el("div", "pt-songs");
+    if(songs.length) head2.appendChild(btn("▶ Play all", () => playSong(songs, 0, name)));
+    if(p) head2.appendChild(btn("Delete playlist", () => { if(!confirm("Delete the playlist “" + name + "”?")) return; putList(id, x => x.on = false); library(); }));
+    songs.forEach((v, i) => rows.appendChild(queueRow(v, () => playSong(songs, i, name), p ? [["Remove from this playlist", () => { putList(id, x => x.items = x.items.filter(y => y.id !== v.id)); openList(id); }]] : [])));
+    if(!songs.length) rows.appendChild(el("div", "ut-msg", p ? "This playlist is empty. Use ⋮ next to a song to add it." : "Like a song while it plays and it shows up here."));
+    sec.append(head2, rows); P.grid.replaceChildren(sec);
+  }
+  function queueRow(v, play, extra, on){
+    const row = el("div", "pt-qrow" + (on ? " on" : "")), main = el("button", "pt-qmain"), im = el("img"), tx = el("span", "pt-qtx"); main.type = "button";
+    im.alt = ""; im.loading = "lazy"; im.src = art(v.id); im.onerror = () => { im.onerror = null; im.src = "https://i.ytimg.com/vi/" + encodeURIComponent(v.id) + "/mqdefault.jpg"; };
+    tx.append(el("b", null, v.title), el("span", null, v.author || ""));
+    main.append(im, tx, el("small", null, v.len ? clock(v.len) : "")); main.onclick = play;
+    row.append(main, dots(extra.concat(lists().filter(p => !inList(p, v)).map(p => ["Add to " + p.n, () => putList(p.id, x => x.items.push(small(v)))]),
+      [["Add to a new playlist", () => newList([v])], ["Share to a chat", () => share(v)]])));
+    return row;
+  }
+  const art = id => "/api/yt/thumb?id=" + encodeURIComponent(id);
+  function playSong(songs, i, from){ if(!songs.length) return; shuffled = false; queue2 = { list: songs.slice(), i, music: true, from: from || songs[i].title + " Mix" }; P.open(songs[i].id, songs[i]); }
+  const song = () => queue2 && queue2.music ? queue2.list[queue2.i] : null;
+  function jump(i){ if(!song() || !queue2.list[i]) return; queue2.i = i; P.nextUp(queue2.list[i]); }
+  function stepSong(d){
+    if(!song()) return; const n = queue2.i + d;
+    if(d < 0 && (n < 0 || (P.ctl.get() || {}).t > 4)) return P.ctl.seek(0);
+    if(n >= queue2.list.length){ if(repeat) jump(0); return; }
+    jump(n);
+  }
+  function shuffleQueue(){
+    if(!song()) return; shuffled = !shuffled;
+    if(shuffled){ queue2.order = queue2.list.slice(); const cur2 = song(); queue2.list = [cur2].concat(shuffle(queue2.list.filter(v => v !== cur2))); queue2.i = 0; }
+    else if(queue2.order){ const cur2 = song(); queue2.list = queue2.order; queue2.i = Math.max(0, queue2.list.indexOf(cur2)); }
+    drawSide(); drawBar();
+  }
+  function drawSide(){
+    const v = song(); if(!v) return;
+    const tabsRow = el("div", "pt-mtabs");
+    [["next", "UP NEXT"], ["lyrics", "LYRICS"], ["related", "RELATED"]].forEach(([k, label]) => { const b = el("button", k === mTab ? "on" : "", label); b.type = "button"; b.onclick = () => { mTab = k; drawSide(); }; tabsRow.appendChild(b); });
+    const body2 = el("div", "pt-mpane");
+    if(mTab === "next"){
+      const from = el("div", "pt-mfrom"), txt = el("div"); txt.append(el("span", null, "Playing from"), el("b", null, queue2.from));
+      const keepBtn = btn("＋ Save", () => { if(newList(queue2.list, queue2.from)) drawSide(); }); keepBtn.className = "pt-msave"; from.append(txt, keepBtn);
+      const heard = new Set(history().map(e => e.v.id));
+      body2.append(from, chipRow(["All", "Familiar", "Discover"], mChip, n => { mChip = n; drawSide(); }));
+      queue2.list.forEach((x, i) => { if(i !== queue2.i && mChip !== "All" && heard.has(x.id) !== (mChip === "Familiar")) return; body2.appendChild(queueRow(x, () => jump(i), [], i === queue2.i)); });
+    }else if(mTab === "lyrics"){
+      const a = el("a", "pt-mlink", "Search the web for the lyrics"); a.target = "_blank"; a.rel = "noopener noreferrer"; a.href = "https://duckduckgo.com/?q=" + encodeURIComponent(v.title + " " + (v.author || "") + " lyrics");
+      body2.append(el("p", "pt-mnote", "PureTube has no lyrics source of its own."), a);
+    }else{
+      if(!mRel || mRel.id !== v.id){ mRel = { id: v.id, items: null }; const mine = mRel;
+        P.api("search?q=" + encodeURIComponent((v.author || v.title) + " songs") + "&fb=1").then(j => { if(!(j.items || []).length) throw 0; return j; }).catch(() => P.api("music"))
+          .then(j => mine.items = (j.items || []).filter(x => x.id !== v.id && !isShort(x)).slice(0, 20)).catch(() => mine.items = []).then(() => { if(mRel === mine && mTab === "related") drawSide(); }); }
+      if(!mRel.items || !mRel.items.length) body2.appendChild(el("p", "pt-mnote", mRel.items ? "Nothing related right now." : "Loading…"));
+      else mRel.items.forEach((x, i) => body2.appendChild(queueRow(x, () => playSong(mRel.items, i, v.title + " Mix"), [])));
+    }
+    mside.replaceChildren(tabsRow, body2);
+  }
+  const ctlBtn = (ic, label, fn) => { const b = el("button", "pt-mc"); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.appendChild(icon(ic)); b.onclick = fn; return b; };
+  const seek = el("input", "pt-mseek"); seek.type = "range"; seek.min = 0; seek.max = 1000; seek.value = 0; seek.setAttribute("aria-label", "Seek");
+  seek.oninput = () => { const s = P.ctl.get(); if(s && s.len) P.ctl.seek(seek.value / 1000 * s.len); };
+  const timeTxt = el("span", "pt-mtime");
+  let playBtn = null, muteBtn = null;
+  function drawBar(){
+    const v = song(); if(!v) return mbar2.replaceChildren();
+    const left = el("div", "pt-mnow"), im = el("img"), tx = el("div"); im.alt = ""; im.src = art(v.id); tx.append(el("b", null, v.title), el("span", null, v.author || "")); left.append(im, tx);
+    const mid = el("div", "pt-mmid"), right = el("div", "pt-mright");
+    const sh2 = ctlBtn("shuffle", "Shuffle", shuffleQueue); sh2.classList.toggle("on", shuffled);
+    const rp = ctlBtn("repeat", ["Repeat off", "Repeat all", "Repeat one"][repeat], () => { repeat = (repeat + 1) % 3; drawBar(); }); rp.classList.toggle("on", repeat > 0); if(repeat === 2) rp.appendChild(el("sup", null, "1"));
+    playBtn = ctlBtn("play", "Play or pause", () => { P.ctl.toggle(); setTimeout(tickBar, 150); }); playBtn.classList.add("pt-mplaybtn");
+    mid.append(sh2, ctlBtn("prev", "Previous", () => stepSong(-1)), playBtn, ctlBtn("next", "Next", () => stepSong(1)), rp);
+    const r = (D.r[v.id] || {}).r || 0, rateBtn = (ic, label, n) => { const b = ctlBtn(ic, label, () => { rate(Object.assign({}, v, { music: true }), n); cache = null; drawBar(); }); b.classList.toggle("on", r === n); return b; };
+    muteBtn = ctlBtn("sound", "Sound on or off", () => { P.ctl.mute(); setTimeout(tickBar, 300); });
+    right.append(timeTxt, rateBtn("liked", "Like", 1), rateBtn("dislike", "Dislike", -1), muteBtn,
+      dots([["Watch later", () => { if(!(D.s[v.id] && D.s[v.id].on)) save(v); }], ["Add to a new playlist", () => newList([v])], ["Share to a chat", () => share(v)], ["Full screen", () => { const p = $$("ut-pl"); if(p.requestFullscreen) p.requestFullscreen(); }]]));
+    mbar2.replaceChildren(seek, left, mid, right); tickBar();
+  }
+  function tickBar(){
+    const s = P.ctl.get(); if(!s || !playBtn) return;
+    const pct = s.len ? Math.min(1000, s.t / s.len * 1000) : 0;
+    seek.value = pct; seek.style.setProperty("--p", pct / 10 + "%");
+    timeTxt.textContent = clock(s.t) + " / " + clock(s.len || (song() || {}).len || 0);
+    playBtn.firstChild.className = "pt-ic pt-ic-" + (s.playing ? "pause" : "play");
+    muteBtn.firstChild.className = "pt-ic pt-ic-" + (s.muted ? "muted" : "sound");
+  }
+  function musicOff(){ clearInterval(mTick); view.classList.remove("pt-mplay"); }
+  function musicWatch(v){
+    view.classList.add("pt-in-music", "pt-mplay"); cur = Object.assign({}, v); relFor = ""; mark("music");
+    $$("ut-pl").style.setProperty("--art", 'url("' + art(v.id) + '")');
+    drawSide(); drawBar(); drawRail(); clearInterval(mTick); mTick = setInterval(tickBar, 500);
+  }
+  function musicEnded(){
+    if(repeat === 2){ P.ctl.seek(0); setTimeout(() => P.ctl.play(), 150); return; }
+    stepSong(1);
   }
   async function show(k, force){
     if(k === "channel") return openChannel(curCh.id, curCh.name);
@@ -15361,14 +16049,13 @@ body.in-home #home{display:flex}
     $$("ut-ht").textContent = TABS.find(t => t[0] === k)[1];
     $$("ut-rf").textContent = "Refresh"; $$("ut-rf").hidden = !(k === "foryou" || k === "trending" || k === "subs");
     if(k === "shorts"){ $$("ut-rf").hidden = true; return shorts(my); }
+    signState();
+    if(k === "foryou" && fresh()) return welcome();
     if(k === "foryou" || k === "trending") chips();
+    if(k === "music") return loadMusic(force ? musicQ : "", force ? musicG : "");
     if(k === "trending") return P.trending(force);
-    if(k === "saved") return stored(saved(), "Nothing saved yet. Open a video and press Save for later.", id => D.s[id] = Object.assign({}, D.s[id], { t: now(), on: false }));
-    if(k === "liked") return stored(liked(), "No liked videos yet.", id => D.r[id] = Object.assign({}, D.r[id], { t: now(), r: 0 }));
-    if(k === "history"){
-      if(history().length) bar.appendChild(btn("Clear history", () => { if(!confirm("Clear your whole PureTube watch history?")) return; D.hc = now(); keep(); show("history"); }));
-      return stored(history(), "No watch history yet.", id => D.h[id] = Object.assign({}, D.h[id], { t: now(), x: 1 }));
-    }
+    if(k === "saved" || k === "liked") return playlist(k);
+    if(k === "history") return historyPage();
     if(k === "sync") return syncScreen();
     if(k === "subs"){
       const file = el("input"); file.type = "file"; file.accept = ".csv,text/csv"; file.hidden = true;
@@ -15393,18 +16080,18 @@ body.in-home #home{display:flex}
     P.grid.replaceChildren();
     if(cfg()){
       bar.append(el("span", null, "Sync is on for “" + user + "” on this device."), btn("Sync now", () => { say("Syncing…"); sync(); }),
-        btn("Turn off on this device", () => { localStorage.removeItem("pt_sync:" + user); say(""); show("sync"); }));
+        btn("Turn off on this device", () => { localStorage.removeItem("pt_sync:" + user); say(""); show("sync"); signState(); }));
     }else{
       const p = el("input"); p.type = "password"; p.placeholder = "Sync passcode (8+ characters)"; p.maxLength = 100; p.autocomplete = "off";
       bar.append(p, btn("Turn on sync", async () => {
         if(p.value.length < 8) return say("Use at least 8 characters.");
         say("Setting up…"); const c = await derive(p.value); p.value = ""; put("pt_sync:" + user, c);
-        if(await sync()) show("sync");
+        if(await sync()) show("sync"); signState();
       }), el("span", null, "Use the same chat name and passcode on every device. A forgotten passcode can't be recovered."));
     }
     bar.appendChild(btn("Delete my PureTube data", async () => {
-      if(!confirm("Delete your PureTube history, likes, saved videos and subscriptions" + (cfg() ? " here and in the cloud?" : " on this device?"))) return;
-      try{ localStorage.removeItem("pb_pt_pos"); }catch(e){}
+      if(!confirm("Delete your PureTube history, likes, saved videos, playlists and subscriptions" + (cfg() ? " here and in the cloud?" : " on this device?"))) return;
+      try{ localStorage.removeItem("pb_pt_pos"); localStorage.removeItem("pt_searched:" + user); }catch(e){}
       const t = now(); D = blank(); D.w = t; D.hc = t; put("pt_lib:" + user, D); cache = null;
       if(cfg() && !(await sync())) return say("Deleted here, but the cloud couldn't be reached. Press Sync now later.");
       say("Deleted.");
@@ -15418,7 +16105,7 @@ body.in-home #home{display:flex}
     useAccount(); acts.replaceChildren(); if(!v) return;
     const r = (D.r[v.id] || {}).r || 0, s = (D.s[v.id] || {}).on, again = () => { cache = null; actions(v); };
     acts.append(btn("👍 Like", () => { rate(v, 1); again(); }, r === 1), btn("👎 Dislike", () => { rate(v, -1); again(); }, r === -1),
-      btn(s ? "✓ Saved" : "🔖 Save for later", () => { save(v); again(); }, s), btn("📤 Share", () => { if(window.__ptShare) window.__ptShare(v); }));
+      btn(s ? "✓ In Watch later" : "🔖 Watch later", () => { save(v); again(); }, s), btn("📤 Share", () => { if(window.__ptShare) window.__ptShare(v); }));
     if(v.ch){ const on = D.c[v.ch] && D.c[v.ch].on; acts.appendChild(btn(on ? "✓ Subscribed" : "Subscribe", () => { subscribe(v.ch, v.author); again(); sideSubs(); }, on)); }
   }
 
@@ -15523,12 +16210,18 @@ body.in-home #home{display:flex}
     desc.classList.remove("open"); dmore.textContent = "Show more";
     dtext.textContent = text; dmore.hidden = !(dtext.scrollHeight > dtext.clientHeight + 2 || text.length > 220 || text.split("\n").length > 3);
   }
+  function mixed(list, author){             // one from each channel in turn; the channel being watched gets at most 3
+    const by = new Map(); list.forEach(v => { const k = v.author || v.id; if(!by.has(k)) by.set(k, []); if(k !== author || by.get(k).length < 3) by.get(k).push(v); });
+    const groups = Array.from(by).sort((a, b) => (a[0] === author) - (b[0] === author)).map(x => x[1]), out = [];
+    for(let n = 0; groups.some(g => g[n]); n++) groups.forEach(g => { if(g[n]) out.push(g[n]); });
+    return out;
+  }
   function drawRelated(){
     const author = cur && cur.author, mine = author ? "From " + author : "";
     const names = ["All"].concat(rel.some(v => v.author === author) && mine ? [mine] : []);
     if(!names.includes(filter)) filter = "All";
     relChips.replaceChildren(...(names.length > 1 ? names.map(n => btn(n, () => { filter = n; drawRelated(); }, n === filter)) : []));
-    const shown = rel.filter(v => filter === "All" || v.author === author).slice(0, 24);
+    const shown = (filter === "All" ? mixed(rel, author) : rel.filter(v => v.author === author)).slice(0, 24);
     if(shown.length) relList.replaceChildren(...shown.map(P.card));
     else relList.replaceChildren(el("div", "ut-ch", "Finding related videos…"));
   }
@@ -15548,7 +16241,9 @@ body.in-home #home{display:flex}
     relList.replaceChildren(); relChips.replaceChildren(); addRelated(v.id, local); if(!rel.length) drawRelated();
     const q = words(v.title).slice(0, 5).join(" ");
     const jobs = [];
-    if(q) jobs.push(P.api("search?q=" + encodeURIComponent(q) + "&bg=1").then(j => addRelated(v.id, j.items)));
+    if(q) jobs.push(P.api("search?q=" + encodeURIComponent(q) + "&fb=1").then(j => addRelated(v.id, j.items)));      // fb=1: costs no YouTube search quota
+    const others = j => addRelated(v.id, (j.items || []).map(x => ({ x, s: close(x) + Math.random() })).sort((a, b) => b.s - a.s).map(o => o.x));
+    jobs.push(P.api("trending").then(others), P.api("more?page=" + (1 + (Math.random() * 8 | 0))).then(others));
     if(v.ch) jobs.push(P.api("channel?id=" + encodeURIComponent(v.ch)).then(j => {
       addRelated(v.id, j.items);
       const same = (j.items || []).find(x => x.id === v.id);
@@ -15672,14 +16367,18 @@ body.in-home #home{display:flex}
   matchMedia("(min-width:1100px)").addEventListener("change", sideSubs);
   $$("ut-by").addEventListener("click", () => { if(cur && cur.ch){ const c = cur; P.close(); openChannel(c.ch, $$("ut-by").textContent || c.author); } });
 
+  body.insertBefore(mrail, scroll); view.appendChild(mbar2); $$("ut-watch").appendChild(mside);
+
   P.hooks = {
     channel: (id, name) => { P.close(); openChannel(id, name); },
+    card: previewable,
+    ended: id => { if(!queue2 || queue2.list[queue2.i].id !== id) return; if(queue2.music) return musicEnded(); if(queue2.i + 1 < queue2.list.length) P.nextUp(queue2.list[++queue2.i]); },
     fill: items => { if(!endless()) return false; resetMore(); P.grid.replaceChildren(); lay(items); if(!P.grid.firstChild) return false; more.hidden = false; return true; },
-    open: v => { chPage.hidden = true; watched(v); actions(v); sideSubs(); $$("ut-by").classList.toggle("pt-link", !!v.ch); startWatch(Object.assign({}, v)); },
+    open: v => { unpreview(); closeMenu(); musicOff(); view.classList.remove("pt-in-music", "pt-in-list", "pt-in-empty"); if(queue2 && queue2.list[queue2.i].id !== v.id) queue2 = null; chPage.hidden = true; watched(v); actions(v); sideSubs(); $$("ut-by").classList.toggle("pt-link", !!v.ch); if(queue2 && queue2.music) return musicWatch(v); startWatch(Object.assign({}, v)); },
     details: (v, j) => { details(v); actions(v); if(cur && v.ch){ cur.ch = v.ch; $$("ut-by").classList.add("pt-link"); } cur = Object.assign(cur || {}, { author: v.author }); fullDetails(v, j); },
     noDetails: () => { if(cur && !cur.described) describe("The description couldn't be loaded right now."); },
     back: () => { if(tab !== "trending" && tab !== "sync" && P.mode() !== "search") show(tab); },
-    search: q => { leaveShorts(); tab = "search"; query = q; resetMore(); mark(""); chips(q); $$("ut-rf").hidden = false; },
+    search: q => { put("pt_searched:" + user, 1); leaveShorts(); tab = "search"; query = q; resetMore(); mark(""); chips(q); $$("ut-rf").hidden = false; },
     refresh: () => show(tab, true),
     home: () => show("foryou"),
     visible: () => { const switched = useAccount(); sideSubs(); if(cfg() && Date.now() - lastPull > 60000){ lastPull = Date.now(); sync(); } if(switched){ cache = null; reel = []; at = 0; show("foryou"); } },

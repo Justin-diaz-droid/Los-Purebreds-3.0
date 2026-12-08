@@ -212,6 +212,12 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 - **Channel pages.** Picture, banner, name and subscriber count come from the YouTube Data API when the `YT_API_KEY` secret is set (`npx wrangler secret put YT_API_KEY`, or Workers dashboard > Settings > Variables and Secrets). Without a key the Worker now reads them from the public channel page instead (`ytScrapeChannel`), so the "no YT_API_KEY secret" note no longer shows unless that fails too.
 - **Load more on a channel.** The Videos / Shorts tabs show a **Load more** button (and load by themselves near the bottom). `GET /api/yt/channel?id=UC…&kind=long|short&token=…` returns one page and a `next` token. With a key it pages the channel's uploads playlist (2 quota units a page, tokens start `a:`); without one it uses YouTube's browse feed (`ytBrowse`, tokens start `i:`). The browse feed is unofficial: if YouTube changes it, paging stops until `ytPlItems` is updated, and setting the key is the dependable fix.
 
+- **YouTube Music tab.** A dark music home: search box, mood chips (Podcasts, Relax, Sleep, Energize and more), **Song mixes** in columns and an **Albums for you** carousel (full-album videos). Songs play in the same player as every video, and the next one starts when one ends.
+- **First visit.** Before any search, watch, like, subscription or sync sign-in, Home shows "Try searching to get started" with a **Sign in** button (your sync passcode).
+- **Music player.** Songs open a player with Up next, Lyrics (web search link), and Related tabs, a bottom control bar, playlists and Liked Music.
+- **Hover preview.** Resting the mouse on a video plays a muted preview with sound and caption buttons. Off for touch screens and reduced motion.
+- **Watch later, Liked videos and Watch history.** Playlist pages with Play all and Shuffle; history grouped by day with search, clear and pause (pause is per device).
+
 ## Link Checker (Games tab → Link Checker)
 
 A fifth sub-tab next to Games | Proxy | Media | Music. Paste one link (or many, one per line) and it says whether the link is **Unblocked**, **Likely blocked**, **Blocked**, or **Can't tell**. The code is `<style id="linkcheck-css">` / `<script id="linkcheck-js">` in `source/index.html`, plus one endpoint in `src/worker.js`.
@@ -358,6 +364,23 @@ Owner panel and Mod panel both start with **👥 Account log → See how many ac
 ## Mods losing their status (registry recovery)
 
 Anybody can become the host (whoever reconnects first), and the host enforces mods, bans and accounts from the registry saved in *their* browser. A host whose copy was older than the room's (for example somebody who was away when a mod was added) used to wipe those mods, and its next change spread the loss to everyone. Now a client that gets an older (or version-less) registry from the host keeps its own and sends its newer copy back (`RG`); the host adopts it if an owner sent it, if the host's own registry is empty, if two different people sent the same version, or if nobody else is connected. Look for `procRG` in `source/index.html`.
+
+## Access requests and invites (new members)
+
+New accounts work like getting access to a Google Doc.
+
+- **Requesting access.** A new name types a password, and can add an optional **Message to the owner** on the join screen. The join screen then shows **🔒 Request sent** and checks again every 8 seconds, so the person is let in automatically the moment an owner approves. **Cancel request** stops it. After about 20 minutes it stops and asks them to press Continue.
+- **Approving.** Owner panel and Mod panel start with **🔑 Access requests**: a card per person with their initial, name, message and how long ago they asked, plus **Approve** and **Decline**. With two or more waiting there are **Approve all** and **Decline all** (the second asks "Sure?" first).
+- **Declining.** The person is told "An owner declined your request" and stops asking. The same name and password is not asked about again for a day; they can pick another name, or an owner can invite the name.
+- **Inviting.** The same panel has an **Invite names, separated by commas** box. An invited name joins with a new password and needs no approval (it creates its account on first use, then the invite is used up). Invites that haven't been used show as chips with ✕ to remove them, and expire after 14 days. Inviting a name that already has a waiting request approves it. The first person to use an invited name gets it, so invite names that are hard to guess.
+- Staff action names (`pendok`, `penddeny`, `invite`, `uninvite`) are handled next to each other in `procM` (owners) and `procMod` (mods). Invites and declined requests are kept by the host (`pb_inv`, `pb_den`); owners and mods keep a copy of invites like they do for requests (`pb_pend`).
+- Test: `python3 tools/test/access.py` runs the real login rules (request with message, approve, invite, decline, wrong password) with simulated people.
+
+## Returning members caught by account approval (fix)
+
+New accounts need an owner's approval (the pending list). The host decides from the registry saved in *its own* browser, so when the host is a new device, had its data cleared or has an older copy, people who already had an account looked like new ones and were bounced with "waiting for an owner to approve".
+
+Fix: when an **owner or mod** is connected, their client checks every pending request against its **own** synced registry (`reg.acc`). If the name and the password verifier match exactly, it is a returning member and is approved automatically (`autoReturning` next to `pendApprove` in `source/index.html`). Nothing the joiner sends is trusted for this, so strangers still need a manual approval. The person just joins again a few seconds later. Restored accounts are not counted as new sign-ups in the Account log. If no owner or mod is connected, nobody can be approved: ask an owner to join first.
 
 ## Account IDs
 

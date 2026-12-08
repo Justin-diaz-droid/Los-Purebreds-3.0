@@ -8,3 +8,9 @@ The account/password checks are switched off **in the test's in-memory copy only
 If a login-code change breaks that patch, the script stops with an assertion.
 
 The run also opens the in-site practice copy (`?pbsandbox=1`) and saves a picture to `tools/test/last-run.png`. Pictures from `assets/` look broken there because the test server does not serve them.
+
+Two more scripts run the **real** login rules or a single feature (they need the same setup):
+
+    python3 tools/test/access.py   # access requests, approve / decline / invite, wrong password
+    python3 tools/test/music.py    # PureTube's YouTube Music tab with a pretend music API
+    python3 tools/test/puretube.py # welcome screen, hover preview, Watch later / Liked / History, music home (pretend videos)
