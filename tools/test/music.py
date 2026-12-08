@@ -79,7 +79,7 @@ with sync_playwright() as p:
     g.evaluate("document.querySelector('#games .gm-sub[data-sub=utube]').click()"); g.wait_for_timeout(1500)
     tabs=g.evaluate("[...document.querySelectorAll('#utview .pt-tabs > .ut-btn')].map(b=>b.textContent)")
     print('   tabs:',tabs)
-    check('PureTube has a YouTube Music tab',any('YouTube Music' in x for x in tabs))
+    check('PureTube has a PureTube Music tab',any('PureTube Music' in x for x in tabs))
     g.evaluate("document.querySelector('#utview .pt-tabs > .ut-btn[data-k=music]').click()"); g.wait_for_timeout(1500)
     n=g.evaluate("document.querySelectorAll('#ut-grid .ut-card').length")
     check('Music tab shows song mixes and albums (2 cards each)',n==4 and g.evaluate("document.querySelectorAll('#ut-grid .pt-mixes .ut-card').length===2 && document.querySelectorAll('#ut-grid .pt-albums .ut-card').length===2"))

@@ -13,7 +13,7 @@ Do this once. It is free. Until it's done, the Sync & data page says sign-in isn
 6. Copy the **Client ID** and **Client secret** right away.
 
 ## 2. Cloudflare
-Workers & Pages > purebred-chat > Settings > Variables and Secrets. Add two entries of type **Secret**:
+Workers & Pages > los-purebreds-chat > Settings > Variables and Secrets. Add two entries of type **Secret**:
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 
