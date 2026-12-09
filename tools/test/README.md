@@ -18,3 +18,8 @@ Two more scripts run the **real** login rules or a single feature (they need the
 `node tools/test/google.mjs` checks the Google sign-in routes against a pretend Google.
 
 `python3 tools/test/zoom.py` checks drawing-board zoom and pinch.
+
+- `touchfb.py`: touch drawing still works if the browser sends no pointer events for touch.
+- `gate.py`, `signin.py`, `accounts.mjs`: email accounts.
+
+- `lyrics.mjs` (Worker: LRCLIB timed lyrics with a pretend LRCLIB) and `lyrics.py` (PureTube Music lyrics tab: highlight, auto-scroll, click-to-seek, timing nudge).

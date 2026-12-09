@@ -447,3 +447,8 @@ In video descriptions, comments and the PureTube Music Lyrics tab, timestamps su
 ## PureTube sign-in box
 
 The **Sign in** button opens a box with Connect with Google, Log in with email, Create account with email and View rules. Google uses a code approved on another device (nothing opens on this one). Email accounts are handled by `/api/acct/*` in the Store Durable Object and need a mail key: see `EMAIL-SIGN-UP-SETUP.md`. Checks: `node --no-warnings tools/test/accounts.mjs`, `python3 tools/test/signin.py`.
+
+The chat join screen also has **Log in or sign up with email**: it fills your account username as the chat name and a password made from the account (room code still needed). Usernames are 3 to 12 characters so they fit the chat. Check: `python3 tools/test/gate.py`.
+
+## Synced lyrics (PureTube Music)
+The Lyrics tab shows timed lyrics from LRCLIB (`/api/yt/lyrics`): the line being sung is highlighted and kept in the middle, and clicking a line jumps the song there. Songs with only untimed lyrics show them as plain text; otherwise the old description/captions view is used. Needs the Worker redeployed.

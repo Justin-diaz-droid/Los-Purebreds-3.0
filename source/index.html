@@ -4629,6 +4629,13 @@ label.plus.open{transform:rotate(45deg)}
     wait.t=setTimeout(tick,8000);
   }
   $("gw-x").onclick=()=>waitStop(true);
+  /* email accounts: logging in fills the name and a password made from the account, so nothing has to be typed or remembered */
+  { const eb=document.createElement("button"); eb.type="button"; eb.id="g-email"; eb.textContent="Log in or sign up with email"; eb.title="Optional. An email account is more secure than a plain name and password."; eb.style.cssText="margin-top:10px;background:transparent;border:1px solid var(--line,#555);color:inherit"; $("g-go").after(eb);
+    eb.onclick=()=>window.__acct.open({ title:"Email account", done: async (c,name)=>{
+      $("g-name").value=name; $("g-pw").value="pb:"+c.auth;
+      if($("g-code").value.trim().toLowerCase()===ROOM_CODE) setTimeout(()=>$("g-go").click(),50);
+      else { $("gerr").textContent="Signed in as "+name+". Type the room code, then press Continue."; $("g-code").focus(); }
+    }}); }
   /* (no Account ID box: logging in only takes the name + password) */
   $("g-pw").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); });
 
@@ -7414,6 +7421,31 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   wrapEl.addEventListener("pointerup", lift, true);
   wrapEl.addEventListener("pointercancel", lift, true);
   wrapEl.addEventListener("mousedown", e => { if(e.button === 1) e.preventDefault(); });      // no autoscroll circle
+  /* Backup for screens whose browser never sends pointer events for touch: draw from the touch events instead.
+     It does nothing when pointer events arrive (the normal case). One finger only; a second finger cancels the line. */
+  { let sawPtr = 0, fb = null;
+    const mk = (type, t) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: t.clientX, clientY: t.clientY, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 9911, pointerType: "touch", isPrimary: true });
+    wrapEl.addEventListener("pointerdown", e => { if(e.pointerType === "touch" && e.pointerId !== 9911) sawPtr = Date.now(); }, true);
+    cv.addEventListener("touchstart", e => {
+      if(e.touches.length > 1){ if(fb){ began = fb.at; redoWas = []; dropAction(); fb = null; } return; }
+      const t = e.touches[0], at = Date.now(), id = t.identifier;
+      setTimeout(() => {                                     // no pointer event arrived for this touch: do it ourselves
+        if(sawPtr >= at - 5 || fb) return;
+        fb = { id, at, x: t.clientX, y: t.clientY };
+        cv.dispatchEvent(mk("pointerdown", fb.last = { clientX: fb.x, clientY: fb.y }));
+      }, 60);
+    }, { passive: true });
+    cv.addEventListener("touchmove", e => {
+      if(!fb) return; const t = [...e.touches].find(x => x.identifier === fb.id); if(!t) return;
+      if(e.cancelable) e.preventDefault();
+      fb.last = t; cv.dispatchEvent(mk("pointermove", t));
+    }, { passive: false });
+    const done = type => e => {
+      if(!fb) return; if([...e.touches].some(x => x.identifier === fb.id)) return;
+      cv.dispatchEvent(mk(type, fb.last)); fb = null;
+    };
+    cv.addEventListener("touchend", done("pointerup")); cv.addEventListener("touchcancel", done("pointercancel"));
+  }
   /* Safari on a Mac reports a trackpad pinch as "gesture" events */
   let pinchScale = 1;
   wrapEl.addEventListener("gesturestart", e => { e.preventDefault(); pinchScale = 1; });
@@ -14905,6 +14937,77 @@ body.in-home #home{display:flex}
 @media(max-width:600px){#utview .ut-scroll{padding:8px 12px 24px}#utview .ut-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}}
 @media(prefers-reduced-motion:reduce){#utview .ut-card,#utview .ut-btn{transition:none}}
 </style>
+<script id="acct-js">
+(() => {
+  "use strict";
+  const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
+  const b64 = u => { let s = ""; for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function acctDerive(email, pass){
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode("puretube-acct:" + email), iterations: 310000, hash: "SHA-256" }, km, 768));
+    return { key: b64(bits.slice(0, 32)), id: Array.from(bits.slice(32, 56), x => x.toString(16).padStart(2, "0")).join(""), auth: b64(bits.slice(56, 88)) };
+  }
+  async function acctAsk(op, body){
+    let r, j = null;
+    try{ r = await fetch("/api/acct/" + op, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }catch(e){}
+    if(!j) throw new Error("Email accounts need the newest Worker file, opened from your site's own address.");
+    if(!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+    return j;
+  }
+  let sign = null;
+  function closeSign(){ if(sign){ sign.remove(); sign = null; } }
+  function open(opts){
+    closeSign();
+    const wrap = el("div", "pt-sgn"), card = el("div", "pt-sgcard"), x = el("button", "pt-sgx", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = closeSign;
+    wrap.onclick = e => { if(e.target === wrap) closeSign(); };
+    card.appendChild(x); wrap.appendChild(card); document.body.appendChild(wrap); sign = wrap;
+    const field = (type, ph, auto) => { const i = el("input", "pt-sgin"); i.type = type; i.placeholder = ph; i.autocomplete = auto || "off"; if(type === "text" || type === "email") i.spellcheck = false; return i; };
+    const big = (t, fn, plain) => { const b = el("button", "pt-sgbtn" + (plain ? " plain" : ""), t); b.type = "button"; b.onclick = fn; return b; };
+    const err = el("p", "pt-sgerr"); err.setAttribute("role", "alert");
+    let pending = null;
+    const go = (title, sub, ...items) => { err.textContent = ""; card.replaceChildren(x, el("h2", null, title), ...(sub ? [el("p", "pt-sgsub", sub)] : []), ...items, err); const f = card.querySelector("input"); if(f) f.focus(); };
+    const done = async (c, name) => { err.textContent = "Signed in. Loading…"; await opts.done(c, name); closeSign(); };
+    const guard = async (btn2, fn) => { btn2.disabled = true; err.textContent = ""; try{ await fn(); }catch(e){ err.textContent = e.message; } btn2.disabled = false; };
+    const menu = () => go(opts.title || "Sign up", opts.google ? "Sign in with Google, or create an account with email." : "Optional, and more secure than a plain name and password. Log in or create an account with email.",
+      ...(opts.google ? [big("Connect with Google", () => { closeSign(); opts.google(); }), el("p", "pt-sgor", "or use email")] : []), big("Log in with email", login), big("Create account with email", create, true), big("View rules", rules, true));
+    const rules = () => { const b = big("Back", menu, true); go("Rules", "", el("p", "pt-sgsub", "Be kind in the chat. Don't share other people's passwords or private details. The owner can remove accounts that cause trouble. Your PureTube data is encrypted with your password, so a forgotten password can't be recovered."), b); };
+    function login(){
+      const em = field("email", "you@example.com", "username"), pw = field("password", "Password", "current-password");
+      const ok = big("Log in", () => guard(ok, async () => {
+        const e = em.value.trim().toLowerCase(); if(!e || !pw.value) throw new Error("Enter your email and password.");
+        ok.textContent = "Checking…"; const c = await acctDerive(e, pw.value);
+        try{ const j = await acctAsk("login", { email: e, auth: c.auth }); await done(c, j.name); }finally{ ok.textContent = "Log in"; }
+      }));
+      go("Log in with email", "Enter the email and password for your account.", em, pw, ok, big("Back", menu, true));
+    }
+    function create(){
+      const em = field("email", "Email", "email"), nm = field("text", "Username (3 to 12 characters)", "username"), p1 = field("password", "Password (8+ characters)", "new-password"), p2 = field("password", "Confirm password", "new-password");
+      nm.maxLength = 12;
+      const ok = big("Send verification code", () => guard(ok, async () => {
+        const e = em.value.trim().toLowerCase(), n = nm.value.trim();
+        if(!/^\S+@\S+\.\S+$/.test(e)) throw new Error("Enter a valid email address.");
+        if(n.length < 3) throw new Error("Pick a username of at least 3 characters.");
+        if(p1.value.length < 8) throw new Error("Use at least 8 characters for the password.");
+        if(p1.value !== p2.value) throw new Error("The passwords don't match.");
+        ok.textContent = "Sending…"; const c = await acctDerive(e, p1.value); pending = { e, n, c };
+        try{ await acctAsk("start", { email: e, name: n, auth: c.auth }); verify(); }finally{ ok.textContent = "Send verification code"; }
+      }));
+      go("Create account with email", "Pick a username, email and password. We'll send a 4-digit code.", em, nm, p1, p2, ok, big("Back", menu, true));
+    }
+    function verify(){
+      const code = field("text", "1234", "one-time-code"); code.inputMode = "numeric"; code.maxLength = 4;
+      const ok = big("Verify and create account", () => guard(ok, async () => {
+        if(!/^\d{4}$/.test(code.value.trim())) throw new Error("Type the 4 digits from the email.");
+        const j = await acctAsk("verify", { email: pending.e, code: code.value.trim() }); await done(pending.c, j.name);
+      }));
+      const again = big("Resend code", () => guard(again, async () => { await acctAsk("start", { email: pending.e, name: pending.n, auth: pending.c.auth }); err.textContent = "A new code is on its way."; }), true);
+      go("Verify your email", "", el("p", "pt-sgsub", "Enter the 4-digit code sent to " + pending.e + ". Check your inbox and spam folder. It can take 1 to 2 minutes."), code, ok, again, big("Back", create, true));
+    }
+    menu();
+  }
+  window.__acct = { open, close: closeSign };
+})();
+</script>
 <script id="utube-js">
 (function(){
   const $$ = id => document.getElementById(id);
@@ -15537,6 +15640,20 @@ body.in-home #home{display:flex}
 #utview .pt-qtx b,#utview .pt-qtx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
 #utview .pt-qtx span,#utview .pt-qmain small{color:var(--muted);font-size:12.5px}
 #utview .pt-mnote{color:var(--muted);font-size:13.5px}
+#utview .pt-lyrbar{display:flex;align-items:center;gap:8px;margin:0 0 8px;flex-wrap:wrap}
+#utview .pt-lyrbar .pt-mnote{flex:1;min-width:140px}
+#utview .pt-lyroff{min-width:42px;text-align:center;font-size:12.5px;color:var(--muted)}
+#utview .pt-lyr{position:relative;height:min(62vh,560px);overflow-y:auto;scrollbar-width:none;padding:0 4px;-webkit-mask-image:linear-gradient(transparent 0,#000 14%,#000 86%,transparent 100%);mask-image:linear-gradient(transparent 0,#000 14%,#000 86%,transparent 100%)}
+#utview .pt-lyr::-webkit-scrollbar{display:none}
+#utview .pt-lyrpad{height:40%}
+#utview .pt-ll{margin:0;padding:8px 10px;border-radius:12px;font-size:25px;line-height:1.25;font-weight:800;color:var(--text);opacity:.38;cursor:pointer;transform-origin:left center;transition:opacity .35s,transform .35s,filter .35s,background .2s;filter:blur(1.2px);overflow-wrap:anywhere}
+#utview .pt-ll:hover{opacity:.8;filter:none;background:var(--row)}
+#utview .pt-ll.past{opacity:.3}
+#utview .pt-ll.near{filter:blur(.5px)}
+#utview .pt-ll.now{opacity:1;filter:none;transform:scale(1.04)}
+#utview .pt-ll.gap{font-size:18px;opacity:.25}
+@media(max-width:700px){#utview .pt-ll{font-size:21px}}
+@media(prefers-reduced-motion:reduce){#utview .pt-ll{transition:none}}
 #utview .pt-mhead{margin:18px 0 8px;font-size:13px}
 #utview .pt-mdesc{margin:0 0 14px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 #utview .pt-mlink{color:#3ea6ff;font-size:14px}
@@ -15840,74 +15957,12 @@ body.in-home #home{display:flex}
   /* ---- signed out and never searched: the welcome box instead of a feed ---- */
   const fresh = () => !cfg() && !get("pt_searched:" + user, 0) && !history().length && !liked().length && !saved().length && !subs().length;
   function openSync(){ $$("ut-q").value = ""; P.close(); scroll.scrollTop = 0; show("sync"); }
-  /* ---- sign in / create an account: Google (code approved on another device) or email ---- */
-  const AUTH_KEY = "pt_acct:";
-  async function acctDerive(email, pass){
-    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode("puretube-acct:" + email), iterations: 310000, hash: "SHA-256" }, km, 768));
-    return { key: b64(bits.slice(0, 32)), id: Array.from(bits.slice(32, 56), x => x.toString(16).padStart(2, "0")).join(""), auth: b64(bits.slice(56, 88)) };
-  }
-  async function acctAsk(op, body){
-    let r, j = null;
-    try{ r = await fetch("/api/acct/" + op, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }catch(e){}
-    if(!j) throw new Error("Email accounts need the newest Worker file, opened from your site's own address.");
-    if(!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
-    return j;
-  }
-  let sign = null;
-  function closeSign(){ if(sign){ sign.remove(); sign = null; } }
+  /* ---- sign in / create an account: the box itself lives in the acct-js script so the chat's join screen can use it too ---- */
   function openSign(){
-    closeSign();
-    const wrap = el("div", "pt-sgn"), card = el("div", "pt-sgcard"), x = el("button", "pt-sgx", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = closeSign;
-    wrap.onclick = e => { if(e.target === wrap) closeSign(); };
-    card.appendChild(x); wrap.appendChild(card); document.body.appendChild(wrap); sign = wrap;
-    const field = (type, ph, auto) => { const i = el("input", "pt-sgin"); i.type = type; i.placeholder = ph; i.autocomplete = auto || "off"; if(type === "text" || type === "email") i.spellcheck = false; return i; };
-    const big = (t, fn, plain) => { const b = el("button", "pt-sgbtn" + (plain ? " plain" : ""), t); b.type = "button"; b.onclick = fn; return b; };
-    const err = el("p", "pt-sgerr"); err.setAttribute("role", "alert");
-    let pending = null;
-    const go = (title, sub, ...items) => { err.textContent = ""; card.replaceChildren(x, el("h2", null, title), ...(sub ? [el("p", "pt-sgsub", sub)] : []), ...items, err); const f = card.querySelector("input"); if(f) f.focus(); };
-    const done = async (c, name) => {                 // the account's key makes PureTube sync work on this device
-      put("pt_sync:" + user, { key: c.key, id: c.id }); put(AUTH_KEY + user, { name });
-      err.textContent = "Signed in. Loading your data…"; await sync(); closeSign(); cache = null; signState(); show("foryou", true);
-    };
-    const guard = async (btn2, fn) => { btn2.disabled = true; err.textContent = ""; try{ await fn(); }catch(e){ err.textContent = e.message; } btn2.disabled = false; };
-    const menu = () => go("Sign up", "Sign in with Google, or create an account with email.",
-      big("Connect with Google", () => { closeSign(); openSync(); setTimeout(() => { if(!gOn() && !gFlow && gState && gState.ready) gStart(); }, 400); }),
-      el("p", "pt-sgor", "or use email"), big("Log in with email", login), big("Create account with email", create, true), big("View rules", rules, true));
-    const rules = () => { const b = big("Back", menu, true); go("Rules", "", el("p", "pt-sgsub", "Be kind in the chat. Don't share other people's passwords or private details. The owner can remove accounts that cause trouble. Your PureTube data is encrypted with your password, so a forgotten password can't be recovered."), b); };
-    function login(){
-      const em = field("email", "you@example.com", "username"), pw = field("password", "Password", "current-password");
-      const ok = big("Log in", () => guard(ok, async () => {
-        const e = em.value.trim().toLowerCase(); if(!e || !pw.value) throw new Error("Enter your email and password.");
-        ok.textContent = "Checking…"; const c = await acctDerive(e, pw.value);
-        try{ const j = await acctAsk("login", { email: e, auth: c.auth }); await done(c, j.name); }finally{ ok.textContent = "Log in"; }
-      }));
-      go("Log in with email", "Enter the email and password for your account.", em, pw, ok, big("Back", menu, true));
-    }
-    function create(){
-      const em = field("email", "Email", "email"), nm = field("text", "Username (3 to 20 characters)", "username"), p1 = field("password", "Password (8+ characters)", "new-password"), p2 = field("password", "Confirm password", "new-password");
-      nm.maxLength = 20;
-      const ok = big("Send verification code", () => guard(ok, async () => {
-        const e = em.value.trim().toLowerCase(), n = nm.value.trim();
-        if(!/^\S+@\S+\.\S+$/.test(e)) throw new Error("Enter a valid email address.");
-        if(n.length < 3) throw new Error("Pick a username of at least 3 characters.");
-        if(p1.value.length < 8) throw new Error("Use at least 8 characters for the password.");
-        if(p1.value !== p2.value) throw new Error("The passwords don't match.");
-        ok.textContent = "Sending…"; const c = await acctDerive(e, p1.value); pending = { e, n, c };
-        try{ await acctAsk("start", { email: e, name: n, auth: c.auth }); verify(); }finally{ ok.textContent = "Send verification code"; }
-      }));
-      go("Create account with email", "Pick a username, email and password. We'll send a 4-digit code.", em, nm, p1, p2, ok, big("Back", menu, true));
-    }
-    function verify(){
-      const code = field("text", "1234", "one-time-code"); code.inputMode = "numeric"; code.maxLength = 4;
-      const ok = big("Verify and create account", () => guard(ok, async () => {
-        if(!/^\d{4}$/.test(code.value.trim())) throw new Error("Type the 4 digits from the email.");
-        const j = await acctAsk("verify", { email: pending.e, code: code.value.trim() }); await done(pending.c, j.name);
-      }));
-      const again = big("Resend code", () => guard(again, async () => { await acctAsk("start", { email: pending.e, name: pending.n, auth: pending.c.auth }); err.textContent = "A new code is on its way."; }), true);
-      go("Verify your email", "", el("p", "pt-sgsub", "Enter the 4-digit code sent to " + pending.e + ". Check your inbox and spam folder. It can take 1 to 2 minutes."), code, ok, again, big("Back", create, true));
-    }
-    menu();
+    window.__acct.open({
+      google: () => { openSync(); setTimeout(() => { if(!gOn() && !gFlow && gState && gState.ready) gStart(); }, 400); },
+      done: async (c, name) => { put("pt_sync:" + user, { key: c.key, id: c.id }); put("pt_acct:" + user, { name }); await sync(); cache = null; signState(); show("foryou", true); }
+    });
   }
   let signBox = null;
   function signState(){
@@ -16150,7 +16205,7 @@ body.in-home #home{display:flex}
   }
   /* ---- music player screen: big art, Up next / Lyrics / Related on the side, controls along the bottom ---- */
   const mrail = el("div", "pt-mrail"), mside = el("div", "pt-mside"), mbar2 = el("div", "pt-mbar");
-  let mTab = "next", mChip = "All", mTick = 0, shuffled = false, repeat = 0, mRel = null, mText = null, captions = false;
+  let mTab = "next", mChip = "All", mTick = 0, shuffled = false, repeat = 0, mRel = null, mText = null, captions = false, mLyr = null, lyrTick = 0, lyrOff = 0;
   const lists = () => Object.values(D.p || {}).filter(p => p.on).sort((a, b) => b.t - a.t);
   const likedMusic = () => liked().filter(e => e.v.music).map(e => e.v);
   const inList = (p, v) => p.items.some(x => x.id === v.id);
@@ -16222,10 +16277,23 @@ body.in-home #home{display:flex}
     else if(queue2.order){ const cur2 = song(); queue2.list = queue2.order; queue2.i = Math.max(0, queue2.list.indexOf(cur2)); }
     drawSide(); drawBar();
   }
+  /* highlight the line being sung and keep it in the middle, like Apple Music */
+  function lyrSync(force){
+    const m = mLyr, d = m && m.data; if(!d || !d.synced || !m.box || !m.box.isConnected) return;
+    const s = P.ctl.get(); if(!s) return;
+    const t = s.t + lyrOff + 0.15, L = d.synced;
+    let lo = 0, hi = L.length - 1, at = -1;
+    while(lo <= hi){ const mid = (lo + hi) >> 1; if(L[mid][0] <= t){ at = mid; lo = mid + 1; } else hi = mid - 1; }
+    if(at === m.i && !force) return;
+    m.i = at;
+    const rows = m.box.children;                       // [pad, line 0, line 1, …, pad]
+    for(let n = 0; n < L.length; n++){ const p = rows[n + 1]; if(!p) break; p.className = "pt-ll" + (L[n][1] ? "" : " gap") + (n === at ? " now" : n < at ? " past" : "") + (Math.abs(n - at) === 1 ? " near" : ""); }
+    const cur = rows[at + 1]; if(cur) m.box.scrollTo({ top: cur.offsetTop - m.box.clientHeight / 2 + cur.offsetHeight / 2, behavior: force ? "auto" : "smooth" });
+  }
   function drawSide(){
     const v = song(); if(!v) return;
     const tabsRow = el("div", "pt-mtabs");
-    [["next", "UP NEXT"], ["lyrics", "LYRICS"], ["related", "RELATED"]].forEach(([k, label]) => { const b = el("button", k === mTab ? "on" : "", label); b.type = "button"; b.onclick = () => { mTab = k; drawSide(); }; tabsRow.appendChild(b); });
+    [["next", "UP NEXT"], ["lyrics", "LYRICS"], ["related", "RELATED"]].forEach(([k, label]) => { const b = el("button", k === mTab ? "on" : "", label); b.type = "button"; b.onclick = () => { mTab = k; clearInterval(lyrTick); drawSide(); }; tabsRow.appendChild(b); });
     const body2 = el("div", "pt-mpane");
     if(mTab === "next"){
       const from = el("div", "pt-mfrom"), txt = el("div"); txt.append(el("span", null, "Playing from"), el("b", null, queue2.from));
@@ -16234,6 +16302,26 @@ body.in-home #home{display:flex}
       body2.append(from, chipRow(["All", "Familiar", "Discover"], mChip, n => { mChip = n; drawSide(); }));
       queue2.list.forEach((x, i) => { if(i !== queue2.i && mChip !== "All" && heard.has(x.id) !== (mChip === "Familiar")) return; body2.appendChild(queueRow(x, () => jump(i), [], i === queue2.i)); });
     }else if(mTab === "lyrics"){
+      if(!mLyr || mLyr.id !== v.id){ mLyr = { id: v.id, data: null, i: -1 }; lyrOff = 0; const mine = mLyr;
+        P.api("lyrics?title=" + encodeURIComponent(v.title || "") + "&artist=" + encodeURIComponent(v.author || "") + "&dur=" + (v.len || 0)).catch(() => ({})).then(j => { mine.data = j || {}; if(mLyr === mine && mTab === "lyrics") drawSide(); }); }
+      if(mLyr.data && mLyr.data.synced && mLyr.data.synced.length){
+        const L = mLyr.data.synced, box = el("div", "pt-lyr"), top = el("div", "pt-lyrbar");
+        const nudge = (d, label) => { const b = btn(label, () => { lyrOff = Math.round((lyrOff + d) * 10) / 10; lyrSync(true); off.textContent = (lyrOff > 0 ? "+" : "") + lyrOff.toFixed(1) + "s"; }); b.title = d < 0 ? "Lyrics show earlier" : "Lyrics show later"; return b; };
+        const off = el("span", "pt-lyroff", (lyrOff > 0 ? "+" : "") + lyrOff.toFixed(1) + "s");
+        top.append(el("span", "pt-mnote", "Click a line to jump there"), nudge(-0.5, "−0.5s"), off, nudge(0.5, "+0.5s"));
+        box.appendChild(el("div", "pt-lyrpad"));
+        L.forEach((row, n) => { const p = el("p", "pt-ll", row[1] || "♪"); p.dataset.n = n; if(!row[1]) p.classList.add("gap"); p.onclick = () => { P.ctl.seek(Math.max(0, row[0] - lyrOff)); P.ctl.play(); mLyr.i = -2; lyrSync(true); }; box.appendChild(p); });
+        box.appendChild(el("div", "pt-lyrpad"));
+        mLyr.box = box; mLyr.i = -2;
+        body2.append(top, box, el("p", "pt-mnote", "Lyrics from LRCLIB. Timing can be off a little for some uploads; use the buttons above to fix it."));
+        clearInterval(lyrTick); lyrTick = setInterval(() => lyrSync(false), 250); setTimeout(() => lyrSync(true), 30);
+        const cc2 = btn(captions ? "Hide captions on the player" : "Show captions on the player", () => { captions = !captions; P.ctl.captions(captions); drawSide(); }, captions);
+        mside.replaceChildren(tabsRow, body2); body2.appendChild(cc2); return;
+      }
+      clearInterval(lyrTick);
+      if(mLyr.data === null) body2.appendChild(el("p", "pt-mnote", "Looking for synced lyrics…"));
+      else if(mLyr.data.plain) body2.append(el("h4", "pt-mhead", "Lyrics (not timed)"), el("p", "pt-mdesc", mLyr.data.plain), el("p", "pt-mnote", "Lyrics from LRCLIB."));
+      else body2.appendChild(el("p", "pt-mnote", "No synced lyrics found for this song."));
       if(!mText || mText.id !== v.id){ mText = { id: v.id, text: null }; const mine = mText;
         P.api("video?id=" + encodeURIComponent(v.id)).then(j => mine.text = String(j.description || "").trim()).catch(() => mine.text = "").then(() => { if(mText === mine && mTab === "lyrics") drawSide(); }); }
       const cc = btn(captions ? "Hide captions on the player" : "Show captions on the player", () => { captions = !captions; P.ctl.captions(captions); drawSide(); }, captions);
@@ -16276,7 +16364,7 @@ body.in-home #home{display:flex}
     playBtn.firstChild.className = "pt-ic pt-ic-" + (s.playing ? "pause" : "play");
     muteBtn.firstChild.className = "pt-ic pt-ic-" + (s.muted ? "muted" : "sound");
   }
-  function musicOff(){ clearInterval(mTick); view.classList.remove("pt-mplay"); }
+  function musicOff(){ clearInterval(mTick); clearInterval(lyrTick); view.classList.remove("pt-mplay"); }
   function musicWatch(v){
     captions = false;
     view.classList.add("pt-in-music", "pt-mplay"); cur = Object.assign({}, v); relFor = ""; mark("music");
@@ -17468,6 +17556,7 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 #ctm-eq{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--input,var(--row));color:var(--text);font-size:15px;outline:none}
 #ctm-eq:focus{border-color:var(--accent)}
 .ctm-emo .ctm-none{width:100%;padding:14px;text-align:center;font-size:12px;color:var(--muted)}
+.ctm-emo button,.ctm-ecat button{color:var(--text)}
 .ctm-emo button{border:1px solid var(--line);background:var(--row);border-radius:9px;width:36px;height:36px;font-size:18px;cursor:pointer}
 .ctm-emo button:hover{border-color:var(--accent)}
 @media(max-width:600px){.ct-subs{padding:4px 12px 0}.ct-bar{padding:10px 12px 4px}.ct-scroll{padding:6px 12px 30px}}
@@ -27567,7 +27656,7 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
     var s=document.createElement("span");s.className="v4i"+(c==="f"?" f":"");s.setAttribute("aria-hidden","true");
     s.innerHTML='<svg viewBox="0 0 24 24">'+(c==="r"?'<g transform="rotate(180 12 12)">'+d+'</g>':d)+'</svg>';return s;}
   /* chat messages, the emoji picker and anything the person types stay real emoji */
-  var SKIP="#box,#emo-panel,#emo-sug,#gif-panel,input,textarea,script,style,svg,iframe,[contenteditable],.tb-rip,.v4i,.msg,.bubble,.reactions,.rx,.react";
+  var SKIP="#box,#emo-panel,#emo-tabs,#emo-grid,#ct-modal .ctm-emo,#ct-modal .ctm-ecat,#ct-modal #ctm-ic,#emo-sug,#gif-panel,input,textarea,script,style,svg,iframe,[contenteditable],.tb-rip,.v4i,.msg,.bubble,.reactions,.rx,.react";
   function fix(n){
     if(n.nodeType===3){
       var t=n.nodeValue;if(!t||t.length>80)return;RX.lastIndex=0;if(!RX.test(t))return;

@@ -330,7 +330,7 @@ export class Store extends DurableObject {
     const now = Date.now();
     if (op === "start") {
       const name = String(b.name || "").trim();
-      if (!/^[\w .-]{3,20}$/.test(name)) return J({ error: "Pick a username of 3 to 20 letters, numbers, spaces, dots or dashes." }, 400);
+      if (!/^[\w .-]{3,12}$/.test(name)) return J({ error: "Pick a username of 3 to 12 letters, numbers, spaces, dots or dashes." }, 400);
       if (!/^[A-Za-z0-9+\/=]{20,100}$/.test(auth)) return J({ error: "Something went wrong." }, 400);
       if (this.sql.exec("SELECT 1 FROM acct WHERE email = ? OR lower(name) = lower(?)", email, name).toArray().length) return J({ error: "That email or username already has an account. Try logging in." }, 409);
       const old = this.sql.exec("SELECT sent FROM acct_wait WHERE email = ?", email).toArray()[0];
@@ -623,6 +623,47 @@ async function ytChannelMore(env, id, kind, token) {
   return { items: r.items, next: r.next ? "i:" + r.next : "" };
 }
 
+// Timed lyrics from LRCLIB (a free, open lyrics database). Lines look like "[01:23.45] words".
+const lyrCache = new Map();
+function lrcParse(txt) {
+  const out = [];
+  for (const row of String(txt || "").split(/\r?\n/)) {
+    const stamps = [...row.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    if (!stamps.length) continue;
+    const words = row.replace(/\[[^\]]*\]/g, "").replace(/<[^>]*>/g, "").trim();
+    for (const m of stamps) out.push([+(((+m[1]) * 60 + (+m[2]) + (m[3] ? +("0." + m[3]) : 0)).toFixed(2)), words]);
+  }
+  return out.sort((a, b) => a[0] - b[0]).slice(0, 600);
+}
+function lyrNames(title, author) {
+  let t = String(title || "").replace(/[\[(][^\])]*(official|lyric|audio|video|visuali[sz]er|hd|hq|4k|remaster|explicit|clean|mv|m\/v)[^\])]*[\])]/gi, " ").replace(/\s+/g, " ").trim();
+  let a = String(author || "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+  const m = t.match(/^(.{1,60}?)\s+[-–—]\s+(.{1,100})$/);
+  if (m) { a = m[1].trim(); t = m[2].trim(); }
+  t = t.replace(/\s*(ft\.?|feat\.?|featuring)\s.*$/i, "").trim();
+  return { t, a };
+}
+async function ytLyrics(title, author, dur) {
+  const { t, a } = lyrNames(title, author), key = (t + "|" + a + "|" + Math.round(dur / 3)).toLowerCase();
+  const hit = lyrCache.get(key); if (hit && Date.now() - hit.at < 6 * 3600000) return hit.v;
+  const H = { "user-agent": "los-purebreds-chat (https://github.com/Justin-diaz-droid/Los-Purebreds-3.0)" };
+  const get = async path => { try { const r = await fetch("https://lrclib.net/api/" + path, { headers: H, signal: AbortSignal.timeout(6000) }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  let best = null;
+  const near = x => !dur || !x.duration || Math.abs(x.duration - dur) <= 8;
+  if (a && t) { const g = await get("get?track_name=" + encodeURIComponent(t) + "&artist_name=" + encodeURIComponent(a) + (dur ? "&duration=" + Math.round(dur) : "")); if (g && (g.syncedLyrics || g.plainLyrics)) best = g; }
+  if (!best || !best.syncedLyrics) {
+    const list = await get("search?q=" + encodeURIComponent((a + " " + t).trim()));
+    if (Array.isArray(list)) {
+      const ok = list.filter(x => x && x.syncedLyrics && near(x));
+      best = ok[0] || (!best ? list.find(x => x && x.plainLyrics && near(x)) : null) || best;
+    }
+  }
+  const v = best ? { synced: lrcParse(best.syncedLyrics), plain: String(best.plainLyrics || "").slice(0, 20000), title: String(best.trackName || t), artist: String(best.artistName || a), source: "LRCLIB" } : { synced: [], plain: "", title: t, artist: a };
+  if (lyrCache.size > 300) lyrCache.clear();
+  lyrCache.set(key, { at: Date.now(), v });
+  return v;
+}
+
 async function ytApi(request, url, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "GET" && request.method !== "HEAD") return ytJsonRes({ error: "method" }, 405);
@@ -675,6 +716,11 @@ async function ytApi(request, url, env) {
     } catch (e) {
       return ytJsonRes({ comments: [], why: /commentsDisabled/.test(e.message) ? "Comments are turned off for this video." : "Comments couldn't be loaded right now." });
     }
+  }
+  if (op === "lyrics") {                        // always 200: no match is an empty answer, not an error
+    const title = (url.searchParams.get("title") || "").slice(0, 200), author = (url.searchParams.get("artist") || "").slice(0, 100);
+    if (!title) return ytJsonRes({ synced: [], plain: "" });
+    return ytJsonRes(await ytLyrics(title, author, Math.max(0, +url.searchParams.get("dur") || 0)), 200, { "cache-control": "public, max-age=3600" });
   }
   if (op === "music") {                         // YouTube Music tab: popular music with no q, or songs matching q
     const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
