@@ -31,6 +31,7 @@ export default {
     if (url.pathname.startsWith("/api/yt/")) return ytApi(request, url, env);
     if (url.pathname === "/api/ai") return aiApi(request, env);
     if (url.pathname.startsWith("/api/google/")) return googleApi(request, url, env);
+    if (url.pathname.startsWith("/api/acct/")) return env.STORE.get(env.STORE.idFromName("accounts")).fetch(request);
     if (url.pathname.startsWith("/api/vm/")) return vmFile(request, url, ctx);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -70,6 +71,24 @@ async function vmFile(request, url, ctx) {
   const out = new Response(r.body, { headers });
   ctx.waitUntil(caches.default.put(key, out.clone()).catch(() => {}));
   return out;
+}
+
+// Sends one plain email through Resend or Brevo (whichever secret is set). MAIL_FROM is the sender address.
+async function sendMail(env, to, subject, text) {
+  const from = String(env.MAIL_FROM || "").trim(), name = String(env.MAIL_NAME || "Purebreds").slice(0, 40);
+  try {
+    if (env.RESEND_API_KEY) {
+      const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ from: name + " <" + from + ">", to: [to], subject, text }), signal: AbortSignal.timeout(10000) });
+      return r.ok;
+    }
+    if (env.BREVO_API_KEY) {
+      const r = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ sender: { name, email: from }, to: [{ email: to }], subject, textContent: text }), signal: AbortSignal.timeout(10000) });
+      return r.ok;
+    }
+  } catch (e) {}
+  return false;
 }
 
 const CORS = {
@@ -231,6 +250,8 @@ export class Store extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS rec (n TEXT NOT NULL, k TEXT NOT NULL, up INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (n, k))");
     this.sql.exec("CREATE INDEX IF NOT EXISTS rec_up ON rec (n, up)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS stamp (n TEXT PRIMARY KEY, up INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS acct (email TEXT PRIMARY KEY, name TEXT NOT NULL, auth TEXT NOT NULL, made INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, lock INTEGER NOT NULL DEFAULT 0)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS acct_wait (email TEXT PRIMARY KEY, name TEXT NOT NULL, auth TEXT NOT NULL, code TEXT NOT NULL, until INTEGER NOT NULL, tries INTEGER NOT NULL, sent INTEGER NOT NULL)");
   }
 
   last(n) {
@@ -244,6 +265,7 @@ export class Store extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/acct/")) return this.acct(request, url);
     const sub = url.pathname.replace(/^\/db\/rooms\/[\w-]+/, "");   // "/m.json", "/gc/abc.json", ".json", "/stamp.json"
     const method = request.method;
 
@@ -293,6 +315,54 @@ export class Store extends DurableObject {
       return this.out(JSON.stringify({ imported: count }));
     }
     return this.out("null", 404);
+  }
+
+  // ---- email accounts: sign-up with a 4-digit emailed code, then log in with email + password ----
+  // The browser sends a value derived from the password (never the password itself); only its hash is kept here.
+  async acct(request, url) {
+    const op = url.pathname.slice("/api/acct/".length), J = (o, s = 200) => this.out(JSON.stringify(o), s);
+    if (request.method !== "POST") return J({ error: "method" }, 405);
+    const origin = request.headers.get("origin"); if (origin && origin !== url.origin) return J({ error: "not allowed" }, 403);
+    let b; try { b = await request.json(); } catch (e) { return J({ error: "Something went wrong." }, 400); }
+    const email = String(b.email || "").trim().toLowerCase(), auth = String(b.auth || "");
+    if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email) || email.length > 254) return J({ error: "Enter a valid email address." }, 400);
+    const sha = async s => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), x => x.toString(16).padStart(2, "0")).join("");
+    const now = Date.now();
+    if (op === "start") {
+      const name = String(b.name || "").trim();
+      if (!/^[\w .-]{3,20}$/.test(name)) return J({ error: "Pick a username of 3 to 20 letters, numbers, spaces, dots or dashes." }, 400);
+      if (!/^[A-Za-z0-9+\/=]{20,100}$/.test(auth)) return J({ error: "Something went wrong." }, 400);
+      if (this.sql.exec("SELECT 1 FROM acct WHERE email = ? OR lower(name) = lower(?)", email, name).toArray().length) return J({ error: "That email or username already has an account. Try logging in." }, 409);
+      const old = this.sql.exec("SELECT sent FROM acct_wait WHERE email = ?", email).toArray()[0];
+      if (old && now - old.sent < 30000) return J({ error: "Wait a few seconds before asking for another code." }, 429);
+      if (!this.env.RESEND_API_KEY && !this.env.BREVO_API_KEY) return J({ error: "Email sign-up isn't set up on this site yet." }, 503);
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+      const sent = await sendMail(this.env, email, "Your Purebreds verification code", "Your code is " + code + ". It works for 10 minutes. If you didn't ask for it, ignore this email.");
+      if (!sent) return J({ error: "The email couldn't be sent. Try again later." }, 502);
+      this.sql.exec("INSERT OR REPLACE INTO acct_wait (email, name, auth, code, until, tries, sent) VALUES (?, ?, ?, ?, ?, 0, ?)", email, name, await sha(auth), await sha(code + ":" + email), now + 600000, now);
+      return J({ ok: true });
+    }
+    if (op === "verify") {
+      const w = this.sql.exec("SELECT * FROM acct_wait WHERE email = ?", email).toArray()[0];
+      if (!w || w.until < now) return J({ error: "That code ran out. Go back and ask for a new one." }, 400);
+      if (w.tries >= 5) { this.sql.exec("DELETE FROM acct_wait WHERE email = ?", email); return J({ error: "Too many wrong tries. Ask for a new code." }, 429); }
+      if (await sha(String(b.code || "").trim() + ":" + email) !== w.code) { this.sql.exec("UPDATE acct_wait SET tries = tries + 1 WHERE email = ?", email); return J({ error: "That code isn't right." }, 400); }
+      if (this.sql.exec("SELECT 1 FROM acct WHERE email = ? OR lower(name) = lower(?)", email, w.name).toArray().length) return J({ error: "That email or username already has an account." }, 409);
+      this.sql.exec("INSERT INTO acct (email, name, auth, made) VALUES (?, ?, ?, ?)", email, w.name, w.auth, now);
+      this.sql.exec("DELETE FROM acct_wait WHERE email = ?", email);
+      return J({ ok: true, name: w.name });
+    }
+    if (op === "login") {
+      const a = this.sql.exec("SELECT * FROM acct WHERE email = ?", email).toArray()[0];
+      if (a && a.lock > now) return J({ error: "Too many wrong tries. Wait 10 minutes." }, 429);
+      if (!a || (await sha(auth)) !== a.auth) {
+        if (a) { const f = a.fails + 1; this.sql.exec("UPDATE acct SET fails = ?, lock = ? WHERE email = ?", f >= 8 ? 0 : f, f >= 8 ? now + 600000 : 0, email); }
+        return J({ error: "Wrong email or password." }, 401);
+      }
+      this.sql.exec("UPDATE acct SET fails = 0 WHERE email = ?", email);
+      return J({ ok: true, name: a.name });
+    }
+    return J({ error: "not found" }, 404);
   }
 
   async body(request) {

@@ -15570,6 +15570,17 @@ body.in-home #home{display:flex}
 @media(max-width:700px){
   #games #utview .pt-mmid .pt-mc:first-child,#games #utview .pt-mmid .pt-mc:last-child{display:none}
 }
+.pt-sgn{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+.pt-sgcard{position:relative;width:min(460px,100%);max-height:92vh;overflow:auto;box-sizing:border-box;padding:34px 26px 26px;border-radius:22px;border:1px solid var(--line);background:var(--side,var(--row));color:var(--text);display:flex;flex-direction:column;gap:12px}
+.pt-sgcard h2{margin:0;text-align:center;font-size:26px;color:var(--accent)}
+.pt-sgsub{margin:0;text-align:center;font-size:14px;line-height:1.5}
+.pt-sgor{margin:0;text-align:center;color:var(--muted);font-size:14px}
+.pt-sgx{position:absolute;top:8px;right:10px;border:0;background:none;color:var(--text);font-size:26px;line-height:1;cursor:pointer;padding:4px 8px}
+.pt-sgcard .pt-sgin{display:block;width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--input,var(--bg));color:var(--text);font:inherit;font-size:15px}
+.pt-sgcard .pt-sgbtn{width:100%;padding:13px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent,#fff);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.pt-sgcard .pt-sgbtn.plain{background:var(--row);color:var(--accent)}
+.pt-sgcard .pt-sgbtn:disabled{opacity:.6;cursor:default}
+.pt-sgerr{margin:0;min-height:1.2em;text-align:center;font-size:13.5px;color:var(--text)}
 #games #utview .pt-google{grid-column:1/-1;justify-self:start;max-width:520px;box-sizing:border-box;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--row);color:var(--text)}
 #utview .pt-google h3{margin:0 0 8px;font-size:17px}
 #utview .pt-google p{margin:0 0 12px;font-size:13.5px;line-height:1.5;color:var(--muted)}
@@ -15751,7 +15762,7 @@ body.in-home #home{display:flex}
   const find = el("button", "pt-find"), signIn = el("button", "pt-signin", "Sign in"); find.type = signIn.type = "button";
   find.title = "Search"; find.setAttribute("aria-label", "Search"); find.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
   find.onclick = () => { const q = $$("ut-q"); if(q.value.trim()) P.search(q.value); else q.focus(); };
-  signIn.title = "Sign in with Google or your sync passcode"; signIn.onclick = () => openSync();
+  signIn.title = "Sign in or create an account"; signIn.onclick = () => openSign();
   head.append(brand, view.querySelector(".gm-sw"), find, signIn);
   scroll.before(head, body); body.append(tabs, scroll);
   const font = el("link"); font.rel = "stylesheet"; font.href = "https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap"; document.head.appendChild(font);
@@ -15829,11 +15840,80 @@ body.in-home #home{display:flex}
   /* ---- signed out and never searched: the welcome box instead of a feed ---- */
   const fresh = () => !cfg() && !get("pt_searched:" + user, 0) && !history().length && !liked().length && !saved().length && !subs().length;
   function openSync(){ $$("ut-q").value = ""; P.close(); scroll.scrollTop = 0; show("sync"); }
+  /* ---- sign in / create an account: Google (code approved on another device) or email ---- */
+  const AUTH_KEY = "pt_acct:";
+  async function acctDerive(email, pass){
+    const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode("puretube-acct:" + email), iterations: 310000, hash: "SHA-256" }, km, 768));
+    return { key: b64(bits.slice(0, 32)), id: Array.from(bits.slice(32, 56), x => x.toString(16).padStart(2, "0")).join(""), auth: b64(bits.slice(56, 88)) };
+  }
+  async function acctAsk(op, body){
+    let r, j = null;
+    try{ r = await fetch("/api/acct/" + op, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); j = await r.json(); }catch(e){}
+    if(!j) throw new Error("Email accounts need the newest Worker file, opened from your site's own address.");
+    if(!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+    return j;
+  }
+  let sign = null;
+  function closeSign(){ if(sign){ sign.remove(); sign = null; } }
+  function openSign(){
+    closeSign();
+    const wrap = el("div", "pt-sgn"), card = el("div", "pt-sgcard"), x = el("button", "pt-sgx", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.onclick = closeSign;
+    wrap.onclick = e => { if(e.target === wrap) closeSign(); };
+    card.appendChild(x); wrap.appendChild(card); document.body.appendChild(wrap); sign = wrap;
+    const field = (type, ph, auto) => { const i = el("input", "pt-sgin"); i.type = type; i.placeholder = ph; i.autocomplete = auto || "off"; if(type === "text" || type === "email") i.spellcheck = false; return i; };
+    const big = (t, fn, plain) => { const b = el("button", "pt-sgbtn" + (plain ? " plain" : ""), t); b.type = "button"; b.onclick = fn; return b; };
+    const err = el("p", "pt-sgerr"); err.setAttribute("role", "alert");
+    let pending = null;
+    const go = (title, sub, ...items) => { err.textContent = ""; card.replaceChildren(x, el("h2", null, title), ...(sub ? [el("p", "pt-sgsub", sub)] : []), ...items, err); const f = card.querySelector("input"); if(f) f.focus(); };
+    const done = async (c, name) => {                 // the account's key makes PureTube sync work on this device
+      put("pt_sync:" + user, { key: c.key, id: c.id }); put(AUTH_KEY + user, { name });
+      err.textContent = "Signed in. Loading your data…"; await sync(); closeSign(); cache = null; signState(); show("foryou", true);
+    };
+    const guard = async (btn2, fn) => { btn2.disabled = true; err.textContent = ""; try{ await fn(); }catch(e){ err.textContent = e.message; } btn2.disabled = false; };
+    const menu = () => go("Sign up", "Sign in with Google, or create an account with email.",
+      big("Connect with Google", () => { closeSign(); openSync(); setTimeout(() => { if(!gOn() && !gFlow && gState && gState.ready) gStart(); }, 400); }),
+      el("p", "pt-sgor", "or use email"), big("Log in with email", login), big("Create account with email", create, true), big("View rules", rules, true));
+    const rules = () => { const b = big("Back", menu, true); go("Rules", "", el("p", "pt-sgsub", "Be kind in the chat. Don't share other people's passwords or private details. The owner can remove accounts that cause trouble. Your PureTube data is encrypted with your password, so a forgotten password can't be recovered."), b); };
+    function login(){
+      const em = field("email", "you@example.com", "username"), pw = field("password", "Password", "current-password");
+      const ok = big("Log in", () => guard(ok, async () => {
+        const e = em.value.trim().toLowerCase(); if(!e || !pw.value) throw new Error("Enter your email and password.");
+        ok.textContent = "Checking…"; const c = await acctDerive(e, pw.value);
+        try{ const j = await acctAsk("login", { email: e, auth: c.auth }); await done(c, j.name); }finally{ ok.textContent = "Log in"; }
+      }));
+      go("Log in with email", "Enter the email and password for your account.", em, pw, ok, big("Back", menu, true));
+    }
+    function create(){
+      const em = field("email", "Email", "email"), nm = field("text", "Username (3 to 20 characters)", "username"), p1 = field("password", "Password (8+ characters)", "new-password"), p2 = field("password", "Confirm password", "new-password");
+      nm.maxLength = 20;
+      const ok = big("Send verification code", () => guard(ok, async () => {
+        const e = em.value.trim().toLowerCase(), n = nm.value.trim();
+        if(!/^\S+@\S+\.\S+$/.test(e)) throw new Error("Enter a valid email address.");
+        if(n.length < 3) throw new Error("Pick a username of at least 3 characters.");
+        if(p1.value.length < 8) throw new Error("Use at least 8 characters for the password.");
+        if(p1.value !== p2.value) throw new Error("The passwords don't match.");
+        ok.textContent = "Sending…"; const c = await acctDerive(e, p1.value); pending = { e, n, c };
+        try{ await acctAsk("start", { email: e, name: n, auth: c.auth }); verify(); }finally{ ok.textContent = "Send verification code"; }
+      }));
+      go("Create account with email", "Pick a username, email and password. We'll send a 4-digit code.", em, nm, p1, p2, ok, big("Back", menu, true));
+    }
+    function verify(){
+      const code = field("text", "1234", "one-time-code"); code.inputMode = "numeric"; code.maxLength = 4;
+      const ok = big("Verify and create account", () => guard(ok, async () => {
+        if(!/^\d{4}$/.test(code.value.trim())) throw new Error("Type the 4 digits from the email.");
+        const j = await acctAsk("verify", { email: pending.e, code: code.value.trim() }); await done(pending.c, j.name);
+      }));
+      const again = big("Resend code", () => guard(again, async () => { await acctAsk("start", { email: pending.e, name: pending.n, auth: pending.c.auth }); err.textContent = "A new code is on its way."; }), true);
+      go("Verify your email", "", el("p", "pt-sgsub", "Enter the 4-digit code sent to " + pending.e + ". Check your inbox and spam folder. It can take 1 to 2 minutes."), code, ok, again, big("Back", create, true));
+    }
+    menu();
+  }
   let signBox = null;
   function signState(){
     if(!signBox){
-      signBox = el("div", "pt-signbox"); const b = el("button", "pt-signin", "Sign in"); b.type = "button"; b.onclick = openSync;
-      signBox.append(el("p", null, "Sign in with Google to bring in your subscriptions, or with a sync passcode to keep history on every device."), b);
+      signBox = el("div", "pt-signbox"); const b = el("button", "pt-signin", "Sign in"); b.type = "button"; b.onclick = openSign;
+      signBox.append(el("p", null, "Sign in with Google or an email account to keep your history on every device."), b);
       tabs.appendChild(signBox);
     }
     signBox.hidden = !!cfg() || gOn(); view.querySelector(".pt-head .pt-signin").hidden = !!cfg() || gOn();
@@ -16302,12 +16382,11 @@ body.in-home #home{display:flex}
         gRedraw(); });
       imp.disabled = out.disabled = gBusy; row(imp, out);
     }else if(gFlow){
-      p("Open Google's page, type this code, and choose your account. Never type a code that someone else sent you.");
+      p("On your phone or any other device, go to " + gFlow.url.replace(/^https:\/\/(www\.)?/, "") + ", type this code and choose your account. This page signs in by itself when you approve, and never opens a new tab. Never type a code that someone else sent you.");
       box.appendChild(el("div", "pt-gcode", gFlow.code));
-      const a = el("a", "pt-glink", "Open " + gFlow.url.replace(/^https:\/\/(www\.)?/, "")); a.href = /^https:\/\//.test(gFlow.url) ? gFlow.url : "https://www.google.com/device"; a.target = "_blank"; a.rel = "noopener noreferrer";
-      row(a, btn("Cancel", () => { gFlow = null; gNote = ""; gRedraw(); }));
+      row(btn("Cancel", () => { gFlow = null; gNote = ""; gRedraw(); }));
     }else{
-      p("Bring your YouTube subscriptions and liked videos into PureTube. You type a short code on Google's own page, so this site never sees your password.");
+      p("Bring your YouTube subscriptions and liked videos into PureTube. You get a short code to approve on another device, so this site never sees your password and nothing opens here. If Google doesn't work for you, use an email account instead.");
       const b = btn("Sign in with Google", () => gStart()); b.disabled = gBusy; row(b);
     }
     if(gNote) box.appendChild(el("p", "pt-gnote", gNote));

@@ -443,3 +443,7 @@ Pinch on a touchscreen, or use the mouse wheel / trackpad, to zoom up to 800%. M
 ## PureTube links and timestamps
 
 In video descriptions, comments and the PureTube Music Lyrics tab, timestamps such as `1:23` jump the player and web links are clickable. Links to a YouTube video open inside PureTube (at the linked time); Ctrl/Cmd-click opens a new tab. Other links open in a new tab. Check: `python3 tools/test/links.py`.
+
+## PureTube sign-in box
+
+The **Sign in** button opens a box with Connect with Google, Log in with email, Create account with email and View rules. Google uses a code approved on another device (nothing opens on this one). Email accounts are handled by `/api/acct/*` in the Store Durable Object and need a mail key: see `EMAIL-SIGN-UP-SETUP.md`. Checks: `node --no-warnings tools/test/accounts.mjs`, `python3 tools/test/signin.py`.
