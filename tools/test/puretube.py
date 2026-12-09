@@ -70,6 +70,9 @@ if(e.data==='end')parent.postMessage(JSON.stringify({info:{playerState:0}}),'*')
 def api(r):
     op=r.request.url.split('/api/yt/')[1]
     if op.startswith('thumb') or op.startswith('stream'): return r.fulfill(status=404,body='')
+    if op.startswith('comments'):
+        c=lambda i:{'n':'@viewer%d'%i,'t':'Comment number %d <b>not bold</b>'%i,'likes':i,'at':1700000000000,'total':1 if i==0 else 0,'replies':[{'n':'@reply','t':'A reply','likes':0,'at':1700000001000}] if i==0 else []}
+        return r.fulfill(body=J.dumps({'next':'','comments':[c(i) for i in range(8)]}),content_type='application/json')
     if op.startswith('video'): body={'description':'words from the uploader','title':'','author':'','len':200,'streams':[],'related':[]}
     elif op.startswith('chpics'): body={'pics':{}}
     elif op.startswith('channel'): body={'items':[dict(x,author='Channel 0') for x in ITEMS]}
@@ -164,6 +167,11 @@ with sync_playwright() as p:
     authors=ev("[...document.querySelectorAll('#utview .pt-rel .ut-card .ut-tx .ut-ch:nth-child(2)')].map(e=>e.textContent)")
     check('related "All" mixes channels',len(set(authors))>=3 and len(set(authors[:3]))==3)
     g.set_viewport_size({'width':420,'height':800}); tab('music'); shot('7-music-narrow'); tab('saved'); shot('8-later-narrow')
+    g.set_viewport_size({'width':1440,'height':860}); tab('history'); g.click('#ut-grid .pt-line .ut-card >> nth=0'); wait(1500); check('a video page opens',g.is_visible('#ut-watch'))
+    check('comments are shown under a video as plain text',count('#utview .pt-comments .pt-com')>=5 and '<b>not bold</b>' in ev("document.querySelector('#utview .pt-comments').textContent") and count('#utview .pt-comments .pt-combody p b')==0)
+    g.click('#utview .pt-reptog >> nth=0'); check('replies open',g.is_visible('#utview .pt-replies >> text=A reply'))
+    g.click('#utview .pt-comments >> text=Show more comments'); check('more comments appear',count('#utview .pt-comments > div > .pt-com')==8)
+    ev("document.querySelector('#utview .pt-comments').scrollIntoView()"); shot('18-comments')
     g.set_viewport_size({'width':1440,'height':860}); tab('sync')
     text=lambda:ev("document.querySelector('#utview .pt-google').textContent")
     check('Sync page offers Google sign-in','Sign in with Google' in text()); shot('14-google')

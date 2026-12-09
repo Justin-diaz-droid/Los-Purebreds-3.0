@@ -593,6 +593,19 @@ async function ytApi(request, url, env) {
     if (!Array.isArray(j)) return ytJsonRes({ error: "unavailable", tried: log }, 502);
     return ytJsonRes({ items: j.filter(v => v && v.type === "video").map(ytVid).filter(Boolean).slice(0, 36) });
   }
+  if (op === "comments") {                      // read-only YouTube comments, 1 quota unit per page. Always 200, so the page shows the reason
+    if (!YT_ID.test(id)) return ytJsonRes({ error: "bad id" }, 400);
+    if (!env.YT_API_KEY) return ytJsonRes({ comments: [], why: "Comments need the YT_API_KEY secret on the Worker." });
+    const token = (url.searchParams.get("token") || "").slice(0, 600);
+    try {
+      const j = await ytOfficialGet(env, "commentThreads", { part: "snippet,replies", videoId: id, order: "relevance", textFormat: "plainText", maxResults: "20", ...(token ? { pageToken: token } : {}) }, 300000);
+      const one = c => { const s = c?.snippet || {}; return { n: String(s.authorDisplayName || "Someone").slice(0, 80), t: String(s.textDisplay || "").slice(0, 3000), likes: +s.likeCount || 0, at: Date.parse(s.publishedAt) || 0 }; };
+      return ytJsonRes({ next: String(j.nextPageToken || ""), comments: (j.items || []).map(x => ({ ...one(x.snippet?.topLevelComment),
+        total: +x.snippet?.totalReplyCount || 0, replies: (x.replies?.comments || []).map(one).sort((a, b) => a.at - b.at) })).filter(c => c.t) });
+    } catch (e) {
+      return ytJsonRes({ comments: [], why: /commentsDisabled/.test(e.message) ? "Comments are turned off for this video." : "Comments couldn't be loaded right now." });
+    }
+  }
   if (op === "music") {                         // YouTube Music tab: popular music with no q, or songs matching q
     const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
     const page = Math.min(20, Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1));

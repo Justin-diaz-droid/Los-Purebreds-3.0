@@ -214,6 +214,7 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 
 - **PureTube Music tab.** A music home with the same sidebar and background as the rest of PureTube; Music home, Explore, Library and New playlist are buttons at the top (playlists live in Library): search box, mood chips (Podcasts, Relax, Sleep, Energize and more), **Song mixes** in columns and an **Albums for you** carousel (full-album videos). Songs play in the same player as every video, and the next one starts when one ends.
 - **First visit.** Before any search, watch, like, subscription or sync sign-in, Home shows "Try searching to get started" with a **Sign in** button (your sync passcode).
+- **YouTube comments.** Videos show their YouTube comments and replies under the description. Read-only; needs `YT_API_KEY`.
 - **Your music feed.** Music home starts with **Made for you** (songs picked from the artists you play, like and save) and **Listen again**. Only songs played in PureTube Music count, and nothing is recorded while history is paused.
 - **Music player.** Songs open a player with Up next, Lyrics (captions switch, the uploader's description and a web search link; there is no lyrics database), and Related tabs, a bottom control bar, playlists and Liked Music.
 - **Google sign-in (optional).** Sync & data has a code-based Google sign-in that copies subscriptions and liked videos (view-only). Needs the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets: see `GOOGLE-SIGN-IN-SETUP.md`.
@@ -421,6 +422,8 @@ Next to a name in chat (and on the profile card) the site shows **OWNER** (red),
 
 For owners and testers, the **Test Mode** button (`#tm-btn`, `<script id="test-mode">`) is a row in the **More** dropdown, between Edit history and Settings. In layouts that hide the More button (Discord and iOS), it falls back to the old round floating button at the bottom left. The Google Docs layout uses the dropdown. The test script opens the dropdown before clicking it.
 
+**64-bit (experimental).** The New machine box has an **Open** link to the v86_64 community demo (https://portlandhodl.github.io/v86_64/) in a new tab. It is not hosted by this site and has no access to its data. The built-in machines are still 32-bit v86.
+
 **Image size limit (5 GB).** Uploaded ISO/IMG files can be up to 5 GB (`MAXIMG` in `public/vm/index.html`). The upload is stored in IndexedDB as a file (not read into memory), and the emulator is handed that file, so it reads only the parts it needs. Older uploads stored as ArrayBuffers still work. The browser's own storage quota still applies: private windows allow far less, and the page reports "not enough storage" before storing.
 
 **Loading.** The Emulator sub-tab builds nothing and requests nothing until it is first opened (`<script id="vm-launch">`). After that the frame stays in the page, hidden when you switch sub-tabs or tabs, so a running machine keeps running until the page is refreshed. The sub-tab's icon (a screen with a prompt) is the `"🐧"` entry in the icon list in `<script id="v4-icons-js">`.
@@ -436,3 +439,7 @@ The loading screen (progress bar while signing in) has a **Skip loading** button
 ## Drawing board zoom
 
 Pinch on a touchscreen, or use the mouse wheel / trackpad, to zoom up to 800%. Move around with two fingers, a middle-button drag, or Space + drag. The Reset button (bottom right) shows the whole board again. Only your own view changes.
+
+## PureTube links and timestamps
+
+In video descriptions, comments and the PureTube Music Lyrics tab, timestamps such as `1:23` jump the player and web links are clickable. Links to a YouTube video open inside PureTube (at the linked time); Ctrl/Cmd-click opens a new tab. Other links open in a new tab. Check: `python3 tools/test/links.py`.

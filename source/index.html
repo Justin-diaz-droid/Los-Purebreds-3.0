@@ -7353,6 +7353,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   }, { passive: false });
 
   const fingers = new Map();      // touches on the board
+  const resting = new Set();      // palms and stray touches: ignored until they lift
   let gesture = false, two = null, drag = null, held = null, began = 0, redoWas = [], spaceDown = false;
   const spread = () => { const [a, b] = [...fingers.values()]; return { d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   /* a second finger means "pinch", so take back whatever the first finger had just started */
@@ -7369,8 +7370,16 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   wrapEl.addEventListener("pointerdown", e => {
     if(e.target === zbtn) return;
     if(e.pointerType === "touch"){
-      if(e.isPrimary) { fingers.clear(); gesture = false; }
-      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if(e.isPrimary) { fingers.clear(); resting.clear(); gesture = false; }
+      if(fingers.size === 1 && !gesture){
+        const [id, f] = fingers.entries().next().value;
+        if(Date.now() - f.t > 600){                          // too late to be the start of a pinch
+          e.preventDefault();
+          if(Math.hypot(f.x - f.x0, f.y - f.y0) < 10){ began = Date.now(); dropAction(); fingers.delete(id); resting.add(id); }   // the first touch is a resting hand: this finger draws
+          else{ e.stopPropagation(); resting.add(e.pointerId); return; }                                  // a line is being drawn: don't let the new touch stop it
+        }
+      }
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now() });
       if(fingers.size >= 2){
         e.stopPropagation(); e.preventDefault();
         if(!gesture){ gesture = true; dropAction(); }
@@ -7384,6 +7393,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(e.button === 1 || (e.button === 0 && spaceDown)){ e.stopPropagation(); e.preventDefault(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try{ wrapEl.setPointerCapture(e.pointerId); }catch(x){} }
   }, true);
   wrapEl.addEventListener("pointermove", e => {
+    if(resting.has(e.pointerId)){ e.stopPropagation(); return; }
     if(drag && e.pointerId === drag.id){ e.stopPropagation(); panX += e.clientX - drag.x; panY += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; place(); return; }
     const f = fingers.get(e.pointerId); if(!f) return;
     f.x = e.clientX; f.y = e.clientY;
@@ -7392,6 +7402,7 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
     if(fingers.size >= 2 && two){ const n = spread(); zoomAt(n.d / two.d, two.x, two.y, n.x, n.y); two = n; }
   }, true);
   const lift = e => {
+    if(resting.delete(e.pointerId)){ e.stopPropagation(); return; }
     if(drag && e.pointerId === drag.id){ drag = null; e.stopPropagation(); return; }
     if(!fingers.delete(e.pointerId)) return;
     if(gesture){ e.stopPropagation(); two = fingers.size >= 2 ? spread() : null; return; }
@@ -15016,7 +15027,8 @@ body.in-home #home{display:flex}
   /* ---- where you left off: seconds per video, kept on this device ---- */
   const POS = "pb_pt_pos"; let lastSave = 0;
   const positions = () => { try{ return JSON.parse(localStorage.getItem(POS)) || {}; }catch(e){ return {}; } };
-  const resumeAt = id => { const p = positions()[id]; return p && p.t > 5 ? Math.floor(p.t) : 0; };
+  let asked = null;                                  // { id, t, until }: a time named by a link in a description
+  const resumeAt = id => { if(asked && asked.id === id && Date.now() < asked.until) return asked.t; const p = positions()[id]; return p && p.t > 5 ? Math.floor(p.t) : 0; };
   function savePos(id, t, len, now){
     if(!id || !(t > 0) || (!now && Date.now() - lastSave < 3000)) return; lastSave = Date.now();
     const all = positions();
@@ -15169,7 +15181,7 @@ body.in-home #home{display:flex}
 
   /* what the library script (ptlib-js) builds on */
   window.__pt = { el, api, card, fill, msg, why, grid, trending: loadTrending, mode: () => mode, take: k => { mode = k; return ++tok; }, live: n => n === tok,
-    search: doSearch, open, ctl, nextUp: v => { const floating = pl.parentNode === mbody; open(v.id, v); if(floating) float(); }, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
+    search: doSearch, open, ctl, startAt: (id, t) => { asked = t > 0 ? { id, t, until: Date.now() + 15000 } : null; }, nextUp: v => { const floating = pl.parentNode === mbody; open(v.id, v); if(floating) float(); }, close: () => { const h = hook; hook = {}; back(); hook = h; }, set hooks(h){ hook = h; } };
 })();
 </script>
 <style id="ptmini-css">
@@ -15271,6 +15283,8 @@ body.in-home #home{display:flex}
 #utview .pt-desc{background:var(--row);border-radius:12px;padding:12px 14px;margin-bottom:20px;font-size:13.5px}
 #utview .pt-desc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #utview .pt-desc.open p{display:block}
+#utview a.pt-a{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere}
+#utview button.pt-ts{display:inline;appearance:none;-webkit-appearance:none;border:0;background:none;box-shadow:none;text-shadow:none;margin:0;padding:0;min-height:0;width:auto;font:inherit;font-weight:700;color:var(--accent);cursor:pointer;vertical-align:baseline}
 #utview .pt-dmore{border:0;background:none;color:var(--text);font:inherit;font-weight:700;padding:6px 0 0;cursor:pointer}
 #utview .pt-dmore[hidden]{display:none}
 #utview .pt-aside .pt-chips{margin-bottom:10px}
@@ -15502,8 +15516,8 @@ body.in-home #home{display:flex}
 #utview.pt-mplay #ut-watch:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,40%);gap:30px;align-items:start}
 #utview.pt-mplay .pt-aside,#utview.pt-mplay .ut-meta,#utview.pt-mplay .pt-main .pt-acts,#utview.pt-mplay .pt-desc,#utview.pt-mplay .ut-note,#utview.pt-mplay .ut-wbar b,#utview.pt-mplay .ut-q{display:none}
 #utview.pt-mplay .pt-mside{display:block;min-width:0}
-#utview.pt-mplay .pt-main .ut-player{aspect-ratio:1;max-width:min(100%,calc(100vh - 330px));min-width:min(100%,260px);margin:0 auto;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--art,none) center/cover,#111}
-#utview.pt-mplay .pt-main .ut-player video,#utview.pt-mplay .pt-main .ut-player iframe{height:auto;aspect-ratio:16/9;background:transparent}
+#utview.pt-mplay .pt-main .ut-player{aspect-ratio:16/9;width:100%;max-width:min(100%,calc((100vh - 330px) * 1.7778));min-width:min(100%,360px);margin:0 auto;display:flex;align-items:center;justify-content:center;border:0;border-radius:10px;background:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.45)),var(--art,none) center/cover,#111}
+#utview.pt-mplay .pt-main .ut-player video,#utview.pt-mplay .pt-main .ut-player iframe{width:100%;height:100%;background:transparent}
 #utview .pt-mtabs{display:flex;border-bottom:1px solid var(--line)}
 #games #utview .pt-mtabs button{flex:1;min-width:0;border:0;border-bottom:2px solid transparent;background:none;color:var(--muted);padding:13px 2px;font:600 12.5px/1 inherit;font-family:inherit;cursor:pointer}
 #games #utview .pt-mtabs button.on{color:var(--text);border-bottom-color:var(--text)}
@@ -15563,6 +15577,17 @@ body.in-home #home{display:flex}
 #utview .pt-grow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #utview .pt-gcode{margin:0 0 14px;font:700 30px/1.2 ui-monospace,Consolas,monospace;letter-spacing:3px;user-select:all}
 #games #utview .pt-glink{display:inline-block;padding:9px 16px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:600;text-decoration:none}
+#utview .pt-comments{margin:0 0 24px;color:var(--text)}
+#utview .pt-comments h4{margin:0 0 14px;font-size:16px}
+#utview .pt-com{display:flex;gap:11px;margin-bottom:16px}
+#utview .pt-comav{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--row);font-weight:800;font-size:14px}
+#utview .pt-combody{flex:1;min-width:0;font-size:13.5px;line-height:1.45}
+#utview .pt-comwho{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+#utview .pt-comwho span,#utview .pt-combody small,#utview .pt-comnote{color:var(--muted);font-size:12px}
+#utview .pt-combody p{margin:3px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere}
+#games #utview .pt-reptog{display:block;border:0;background:none;color:var(--accent);padding:5px 0;font-size:13px;font-weight:700;cursor:pointer}
+#utview .pt-replies{margin-top:8px}
+#utview.pt-mplay .pt-comments{display:none}
 </style>
 <script id="ptlib-js">
 /* PureTube library: For You, likes, save for later, history, subscriptions, optional encrypted sync */
@@ -15713,7 +15738,7 @@ body.in-home #home{display:flex}
   }
 
   /* ---- screens ---- */
-  const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["music", "YouTube Music"], ["subs", "Subscriptions"], ["saved", "Watch later"], ["history", "History"], ["liked", "Liked videos"], ["sync", "Sync & data"]];
+  const TABS = [["foryou", "Home"], ["shorts", "Shorts"], ["trending", "Trending"], ["music", "PureTube Music"], ["subs", "Subscriptions"], ["saved", "Watch later"], ["history", "History"], ["liked", "Liked videos"], ["sync", "Sync & data"]];
   const tabs = el("div", "pt-tabs"), bar = el("div", "pt-bar"), home = $$("ut-home");
   let tab = "foryou", cache = null;
   TABS.forEach(([k, label]) => { const b = el("button", "ut-btn", label); b.type = "button"; b.dataset.k = k; b.dataset.i = { foryou: "🏠", shorts: "📱", trending: "🔥", music: "🎵", subs: "📺", saved: "🔖", history: "🕘", liked: "👍", sync: "☁️" }[k]; b.onclick = () => { $$("ut-q").value = ""; P.close(); $$("ut-scroll").scrollTop = 0; show(k); }; tabs.appendChild(b); });
@@ -15980,10 +16005,43 @@ body.in-home #home{display:flex}
     track.addEventListener("scroll", ends, { passive: true }); requestAnimationFrame(ends);
     sec.append(head2, track); return sec;
   }
+  /* ---- your music feed: built from songs you played here, liked, or put in a playlist ---- */
+  const artistOf = v => String(v.author || "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
+  const played = () => history().filter(e => e.v.music).map(e => e.v);
+  function musicSeeds(){
+    const score = new Map();
+    const add = (v, w) => { const a = artistOf(v), k = a.toLowerCase(); if(!k) return; const e = score.get(k) || { name: a, ch: "", w: 0 }; e.w += w; if(!e.ch && v.ch) e.ch = v.ch; score.set(k, e); };
+    played().slice(0, 60).forEach((v, i) => add(v, 3 / (1 + i / 8)));          // newer plays count for more
+    likedMusic().slice(0, 40).forEach(v => add(v, 2));
+    lists().forEach(p => p.items.slice(0, 20).forEach(v => add(v, .5)));
+    return Array.from(score.values()).sort((a, b) => b.w - a.w).slice(0, 4);
+  }
+  let mixKept = null;
+  async function madeForYou(seeds){
+    const key = user + "|" + seeds.map(a => a.name).join("|") + "|" + (played()[0] || {}).id;
+    if(mixKept && mixKept.key === key && Date.now() - mixKept.at < 600000) return mixKept.items;
+    const get = path => P.api(path).then(j => j.items || []).catch(() => []);
+    const songish = v => !isShort(v) && !v.live && (!v.len || (v.len >= 60 && v.len <= 600));
+    const heard = new Set(played().slice(0, 40).map(v => v.id));
+    const pools = await Promise.all(seeds.map(async (a, n) => {
+      const got = await Promise.all([a.ch ? get("channel?id=" + encodeURIComponent(a.ch)) : [], get("search?q=" + encodeURIComponent(a.name + " songs") + "&fb=1")]);   // neither costs search quota
+      let pool = got[1].concat(got[0]).filter(songish);
+      if(!pool.length && n < 2) pool = (await get("music?q=" + encodeURIComponent(a.name))).filter(songish);
+      return shuffle(pool);
+    }));
+    const out = [], ids = new Set(), per = {};
+    for(let i = 0; out.length < 24 && pools.some(p => i < p.length); i++) pools.forEach(p => {       // take turns, so one artist can't fill it
+      const v = p[i]; if(!v || out.length >= 24 || ids.has(v.id) || heard.has(v.id)) return;
+      const a = artistOf(v).toLowerCase(); if((per[a] || 0) >= 4) return;
+      per[a] = (per[a] || 0) + 1; ids.add(v.id); out.push(Object.assign({}, v, { music: true }));
+    });
+    if(out.length) mixKept = { key, at: Date.now(), items: out };
+    return out;
+  }
   async function loadMusic(q, mood){
     musicQ = q; musicG = mood; const my = P.take("music"), home2 = !q && !mood;
     view.classList.add("pt-in-music"); $$("ut-rf").hidden = true; mark("music"); drawRail();
-    $$("ut-ht").textContent = q ? "Music results for “" + q + "”" : (mood || "YouTube Music");
+    $$("ut-ht").textContent = q ? "Music results for “" + q + "”" : (mood || "PureTube Music");
     drawMusicBar(); P.msg(P.grid, q ? "Searching…" : "Loading…");
     const gq = q || (MOODS.find(g => g[0] === mood) || ["", ""])[1];
     const live = () => P.live(my) && tab === "music";
@@ -15994,13 +16052,16 @@ body.in-home #home{display:flex}
       if(!songs.length) return P.msg(P.grid, "No songs found.");
       P.grid.replaceChildren(shelf(home2 ? "Song mixes" : mood || "Songs", "pt-mixes", songs, false, home2));
       if(!home2) return;
+      const seeds = musicSeeds(), again = Array.from(new Map(played().map(v => [v.id, v])).values()).slice(0, 12), top = P.grid.firstChild;
+      if(again.length) P.grid.insertBefore(shelf("Listen again", "pt-albums", again, false), top);
+      if(seeds.length) madeForYou(seeds).then(items => { if(live() && items.length && top.isConnected) P.grid.insertBefore(shelf("Made for you", "pt-mixes", items, false, true), P.grid.firstChild); }).catch(() => {});
       const a = await P.api("music?q=full%20album").catch(() => null);
       if(live() && a && a.items && a.items.length) P.grid.appendChild(shelf("Albums for you", "pt-albums", a.items, true));
     }catch(e){ if(live()) P.msg(P.grid, P.why(e), () => loadMusic(q, mood)); }
   }
   function drawMusicBar(){
     const row = el("div", "pt-chips"), box = el("div", "pt-msearch"), inp = el("input");
-    inp.type = "search"; inp.placeholder = "Search songs, albums, artists, podcasts"; inp.maxLength = 100; inp.value = musicQ; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search YouTube Music");
+    inp.type = "search"; inp.placeholder = "Search songs, albums, artists, podcasts"; inp.maxLength = 100; inp.value = musicQ; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search PureTube Music");
     inp.onkeydown = e => { e.stopPropagation(); if(e.key === "Enter"){ e.preventDefault(); loadMusic(inp.value.trim(), ""); } };
     box.append(inp); head.querySelector(".pt-msearch")?.remove(); head.insertBefore(box, signIn);
     inp.onfocus = () => { if(view.classList.contains("pt-mplay")){ goMusic(); head.querySelector(".pt-msearch input").focus(); } };
@@ -16098,7 +16159,7 @@ body.in-home #home{display:flex}
       const cc = btn(captions ? "Hide captions on the player" : "Show captions on the player", () => { captions = !captions; P.ctl.captions(captions); drawSide(); }, captions);
       const a = el("a", "pt-mlink", "Search the web for the lyrics"); a.target = "_blank"; a.rel = "noopener noreferrer"; a.href = "https://duckduckgo.com/?q=" + encodeURIComponent(v.title + " " + (v.author || "") + " lyrics");
       if($$("ut-pl").querySelector("iframe")) body2.append(cc, el("p", "pt-mnote", "Captions appear only if this upload has them."));
-      body2.append(el("h4", "pt-mhead", "From the uploader's description"), el("p", mText.text ? "pt-mdesc" : "pt-mnote", mText.text === null ? "Loading…" : mText.text || "This upload has no description."), a);
+      body2.append(el("h4", "pt-mhead", "From the uploader's description"), mText.text ? rich(el("p", "pt-mdesc"), mText.text, () => v.id) : el("p", "pt-mnote", mText.text === null ? "Loading…" : "This upload has no description."), a);
     }else{
       if(!mRel || mRel.id !== v.id){ mRel = { id: v.id, items: null }; const mine = mRel;
         P.api("search?q=" + encodeURIComponent((v.author || v.title) + " songs") + "&fb=1").then(j => { if(!(j.items || []).length) throw 0; return j; }).catch(() => P.api("music"))
@@ -16382,9 +16443,52 @@ body.in-home #home{display:flex}
   const known = new Map();                       // every video seen this visit, so related can appear instantly
   const remember = items => (items || []).forEach(v => { if(v && v.id){ known.delete(v.id); known.set(v.id, v); } while(known.size > 400) known.delete(known.keys().next().value); });
   let cur = null, rel = [], relFor = "", filter = "All";
+  /* ---- links and timestamps in descriptions and comments (built from text nodes, never from HTML) ---- */
+  const RICH = /((?:https?:\/\/|www\.)[^\s<>"]+)|(^|[^\w:.\/])((?:\d{1,2}:[0-5]\d|\d{1,3}):[0-5]\d)(?![\w:])/gi;
+  const secs = s => s.split(":").reduce((n, x) => n * 60 + +x, 0);
+  function ytLink(href){                         // a link to one YouTube video -> { id, t }
+    let u; try{ u = new URL(href); }catch(e){ return null; }
+    const host = u.hostname.replace(/^(www|m|music)\./, "");
+    let id = "";
+    if(host === "youtu.be") id = u.pathname.slice(1);
+    else if(host === "youtube.com") id = u.pathname === "/watch" ? u.searchParams.get("v") || "" : (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/) || [])[1] || "";
+    if(!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+    const m = String(u.searchParams.get("t") || u.searchParams.get("start") || "").match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/) || [];
+    return { id, t: (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) };
+  }
+  function jumpTo(t){
+    P.ctl.seek(t); P.ctl.play();
+    $$("ut-pl").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function rich(node, text, vid){
+    const out = []; let at = 0, m;
+    RICH.lastIndex = 0;
+    while((m = RICH.exec(text))){
+      if(m[1]){
+        let url = m[1].replace(/[.,;:!?'’”。，]+$/, "");
+        while(/[)\]}]$/.test(url)){ const c = url.slice(-1), o = c === ")" ? "(" : c === "]" ? "[" : "{"; if(url.split(o).length >= url.split(c).length) break; url = url.slice(0, -1).replace(/[.,;:!?]+$/, ""); }
+        const href = /^www\./i.test(url) ? "https://" + url : url, y = ytLink(href), a = el("a", "pt-a", url);
+        a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+        if(y) a.onclick = e => {                 // YouTube videos open here; Ctrl/Cmd-click still opens a new tab
+          if(e.ctrlKey || e.metaKey || e.shiftKey) return;
+          e.preventDefault();
+          if(y.id === vid()) return jumpTo(y.t);
+          P.startAt(y.id, y.t); P.open(y.id, { title: "", author: "" });
+        };
+        out.push(text.slice(at, m.index), a); at = m.index + url.length; RICH.lastIndex = at;
+      }else{
+        const start = m.index + m[2].length, t = secs(m[3]), b = el("button", "pt-ts", m[3]);
+        b.type = "button"; b.title = "Jump to " + m[3]; b.onclick = () => jumpTo(t);
+        out.push(text.slice(at, start), b); at = start + m[3].length;
+      }
+    }
+    out.push(text.slice(at));
+    node.replaceChildren(...out.filter(x => x !== ""));
+    return node;
+  }
   function describe(text){
     desc.classList.remove("open"); dmore.textContent = "Show more";
-    dtext.textContent = text; dmore.hidden = !(dtext.scrollHeight > dtext.clientHeight + 2 || text.length > 220 || text.split("\n").length > 3);
+    rich(dtext, text, () => relFor); dmore.hidden = !(dtext.scrollHeight > dtext.clientHeight + 2 || text.length > 220 || text.split("\n").length > 3);
   }
   function mixed(list, author){             // one from each channel in turn; the channel being watched gets at most 3
     const by = new Map(); list.forEach(v => { const k = v.author || v.id; if(!by.has(k)) by.set(k, []); if(k !== author || by.get(k).length < 3) by.get(k).push(v); });
@@ -16408,7 +16512,46 @@ body.in-home #home{display:flex}
     const have = new Set(); rel = (first ? fresh.concat(rel) : rel.concat(fresh)).filter(v => !have.has(v.id) && have.add(v.id));
     if(rel.length) drawRelated();
   }
+  /* ---- YouTube comments under a video: read-only ---- */
+  const comBox = el("section", "pt-comments"); desc.after(comBox);
+  let comFor = "";
+  function commentRow(c){
+    const row = el("div", "pt-com"), body2 = el("div", "pt-combody"), who2 = el("div", "pt-comwho");
+    who2.append(el("b", null, c.n), el("span", null, c.at ? new Date(c.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""));
+    body2.append(who2, rich(el("p"), c.t, () => comFor));
+    if(c.likes) body2.appendChild(el("small", null, "👍 " + c.likes.toLocaleString()));
+    row.append(el("span", "pt-comav", (c.n.replace(/^@/, "")[0] || "?").toUpperCase()), body2); return row;
+  }
+  function loadComments(id){
+    comFor = id;
+    const list = el("div"), more2 = el("button", "ut-btn", "Show more comments"), note = el("p", "pt-comnote", "Loading comments…");
+    more2.type = "button"; more2.hidden = true; comBox.replaceChildren(el("h4", null, "Comments"), list, note, more2);
+    let waiting = [], next = "", busy = false;
+    const reveal = () => {
+      waiting.splice(0, 5).forEach(c => {
+        const row = commentRow(c); list.appendChild(row);
+        if(!c.replies.length) return;
+        const box = el("div", "pt-replies"); box.hidden = true;
+        const label = () => box.hidden ? "▾ " + (c.total > c.replies.length ? c.replies.length + " of " + c.total : c.replies.length) + (c.replies.length === 1 ? " reply" : " replies") : "▴ Hide replies";
+        const tog = btn("", () => { box.hidden = !box.hidden; tog.textContent = label(); }); tog.className = "pt-reptog"; tog.textContent = label();
+        box.append(...c.replies.map(commentRow)); row.lastChild.append(tog, box);
+      });
+      more2.hidden = !waiting.length && !next;
+    };
+    const fetch2 = async () => {
+      if(busy) return; busy = true; note.hidden = false; note.textContent = "Loading comments…";
+      let j; try{ j = await P.api("comments?id=" + encodeURIComponent(id) + (next ? "&token=" + encodeURIComponent(next) : "")); }catch(e){ j = null; }
+      busy = false; if(comFor !== id || !list.isConnected) return;
+      if(!j || !j.comments){ note.textContent = "Comments need the newest Worker file."; return; }
+      next = j.next || ""; waiting.push(...j.comments);
+      note.textContent = j.why || (!list.childElementCount && !waiting.length ? "No comments yet." : ""); note.hidden = !note.textContent;
+      reveal();
+    };
+    more2.onclick = () => waiting.length ? reveal() : fetch2();
+    fetch2();
+  }
   function startWatch(v){
+    loadComments(v.id);
     cur = v; relFor = v.id; filter = "All"; rel = []; describe("Loading description…");
     const mineWords = new Set(words(v.title));
     const close = x => (x.author === v.author ? 3 : 0) + words(x.title).filter(w => mineWords.has(w)).length;
@@ -16550,7 +16693,7 @@ body.in-home #home{display:flex}
     card: previewable,
     ended: id => { if(!queue2 || queue2.list[queue2.i].id !== id) return; if(queue2.music) return musicEnded(); if(queue2.i + 1 < queue2.list.length) P.nextUp(queue2.list[++queue2.i]); },
     fill: items => { if(!endless()) return false; resetMore(); P.grid.replaceChildren(); lay(items); if(!P.grid.firstChild) return false; more.hidden = false; return true; },
-    open: v => { unpreview(); closeMenu(); musicOff(); view.classList.remove("pt-in-music", "pt-in-list", "pt-in-empty"); if(queue2 && queue2.list[queue2.i].id !== v.id) queue2 = null; chPage.hidden = true; watched(v); actions(v); sideSubs(); $$("ut-by").classList.toggle("pt-link", !!v.ch); if(queue2 && queue2.music) return musicWatch(v); startWatch(Object.assign({}, v)); },
+    open: v => { unpreview(); closeMenu(); musicOff(); view.classList.remove("pt-in-music", "pt-in-list", "pt-in-empty"); if(queue2 && queue2.list[queue2.i].id !== v.id) queue2 = null; chPage.hidden = true; if(queue2 && queue2.music) v.music = true; watched(v); actions(v); sideSubs(); $$("ut-by").classList.toggle("pt-link", !!v.ch); if(queue2 && queue2.music) return musicWatch(v); startWatch(Object.assign({}, v)); },
     details: (v, j) => { details(v); actions(v); if(cur && v.ch){ cur.ch = v.ch; $$("ut-by").classList.add("pt-link"); } cur = Object.assign(cur || {}, { author: v.author }); fullDetails(v, j); },
     noDetails: () => { if(cur && !cur.described) describe("The description couldn't be loaded right now."); },
     back: () => { if(tab !== "trending" && tab !== "sync" && P.mode() !== "search") show(tab); },

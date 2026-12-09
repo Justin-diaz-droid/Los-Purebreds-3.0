@@ -17,6 +17,7 @@ button:disabled{opacity:.45;cursor:default}
 button.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 a.pri{background:var(--accent);border:1px solid var(--accent);color:var(--on-accent)}
 a.pri:hover{filter:brightness(1.1)}
+a.go{border-radius:8px;padding:7px 14px;font-weight:600;text-decoration:none}
 button.out{background:none;border-color:var(--accent);color:var(--accent)}
 button.link{background:none;border:0;padding:0;color:var(--muted);font-weight:400}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -138,12 +139,13 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <h1>New machine</h1>
   <div class="opt"><div><b>Alpine Linux</b><div class="sub">v86 · small and quick · about a 49 MB download the first time</div></div><button class="pri" data-new="alpine">Add</button></div>
   <div class="opt"><div><b>Your own ISO or IMG</b><div class="sub">v86 · upload it in the Machine tab</div></div><button class="pri" data-new="own">Add</button></div>
+  <div class="opt"><div><b>64-bit (experimental)</b><div class="sub">v86_64 · a community project's demo, not part of this site · opens in a new tab · may be slow or fail, mostly on phones</div></div><a class="pri go" href="https://portlandhodl.github.io/v86_64/" target="_blank" rel="noopener noreferrer">Open</a></div>
   <div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Cancel</button></div>
 </dialog>
 <dialog id="getdlg" style="width:min(600px,94vw);max-height:86vh;overflow:auto">
   <h1>Download OS images</h1>
   <p class="sub" style="margin:0 0 6px">These open each project's official download page in a new tab. Download an ISO, then add a <b>Your own ISO or IMG</b> machine and upload it in the Machine tab.</p>
-  <p class="sub" style="margin:0 0 10px"><b>Heads up:</b> the built-in emulator (v86) is a small 32-bit PC that runs in your browser, so big 64-bit systems (Arch, Fedora, CachyOS, Windows 11, macOS) <b>won't boot here</b>. Use these with VirtualBox, VMware, UTM or a USB stick, or try a lightweight 32-bit image.</p>
+  <p class="sub" style="margin:0 0 10px"><b>Heads up:</b> the built-in emulator (v86) is a small 32-bit PC that runs in your browser, so 64-bit systems (Arch, Fedora, CachyOS, Windows 11, macOS) <b>won't boot in it</b>. For a 64-bit experiment, press <b>New</b>. Use these with VirtualBox, VMware, UTM or a USB stick, or try a lightweight 32-bit image.</p>
   <div id="oslist"></div>
   <div class="btns" style="justify-content:flex-end;margin-top:14px"><button data-close>Close</button></div>
 </dialog>
