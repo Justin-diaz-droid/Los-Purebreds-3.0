@@ -32,6 +32,7 @@ export default {
     if (url.pathname === "/api/ai") return aiApi(request, env);
     if (url.pathname.startsWith("/api/google/")) return googleApi(request, url, env);
     if (url.pathname.startsWith("/api/acct/")) return env.STORE.get(env.STORE.idFromName("accounts")).fetch(request);
+    if (url.pathname.startsWith("/api/bugs/")) return env.STORE.get(env.STORE.idFromName("bugs")).fetch(request);
     if (url.pathname.startsWith("/api/vm/")) return vmFile(request, url, ctx);
     if (url.pathname.startsWith("/db/")) {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -250,6 +251,7 @@ export class Store extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS rec (n TEXT NOT NULL, k TEXT NOT NULL, up INTEGER NOT NULL, d TEXT NOT NULL, PRIMARY KEY (n, k))");
     this.sql.exec("CREATE INDEX IF NOT EXISTS rec_up ON rec (n, up)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS stamp (n TEXT PRIMARY KEY, up INTEGER NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS bug (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, info TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending')");
     this.sql.exec("CREATE TABLE IF NOT EXISTS acct (email TEXT PRIMARY KEY, name TEXT NOT NULL, auth TEXT NOT NULL, made INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, lock INTEGER NOT NULL DEFAULT 0)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS acct_wait (email TEXT PRIMARY KEY, name TEXT NOT NULL, auth TEXT NOT NULL, code TEXT NOT NULL, until INTEGER NOT NULL, tries INTEGER NOT NULL, sent INTEGER NOT NULL)");
   }
@@ -266,6 +268,7 @@ export class Store extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/acct/")) return this.acct(request, url);
+    if (url.pathname.startsWith("/api/bugs/")) return this.bugs(request, url);
     const sub = url.pathname.replace(/^\/db\/rooms\/[\w-]+/, "");   // "/m.json", "/gc/abc.json", ".json", "/stamp.json"
     const method = request.method;
 
@@ -319,6 +322,43 @@ export class Store extends DurableObject {
 
   // ---- email accounts: sign-up with a 4-digit emailed code, then log in with email + password ----
   // The browser sends a value derived from the password (never the password itself); only its hash is kept here.
+  /* Bug reports: everyone can read and send; only the owner (by password) can accept / deny / mark fixed / delete */
+  async bugs(request, url) {
+    const op = url.pathname.slice("/api/bugs/".length), J = (o, s = 200) => this.out(JSON.stringify(o), s, { "cache-control": "no-store" });
+    const origin = request.headers.get("origin"); if (origin && origin !== url.origin) return J({ error: "not allowed" }, 403);
+    const now = Date.now(), ip = request.headers.get("cf-connecting-ip") || "?";
+    this.bugRl = this.bugRl || new Map();
+    const hits = (k, win) => { const a = (this.bugRl.get(k) || []).filter(t => now - t < win); this.bugRl.set(k, a); return a; };
+    if (this.bugRl.size > 2000) this.bugRl.clear();
+    if (op === "list" && request.method === "GET") {
+      const rows = this.sql.exec("SELECT id, at, name, title, body, info, status FROM bug ORDER BY id DESC LIMIT 200").toArray();
+      return J({ items: rows });
+    }
+    if (request.method !== "POST") return J({ error: "method" }, 405);
+    let b; try { b = await request.json(); } catch (e) { return J({ error: "Something went wrong." }, 400); }
+    const clean = (s, n) => String(s || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n);
+    if (op === "add") {
+      const title = clean(b.title, 120), body = clean(b.body, 3000), name = clean(b.name, 24) || "Someone", info = clean(b.info, 400);
+      if (title.length < 3) return J({ error: "Give the bug a short title." }, 400);
+      if (body.length < 10) return J({ error: "Describe what went wrong (at least a sentence)." }, 400);
+      const h = hits("add:" + ip, 3600000); if (h.length >= 5) return J({ error: "That's a lot of reports. Try again in a bit." }, 429);
+      h.push(now);
+      this.sql.exec("INSERT INTO bug (at, name, title, body, info) VALUES (?, ?, ?, ?, ?)", now, name, title, body, info);
+      this.sql.exec("DELETE FROM bug WHERE id NOT IN (SELECT id FROM bug ORDER BY id DESC LIMIT 400)");
+      return J({ ok: true });
+    }
+    if (op === "decide") {
+      const f = hits("pw:" + ip, 900000); if (f.length >= 10) return J({ error: "Too many wrong passwords. Wait 15 minutes." }, 429);
+      const sha = async s => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), x => x.toString(16).padStart(2, "0")).join("");
+      if ((await sha("pbadmin:" + String(b.pw || ""))) !== (this.env.OWNER_HASH || OWNER_HASH)) { f.push(now); return J({ error: "Wrong owner password." }, 403); }
+      const id = +b.id | 0, act = String(b.act || "");
+      if (!this.sql.exec("SELECT 1 FROM bug WHERE id = ?", id).toArray().length) return J({ error: "That report is gone." }, 404);
+      if (act === "delete") this.sql.exec("DELETE FROM bug WHERE id = ?", id);
+      else { const to = { accept: "accepted", deny: "denied", fixed: "fixed", reopen: "pending" }[act]; if (!to) return J({ error: "Unknown action." }, 400); this.sql.exec("UPDATE bug SET status = ? WHERE id = ?", to, id); }
+      return J({ ok: true });
+    }
+    return J({ error: "not found" }, 404);
+  }
   async acct(request, url) {
     const op = url.pathname.slice("/api/acct/".length), J = (o, s = 200) => this.out(JSON.stringify(o), s);
     if (request.method !== "POST") return J({ error: "method" }, 405);
@@ -623,6 +663,9 @@ async function ytChannelMore(env, id, kind, token) {
   return { items: r.items, next: r.next ? "i:" + r.next : "" };
 }
 
+// SHA-256 of "pbadmin:" + the owner password (same value the site checks; it is a hash, not the password)
+const OWNER_HASH = "f567d48a1a4eabaf3e4cb51f66f52ccd718b9e763cbd4e194debbb7734f13c6f";
+
 // Timed lyrics from LRCLIB (a free, open lyrics database). Lines look like "[01:23.45] words".
 const lyrCache = new Map();
 function lrcParse(txt) {
@@ -865,8 +908,8 @@ async function ytApi(request, url, env) {
 const AI_MODELS = {
   fast:   { label: "Fast · Llama 3.1 8B",   cf: "@cf/meta/llama-3.1-8b-instruct-fast" },     // the plain llama-3.1-8b-instruct was retired May 30, 2026
   smart:  { label: "Smart · Llama 3.3 70B", cf: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
-  gemma:  { label: "Gemma 4 26B",           cf: "@cf/google/gemma-4-26b-a4b-it" },
-  llama4: { label: "Llama 4 Scout",         cf: "@cf/meta/llama-4-scout-17b-16e-instruct" },
+  gemma:  { label: "Gemma 4 26B",           cf: "@cf/google/gemma-4-26b-a4b-it", vision: true },
+  llama4: { label: "Llama 4 Scout",         cf: "@cf/meta/llama-4-scout-17b-16e-instruct", vision: true },
   gptoss: { label: "GPT-OSS 120B",          cf: "@cf/openai/gpt-oss-120b" },
   qwen:   { label: "Qwen 3.8 27B",          cf: "@cf/qwen/qwen3.8-27b" },
 };
@@ -884,19 +927,29 @@ async function aiApi(request, env) {
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
   const NOAI = "The AI isn't set up on this Worker yet. Add the AI binding in wrangler.jsonc and redeploy.";
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Allow-Methods": "GET, POST, OPTIONS" } });
-  if (request.method === "GET") return env.AI ? J({ ok: true, models: Object.entries(AI_MODELS).map(([id, m]) => ({ id, label: m.label })) }) : J({ error: NOAI }, 503);
+  if (request.method === "GET") return env.AI ? J({ ok: true, models: Object.entries(AI_MODELS).map(([id, m]) => ({ id, label: m.label, vision: !!m.vision })) }) : J({ error: NOAI }, 503);
   if (request.method !== "POST") return J({ error: "method" }, 405);
   let body; try { body = await request.json(); } catch (e) { return J({ error: "Bad request." }, 400); }
   const pickId = String((body && body.model) || "fast");
-  const msgs = (Array.isArray(body && body.messages) ? body.messages : []).slice(-12)
+  let msgs = (Array.isArray(body && body.messages) ? body.messages : []).slice(-12)
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+    .map(m => ({ role: m.role, content: m.content.slice(0, 40000), images: m.images }));
   if (!msgs.length || msgs[msgs.length - 1].role !== "user") return J({ error: "Ask a question first." }, 400);
+  { let used = 0, keep = 0;                                           // keep the newest messages that fit in about 60,000 characters
+    for (let i = msgs.length - 1; i >= 0; i--) { used += msgs[i].content.length; if (used > 60000 && keep) break; keep++; }
+    msgs = msgs.slice(msgs.length - keep); while (msgs.length > 1 && msgs[0].role !== "user") msgs.shift(); }
+  // Photos: only the newest message may carry them (data: URLs, at most 3). Only some models can see pictures.
+  const pics = (Array.isArray(msgs[msgs.length - 1].images) ? msgs[msgs.length - 1].images : []).filter(u => typeof u === "string" && /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u) && u.length < 2800000).slice(0, 3);
+  let useId = pickId;
+  if (pics.length && !AI_MODELS[pickId]?.vision) useId = "llama4";
+  const wire = msgs.map((m, i) => i === msgs.length - 1 && pics.length
+    ? { role: "user", content: [{ type: "text", text: m.content }, ...pics.map(url => ({ type: "image_url", image_url: { url } }))] }
+    : { role: m.role, content: m.content });
   if (aiLimited(request.headers.get("CF-Connecting-IP") || "x")) return J({ error: "Slow down a little. Try again in a minute." }, 429);
   const sse = { ...CORS, "content-type": "text/event-stream", "cache-control": "no-store" };
   try {
     if (!env.AI) return J({ error: NOAI }, 503);
-    const out = await env.AI.run((AI_MODELS[pickId] || AI_MODELS.fast).cf, { messages: [{ role: "system", content: body.style === "pure" ? PURE_SYSTEM : AI_SYSTEM }, ...msgs], max_tokens: 2048, stream: true });
+    const out = await env.AI.run((AI_MODELS[useId] || AI_MODELS.fast).cf, { messages: [{ role: "system", content: body.style === "pure" ? PURE_SYSTEM : AI_SYSTEM }, ...wire], max_tokens: 2048, stream: true });
     if (out && typeof out.getReader === "function") return new Response(out, { headers: sse });
     return J({ response: String((out && out.response) || "") });
   } catch (e) { return J({ error: "The AI service is busy or unavailable right now. Try again in a moment." }, 502); }

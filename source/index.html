@@ -4684,6 +4684,7 @@ label.plus.open{transform:rotate(45deg)}
       if(taps>=5){ taps=0; ownShow(); }
     });
   })();
+  window.__pbOwner=()=>adminMode;
   if(load("pb_admin","")===ADMIN_KEY) adminMode=true;          // stays owner on this device
 
   // the host never gets an "A" message, so it remembers its own login hash here; clients do it when the host accepts them
@@ -5932,7 +5933,8 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
 #dsize{width:110px;accent-color:var(--accent)}
 #dsz{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--bar-text,var(--muted))}
 #dwho{margin-left:auto;font-size:12px;color:var(--bar-text,var(--muted));min-height:16px}
-#dwrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;touch-action:none}
+#dwrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#dstage,#dsel,#dcur{touch-action:none}
 #dstage{position:relative;flex:none;transform-origin:0 0}
 #dstage .dcur{transform:translate(-50%,-50%) scale(var(--dz-inv,1))}
 #dloupe{transform:scale(var(--dz-inv,1));transform-origin:0 0}
@@ -7377,7 +7379,10 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
   wrapEl.addEventListener("pointerdown", e => {
     if(e.target === zbtn) return;
     if(e.pointerType === "touch"){
-      if(e.isPrimary) { fingers.clear(); resting.clear(); gesture = false; }
+      if(e.isPrimary){                                       // the first finger of a new touch: nothing from before can still be going on
+        fingers.clear(); resting.clear(); gesture = false; two = null; held = null;
+        if(cur || shp || lz){ began = 0; dropAction(); }      // a line left half-open by a pinch (a lost "finger up") would block all drawing
+      }
       if(fingers.size === 1 && !gesture){
         const [id, f] = fingers.entries().next().value;
         if(Date.now() - f.t > 600){                          // too late to be the start of a pinch
@@ -7418,6 +7423,9 @@ body.in-draw #box,body.in-draw #typing,body.in-draw #replybar,body.in-draw #tray
       if(e.type === "pointerup" && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 12) cv.dispatchEvent(new PointerEvent("pointerdown", { clientX: h.x, clientY: h.y, button: 0, pointerType: "mouse" }));
     }
   };
+  /* when every finger is off the screen, forget all touch state, even if a "finger up" event never arrived */
+  const allUp = e => { if(e.touches && e.touches.length) return; setTimeout(() => { if(!fingers.size && !resting.size && !gesture && !two && !drag) return; fingers.clear(); resting.clear(); gesture = false; two = null; drag = null; held = null; if(cur || shp || lz){ began = 0; dropAction(); } }, 0); };
+  wrapEl.addEventListener("touchend", allUp, true); wrapEl.addEventListener("touchcancel", allUp, true);
   wrapEl.addEventListener("pointerup", lift, true);
   wrapEl.addEventListener("pointercancel", lift, true);
   wrapEl.addEventListener("mousedown", e => { if(e.button === 1) e.preventDefault(); });      // no autoscroll circle
@@ -16982,6 +16990,86 @@ body.in-home #home{display:flex}
 }
 @media(prefers-reduced-motion:reduce){#games #aiview .ai-dots i{animation:none}#games #aiview *{transition:none!important}}
 </style>
+<style id="att-css">
+.pb-atts{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.pb-atts:empty{display:none}
+.pb-att{position:relative;display:inline-flex;align-items:center;gap:6px;max-width:220px;padding:4px 26px 4px 6px;border-radius:12px;background:var(--row,#2c2c2e);color:var(--text,#fff);border:1px solid var(--line,#2c2c2e);font-size:12.5px}
+.pb-att img{width:36px;height:36px;object-fit:cover;border-radius:8px;flex:none}
+.pb-att span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-att button{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;font-size:12px;line-height:20px}
+.pb-att button:hover{background:rgba(255,255,255,.15)}
+.pb-att.sent{padding-right:8px}
+.pb-att.err{border-color:#c0392b;color:#ff8a80}
+.pb-sent{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.pb-sent:empty{display:none}
+</style>
+<script id="att-js">
+/* Attach photos and text files to AI questions. Photos are shrunk in the browser and sent as small JPEGs; text files are read here and pasted into the question. */
+window.__pbAtt = (function(){
+  const MAX_IMG = 3, MAX_FILE = 3, MAX_CHARS = 12000;
+  const TEXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|html?|css|js|mjs|cjs|ts|tsx|jsx|py|java|c|h|cpp|hpp|cs|go|rs|rb|php|sh|bat|ps1|sql|yml|yaml|toml|ini|cfg|conf|log|lua|kt|swift|r|tex|srt|vtt|svg|gitignore|env)$/i;
+  const accept = "image/*,text/*,.json,.md,.csv,.xml,.js,.ts,.py,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sh,.sql,.yml,.yaml,.toml,.ini,.log,.html,.css,.svg";
+  const isImg = f => /^image\/(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.type) || (/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name) && !f.type);
+  async function shrink(file){
+    let bmp; try{ bmp = await createImageBitmap(file); }catch(e){
+      bmp = await new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => { ok(i); }; i.onerror = () => no(new Error("can't be opened")); i.src = u; });
+    }
+    for(const [side, q] of [[1280, .82], [1024, .7], [768, .6]]){
+      const w0 = bmp.width || bmp.naturalWidth, h0 = bmp.height || bmp.naturalHeight, k = Math.min(1, side / Math.max(w0, h0));
+      const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+      const url = c.toDataURL("image/jpeg", q); if(url.length < 2000000 || side === 768) return url;
+    }
+  }
+  async function readText(file){
+    if(file.size > 3000000) throw new Error("is too big (3 MB max)");
+    let t = await file.text();
+    if(t.slice(0, 4000).indexOf("\u0000") >= 0) throw new Error("isn't a text file");
+    t = t.replace(/\r\n/g, "\n");
+    if(t.length > MAX_CHARS) t = t.slice(0, MAX_CHARS) + "\n…[the rest of the file was cut off: only the first " + MAX_CHARS + " characters are shown]";
+    return t;
+  }
+  /* turns picked / dropped / pasted files into { images:[{name,url}], files:[{name,text}], errors:[...] } */
+  async function read(list, st){
+    const out = { images: [], files: [], errors: [] };
+    for(const f of Array.from(list || [])){
+      try{
+        if(!/\.svg$/i.test(f.name) && isImg(f)){
+          if(st.images.length + out.images.length >= MAX_IMG) throw new Error("wasn't added (3 photos at most)");
+          out.images.push({ name: f.name || "photo", url: await shrink(f) });
+        }else if(/^text\//i.test(f.type) || TEXT.test(f.name) || /json|xml|javascript/i.test(f.type)){
+          if(st.files.length + out.files.length >= MAX_FILE) throw new Error("wasn't added (3 files at most)");
+          out.files.push({ name: f.name, text: await readText(f) });
+        }else throw new Error(/pdf|word|officedocument|zip|audio|video/i.test(f.type) || /\.(pdf|docx?|xlsx?|pptx?|zip|mp3|mp4)$/i.test(f.name) ? "can't be read yet. Paste its text, or add a screenshot of it" : "isn't a photo or text file");
+      }catch(e){ out.errors.push((f.name || "File") + " " + (e.message || "couldn't be added")); }
+    }
+    return out;
+  }
+  function chip(parent, cls, label, url, onX){
+    const c = document.createElement("div"); c.className = "pb-att " + cls;
+    if(url){ const i = document.createElement("img"); i.alt = ""; i.src = url; c.appendChild(i); } else if(cls !== "err") label = "📄 " + label;
+    const s = document.createElement("span"); s.textContent = label; s.title = label; c.appendChild(s);
+    if(onX){ const b = document.createElement("button"); b.type = "button"; b.textContent = "✕"; b.title = "Remove"; b.setAttribute("aria-label", "Remove " + label); b.onclick = onX; c.appendChild(b); }
+    parent.appendChild(c); return c;
+  }
+  /* the row of pending attachments above the box; st = { images:[], files:[] } */
+  function chips(box, st, changed, errors){
+    box.replaceChildren();
+    st.images.forEach((a, i) => chip(box, "", a.name, a.url, () => { st.images.splice(i, 1); chips(box, st, changed); changed && changed(); }));
+    st.files.forEach((a, i) => chip(box, "", a.name, null, () => { st.files.splice(i, 1); chips(box, st, changed); changed && changed(); }));
+    (errors || []).forEach(m => { const c = chip(box, "err", m, null, null); setTimeout(() => c.remove(), 6000); });
+  }
+  /* small labels inside a sent message (no remove button) */
+  function sent(parent, images, files){
+    const row = document.createElement("div"); row.className = "pb-sent";
+    (images || []).forEach(a => chip(row, "sent", a.name, a.url || null, null));
+    (files || []).forEach(a => chip(row, "sent", a.name, null, null));
+    if(row.children.length) parent.prepend(row);
+  }
+  const withFiles = (text, files) => (files && files.length ? files.map(f => "[Attached file: " + f.name + "]\n```\n" + f.text + "\n```").join("\n\n") + "\n\n" : "") + text;
+  return { accept, read, chips, sent, withFiles, MAX_IMG, MAX_FILE };
+})();
+</script>
 <script id="ai-js">
 (function(){
   const gv = document.getElementById("games"); if(!gv) return;
@@ -17033,8 +17121,11 @@ body.in-home #home{display:flex}
         '<div class="ai-dock">' +
           '<h2 class="ai-hi">Hi, what\'s on your mind?</h2>' +
           '<div class="ai-note" id="ai-note"></div>' +
+          '<div class="pb-atts" id="ai-atts"></div>' +
           '<div class="ai-comp" id="ai-comp">' +
-            '<button type="button" class="ai-plus" id="ai-plus" aria-label="Insert a code block" title="Insert a code block">' + ICON.plus + '</button>' +
+            '<button type="button" class="ai-plus" id="ai-plus" aria-label="Add photos or files" title="Add photos or text files">' + ICON.plus + '</button>' +
+            '<button type="button" class="ai-plus" id="ai-code" aria-label="Insert a code block" title="Insert a code block" style="font:700 14px ui-monospace,monospace">&lt;/&gt;</button>' +
+            '<input type="file" id="ai-file" multiple hidden>' +
             '<textarea id="ai-in" rows="1" maxlength="4000" placeholder="Ask anything" aria-label="Message"></textarea>' +
             '<button type="button" class="ai-send" id="ai-send" aria-label="Send" title="Send">' + ICON.up + '</button>' +
           '</div>' +
@@ -17047,6 +17138,9 @@ body.in-home #home{display:flex}
   const app = $("ai-app"), main = $("ai-main"), msgs = $("ai-msgs"), inp = $("ai-in"), sendBtn = $("ai-send"), scroll = $("ai-scroll"), comp = $("ai-comp");
   const narrow = () => window.matchMedia("(max-width:760px)").matches;
   let model = lsGet(KEY_MODEL) || "fast", busy = false, ctl = null, ready = null;
+  const att = { images: [], files: [] }, attBox = $("ai-atts"), fileIn = $("ai-file");
+  const VISION = new Set(["llama4", "gemma"]);
+  fileIn.accept = window.__pbAtt.accept;
 
   /* saved chats (this device only) */
   let chats = [];
@@ -17101,15 +17195,17 @@ body.in-home #home{display:flex}
   }
   const near = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 140;
   const syncEmpty = () => main.classList.toggle("is-empty", !msgs.children.length);
-  function card(who, text){
+  function card(who, text, imgs, files){
     const m = el("div", "ai-m " + (who === "me" ? "me" : "bot")), bd = el("div", "ai-bd");
     if(who !== "me"){ const av = el("div", "ai-av"); av.innerHTML = ICON.spark.replace('width="20" height="20"', 'width="16" height="16"'); m.appendChild(av); }
-    m.appendChild(bd); if(text != null) render(bd, text); msgs.appendChild(m); syncEmpty(); return bd;
+    m.appendChild(bd); if(text != null) render(bd, text);
+    if(who === "me") window.__pbAtt.sent(bd, imgs, files);
+    msgs.appendChild(m); syncEmpty(); return bd;
   }
   const delta = j => (j && typeof j.response === "string") ? j.response : (j && j.choices && j.choices[0] && j.choices[0].delta && typeof j.choices[0].delta.content === "string") ? j.choices[0].delta.content : "";
 
   function syncSend(){
-    const has = busy || !!inp.value.trim();
+    const has = busy || !!inp.value.trim() || !!(att.images.length || att.files.length);
     comp.classList.toggle("has", has);
     sendBtn.innerHTML = busy ? ICON.stop : ICON.up;
     const l = busy ? "Stop" : "Send"; sendBtn.setAttribute("aria-label", l); sendBtn.title = l;
@@ -17146,7 +17242,7 @@ body.in-home #home{display:flex}
   }
   function openChat(id){
     const c = chats.find(x => x.id === id); if(!c) return;
-    stop(); cur = c; msgs.replaceChildren(); c.msgs.forEach(m => card(m.role === "user" ? "me" : "bot", m.content));
+    stop(); cur = c; msgs.replaceChildren(); c.msgs.forEach(m => card(m.role === "user" ? "me" : "bot", m.content, (m.imgs || []).map(n => ({ name: n })), m.files));
     syncEmpty(); renderList(); scroll.scrollTop = scroll.scrollHeight; if(narrow()) side(false);
   }
   function removeChat(id){
@@ -17156,16 +17252,21 @@ body.in-home #home{display:flex}
   $("ai-new").onclick = newChat; $("ai-new2").onclick = newChat;
 
   async function send(text){
-    text = (text == null ? inp.value : text).trim(); if(!text || busy) return;
+    text = (text == null ? inp.value : text).trim();
+    const pics = att.images.slice(), docs = att.files.slice();
+    if((!text && !pics.length && !docs.length) || busy) return;
+    if(!text) text = pics.length && !docs.length ? "What is in this picture?" : "Please look at what I attached.";
     if(!cur){ cur = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: text.replace(/\s+/g, " ").slice(0, 60), msgs: [], t: Date.now() }; }
     if(chats.indexOf(cur) < 0) chats.unshift(cur);
     const hist = cur.msgs;
-    inp.value = ""; grow(); hist.push({ role: "user", content: text }); card("me", text); renderList();
+    inp.value = ""; grow(); att.images.length = 0; att.files.length = 0; window.__pbAtt.chips(attBox, att);
+    hist.push({ role: "user", content: text, files: docs, imgs: pics.map(p => p.name) }); card("me", text, pics, docs); renderList();
+    if(pics.length && !VISION.has(model)){ const n = $("ai-note"); n.textContent = "Reading the picture with Llama 4 Scout (your chosen model can't see pictures)."; setTimeout(() => { if(n.textContent.indexOf("Reading the picture") === 0) n.textContent = ""; }, 5000); }
     const bd = card("bot", null); bd.innerHTML = '<span class="ai-dots"><i></i><i></i><i></i></span>'; scroll.scrollTop = scroll.scrollHeight;
     setBusy(true); ctl = new AbortController(); let out = "";
     const mine = cur;
     try{
-      const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: hist.slice(-12) }), signal: ctl.signal });
+      const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, messages: hist.slice(-12).map((m, i, a) => { const o = { role: m.role, content: m.role === "user" ? window.__pbAtt.withFiles(m.content, m.files) + (m.imgs && m.imgs.length && i < a.length - 1 ? "\n[Photo attached: " + m.imgs.join(", ") + "]" : "") : m.content }; if(i === a.length - 1 && pics.length) o.images = pics.map(p => p.url); return o; }) }), signal: ctl.signal });
       if(!r.ok){ let j = null; try{ j = await r.json(); }catch(e){} throw new Error((j && j.error) || (r.status === 404 ? "This site's Worker doesn't have the AI route yet. Deploy the new src/worker.js and wrangler.jsonc, then reload." : "Something went wrong (" + r.status + ").")); }
       if((r.headers.get("content-type") || "").indexOf("event-stream") >= 0){
         const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
@@ -17191,7 +17292,15 @@ body.in-home #home{display:flex}
   }
 
   sendBtn.onclick = () => { if(busy && ctl) ctl.abort(); else send(); };
-  $("ai-plus").onclick = () => {
+  $("ai-plus").onclick = () => fileIn.click();
+  async function addFiles(list){
+    const r = await window.__pbAtt.read(list, att);
+    att.images.push(...r.images); att.files.push(...r.files); window.__pbAtt.chips(attBox, att, syncSend, r.errors); syncSend();
+  }
+  fileIn.onchange = () => { addFiles(fileIn.files); fileIn.value = ""; };
+  inp.addEventListener("paste", e => { const f = e.clipboardData && e.clipboardData.files; if(f && f.length){ e.preventDefault(); addFiles(f); } });
+  ["dragover", "drop"].forEach(t => comp.addEventListener(t, e => { if(!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return; e.preventDefault(); if(t === "drop") addFiles(e.dataTransfer.files); }));
+  $("ai-code").onclick = () => {
     const a = inp.selectionStart, b = inp.selectionEnd, v = inp.value, pre = (a && v[a - 1] !== "\n") ? "\n" : "";
     inp.value = v.slice(0, a) + pre + "```\n" + v.slice(a, b) + "\n```" + v.slice(b);
     const pos = a + pre.length + 4; inp.focus(); inp.setSelectionRange(pos, pos + (b - a)); grow(); syncSend();
@@ -17352,6 +17461,109 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #topbanner{color:v
     }catch(e){}
   }
   window.addEventListener("load", () => setTimeout(check, 4000));
+})();
+</script>
+
+<style id="bugs-css">
+#hmore-menu #hdr-bug{order:4 !important}
+#bg-modal{position:fixed;inset:0;z-index:3100;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.6)}
+#bg-modal.on{display:flex}
+#bg-modal .bg-box{width:min(680px,100%);max-height:90vh;display:flex;flex-direction:column;background:var(--side,#1c1c1e);color:var(--text,#fff);border:1px solid var(--line,#2c2c2e);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);overflow:hidden}
+#bg-modal .bg-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line,#2c2c2e)}
+#bg-modal .bg-head h3{margin:0;font-size:18px;flex:1}
+#bg-modal button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:7px 12px;background:var(--row,#2c2c2e);color:var(--text,#fff)}
+#bg-modal button:hover{filter:brightness(1.2)}
+#bg-modal button.pri{background:var(--accent,#5865f2);color:#fff}
+#bg-modal button.ok{background:#1f8a4c;color:#fff}
+#bg-modal button.no{background:#c0392b;color:#fff}
+#bg-modal .bg-body{padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+#bg-modal .bg-chips{display:flex;gap:6px;flex-wrap:wrap}
+#bg-modal .bg-chips button.on{background:var(--accent,#5865f2);color:#fff}
+#bg-modal input,#bg-modal textarea{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;border:1px solid var(--line,#2c2c2e);background:var(--input,var(--row,#2c2c2e));color:var(--text,#fff);font:inherit;outline:none}
+#bg-modal textarea{min-height:90px;resize:vertical}
+#bg-modal .bg-card{padding:10px 12px;border-radius:12px;background:var(--row,#2c2c2e);display:flex;flex-direction:column;gap:6px}
+#bg-modal .bg-card h4{margin:0;font-size:15px}
+#bg-modal .bg-card p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+#bg-modal .bg-meta{font-size:12px;opacity:.65}
+#bg-modal .bg-tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;margin-right:6px;background:#555;color:#fff}
+#bg-modal .bg-tag.accepted{background:#1f8a4c}
+#bg-modal .bg-tag.denied{background:#c0392b}
+#bg-modal .bg-tag.fixed{background:#2f6fd0}
+#bg-modal .bg-acts{display:flex;gap:6px;flex-wrap:wrap}
+#bg-modal .bg-card.closed{opacity:.6}
+#bg-modal .bg-err{color:#ff6b6b;font-size:13px;min-height:1em}
+</style>
+<script id="bugs-js">
+(function(){
+  const $$ = id => document.getElementById(id);
+  const hdr = $$("hdr"); if(!hdr || $$("hdr-bug")) return;
+  const btn = document.createElement("button"); btn.type = "button"; btn.id = "hdr-bug"; btn.title = "Bug reports — report a bug or see what's being fixed";
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.innerHTML = '🐛<span class="lbl">Bug reports</span>';
+  hdr.appendChild(btn);
+  const el = (t, c, x) => { const e = document.createElement(t); if(c) e.className = c; if(x != null) e.textContent = x; return e; };
+  let modal, list = [], filter = "open", pw = ""; try{ pw = sessionStorage.getItem("bg_pw") || ""; }catch(e){}
+  const owner = () => { try{ return !!(window.__pbOwner && window.__pbOwner()); }catch(e){ return false; } };
+  const api = async (path, body) => { const r = await fetch("/api/bugs/" + path, body ? { method: "POST", body: JSON.stringify(body) } : {}); let j = {}; try{ j = await r.json(); }catch(e){} if(!r.ok) throw new Error(j.error || "Something went wrong."); return j; };
+  const closed = b => b.status === "denied" || b.status === "fixed";
+  const label = { pending: "Waiting for the owner", accepted: "Accepted — being worked on", denied: "Denied — closed", fixed: "Fixed — closed" };
+  const copyText = b => "BUG #" + b.id + ": " + b.title + "\n\n" + b.body + "\n\nReported by " + b.name + " on " + new Date(b.at).toLocaleString() + (b.info ? "\nDevice/page: " + b.info : "");
+  const copy = async (text, b) => { try{ await navigator.clipboard.writeText(text); }catch(e){ const t = el("textarea"); t.value = text; document.body.appendChild(t); t.select(); try{ document.execCommand("copy"); }catch(_){} t.remove(); } const o = b.textContent; b.textContent = "Copied ✓"; setTimeout(() => b.textContent = o, 1400); };
+  async function load(){ try{ list = (await api("list")).items || []; }catch(e){ list = []; } draw(); }
+  function build(){
+    modal = el("div"); modal.id = "bg-modal"; modal.setAttribute("role", "dialog"); modal.setAttribute("aria-label", "Bug reports");
+    modal.addEventListener("click", e => { if(e.target === modal) modal.classList.remove("on"); });
+    document.addEventListener("keydown", e => { if(e.key === "Escape") modal.classList.remove("on"); });
+    document.body.appendChild(modal);
+  }
+  function draw(){
+    const box = el("div", "bg-box"), head = el("div", "bg-head"), body = el("div", "bg-body");
+    const x = el("button", "", "✕"); x.type = "button"; x.title = "Close"; x.onclick = () => modal.classList.remove("on");
+    const nw = el("button", "pri", "Report a bug"); nw.type = "button";
+    head.append(el("h3", "", "Bug reports"), nw, x);
+    const form = el("div", "bg-card"); form.hidden = true;
+    const ti = el("input"); ti.placeholder = "Short title (what's broken?)"; ti.maxLength = 120;
+    const de = el("textarea"); de.placeholder = "What happened, and what did you expect? Steps to make it happen again help a lot."; de.maxLength = 3000;
+    const err = el("div", "bg-err"), send = el("button", "pri", "Send report"); send.type = "button";
+    send.onclick = async () => {
+      err.textContent = ""; send.disabled = true;
+      const nm = ($$("g-name") || {}).value || "";
+      try{ await api("add", { title: ti.value, body: de.value, name: nm, info: (navigator.userAgent || "").slice(0, 200) + " | " + innerWidth + "x" + innerHeight + " | " + (document.querySelector("#chtabs button.on") || {}).dataset?.ch }); ti.value = de.value = ""; form.hidden = true; filter = "all"; await load(); }
+      catch(e){ err.textContent = e.message; }
+      send.disabled = false;
+    };
+    form.append(ti, de, err, send);
+    nw.onclick = () => { form.hidden = !form.hidden; if(!form.hidden) ti.focus(); };
+    const chips = el("div", "bg-chips");
+    [["open", "Open"], ["all", "All"], ["closed", "Closed"]].forEach(([k, t]) => { const c = el("button", k === filter ? "on" : "", t); c.type = "button"; c.onclick = () => { filter = k; draw(); }; chips.appendChild(c); });
+    body.append(form, chips);
+    if(owner()){
+      const p = el("input"); p.type = "password"; p.placeholder = "Owner password (needed to accept / deny)"; p.autocomplete = "off"; p.value = pw;
+      p.oninput = () => { pw = p.value; try{ sessionStorage.setItem("bg_pw", pw); }catch(e){} };
+      body.appendChild(p);
+    }
+    const shown = list.filter(b => filter === "all" || (filter === "closed" ? closed(b) : !closed(b)));
+    if(!shown.length) body.appendChild(el("p", "bg-meta", filter === "closed" ? "No closed reports." : "No reports here yet."));
+    const oerr = el("div", "bg-err"); body.appendChild(oerr);
+    shown.forEach(b => {
+      const c = el("div", "bg-card" + (closed(b) ? " closed" : "")), h = el("h4");
+      const tag = el("span", "bg-tag " + b.status, label[b.status] || b.status); h.append(tag, document.createTextNode("#" + b.id + " " + b.title));
+      c.append(h, el("p", "", b.body), el("div", "bg-meta", "By " + b.name + " · " + new Date(b.at).toLocaleString()));
+      const acts = el("div", "bg-acts");
+      const act = (text, cls, a) => { const k = el("button", cls, text); k.type = "button"; k.onclick = async () => { oerr.textContent = ""; try{ await api("decide", { id: b.id, act: a, pw }); await load(); }catch(e){ oerr.textContent = e.message; } }; acts.appendChild(k); };
+      if(b.status === "accepted" || owner()){ const cp = el("button", "", "Copy issue"); cp.type = "button"; cp.onclick = () => copy(copyText(b), cp); acts.appendChild(cp); }
+      if(owner()){
+        if(b.status === "pending"){ act("Accept", "ok", "accept"); act("Deny", "no", "deny"); }
+        else if(b.status === "accepted"){ act("Mark fixed", "ok", "fixed"); act("Deny", "no", "deny"); }
+        else act("Reopen", "", "reopen");
+        act("Delete", "no", "delete");
+      }
+      if(acts.children.length) c.appendChild(acts);
+      body.appendChild(c);
+    });
+    box.append(head, body); modal.replaceChildren(box);
+  }
+  btn.addEventListener("click", () => { if(!modal) build(); modal.classList.add("on"); draw(); load(); });
 })();
 </script>
 
@@ -19046,11 +19258,18 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 @media (prefers-reduced-motion:reduce){#pureai,#pureai .pa-wave i{animation:none !important;transition:none}}`;
   D.head.appendChild(st);
   const box = D.createElement("div"); box.id = "pureai"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Pure AI");
-  box.innerHTML = '<div class="pa-glass"><div class="pa-wave"><i></i><i></i></div><div class="pa-top"><img alt=""><b>Pure AI</b><span></span><button type="button" data-a="wake" title="Wake word: say Hey Pure AI">👂</button><button type="button" data-a="voice" title="Read answers aloud">🔊</button><button type="button" data-a="new" title="Forget this conversation">New</button><button type="button" data-a="x" title="Close (Esc)">✕</button></div><div class="pa-tab"><span></span><button type="button" data-a="sum">Summarize tab</button></div><div class="pa-chips"></div><div class="pa-out" aria-live="polite"><div class="pa-q"></div><div class="pa-a"></div></div><div class="pa-picks"></div><form class="pa-row"><button type="button" data-a="mic" title="Talk">🎙️</button><input maxlength="2000" placeholder="Ask Pure AI…" autocomplete="off" aria-label="Ask Pure AI"><button type="submit" title="Send">↑</button></form></div>';
+  box.innerHTML = '<div class="pa-glass"><div class="pa-wave"><i></i><i></i></div><div class="pa-top"><img alt=""><b>Pure AI</b><span></span><button type="button" data-a="wake" title="Wake word: say Hey Pure AI">👂</button><button type="button" data-a="voice" title="Read answers aloud">🔊</button><button type="button" data-a="new" title="Forget this conversation">New</button><button type="button" data-a="x" title="Close (Esc)">✕</button></div><div class="pa-tab"><span></span><button type="button" data-a="sum">Summarize tab</button></div><div class="pa-chips"></div><div class="pa-out" aria-live="polite"><div class="pa-q"></div><div class="pa-a"></div></div><div class="pa-picks"></div><div class="pb-atts pa-atts"></div><form class="pa-row"><button type="button" data-a="mic" title="Talk">🎙️</button><button type="button" data-a="att" title="Add a photo or text file">📎</button><input maxlength="2000" placeholder="Ask Pure AI…" autocomplete="off" aria-label="Ask Pure AI"><button type="submit" title="Send">↑</button><input type="file" class="pa-file" multiple hidden></form></div>';
   D.body.appendChild(box);
   const q = s => box.querySelector(s), inp = q("input"), qEl = q(".pa-q"), aEl = q(".pa-a"), status = q(".pa-top span"), micB = q('[data-a="mic"]'), vB = q('[data-a="voice"]');
   q("img").src = LOGO;
   let history = [], ctl = null, rec = null, voice = true, run = 0;
+  const att = { images: [], files: [] }, attBox = q(".pa-atts"), fileIn = q(".pa-file");
+  fileIn.accept = window.__pbAtt.accept;
+  async function addFiles(list){ const r = await window.__pbAtt.read(list, att); att.images.push(...r.images); att.files.push(...r.files); window.__pbAtt.chips(attBox, att, null, r.errors); }
+  fileIn.onchange = () => { addFiles(fileIn.files); fileIn.value = ""; };
+  inp.addEventListener("paste", e => { const f = e.clipboardData && e.clipboardData.files; if(f && f.length){ e.preventDefault(); addFiles(f); } });
+  box.addEventListener("dragover", e => { if(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault(); });
+  box.addEventListener("drop", e => { if(e.dataTransfer && e.dataTransfer.files.length){ e.preventDefault(); addFiles(e.dataTransfer.files); } });
   try { voice = localStorage.getItem("pb_pureai_voice") !== "0"; } catch(e){}
   vB.classList.toggle("on", voice);
   const state = (s, t) => { box.dataset.s = s; status.textContent = t || ""; };
@@ -19076,7 +19295,7 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
   }
   const piece = j => !j ? "" : typeof j.response === "string" ? j.response : j.choices && j.choices[0] ? ((j.choices[0].delta || j.choices[0].message || {}).content || "") : j.type === "response.output_text.delta" ? String(j.delta || "") : "";
   async function request(model, signal, show){
-    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, style: "pure", messages: outgoing() }), signal });
+    const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, style: "pure", messages: outgoing().map(m => ({ role: m.role, content: m.files && m.files.length ? window.__pbAtt.withFiles(m.content, m.files) : m.content, images: m.images })) }), signal });
     if(!r.ok){ const j = await r.json().catch(() => ({})); const e = new Error(j.error || "Pure AI isn't available right now."); e.status = r.status; throw e; }
     if(!/event-stream/.test(r.headers.get("content-type") || "")) return piece(await r.json());
     const rd = r.body.getReader(), td = new TextDecoder(); let buf = "", out = "";
@@ -19088,16 +19307,23 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
     }
   }
   async function ask(text, spoken, label){
-    text = String(text).trim(); if(!text) return;
+    text = String(text).trim();
+    const pics = att.images.slice(), docs = att.files.slice();
+    if(!text && !pics.length && !docs.length) return;
+    if(!text) text = pics.length && !docs.length ? "What is in this picture?" : "Please look at what I attached.";
     if(!label) refreshContext();
     q(".pa-picks").textContent = "";
     stopAll(); const my = run; ctl = new AbortController();
-    history.push({ role: "user", content: text }); qEl.textContent = label || text; aEl.textContent = "…"; inp.value = ""; state("thinking", "Thinking…");
+    history.forEach(m => { if(m.images){ m.content += "\n[A photo was attached here earlier]"; delete m.images; } });       // only the newest question carries photos
+    history.push({ role: "user", content: text, images: pics.length ? pics.map(p => p.url) : undefined, files: docs });
+    att.images.length = att.files.length = 0; window.__pbAtt.chips(attBox, att);
+    qEl.textContent = (label || text) + (pics.length || docs.length ? "  📎 " + pics.concat(docs).map(a => a.name).join(", ") : ""); aEl.textContent = "…"; inp.value = ""; state("thinking", "Thinking…");
     const show = t => { if(my === run) aEl.textContent = t; };
     try {
       let out = "";
-      try { out = await request("gptoss", ctl.signal, show); } catch(e){ if(e.name === "AbortError" || e.status === 429) throw e; }
-      if(!out.trim() && my === run) out = await request("smart", ctl.signal, show);     // backup model
+      const seeing = pics.length > 0;                                                  // only some models can look at pictures
+      try { out = await request(seeing ? "llama4" : "gptoss", ctl.signal, show); } catch(e){ if(e.name === "AbortError" || e.status === 429) throw e; }
+      if(!out.trim() && my === run) out = await request(seeing ? "gemma" : "smart", ctl.signal, show);     // backup model
       if(my !== run) return;
       if(!out.trim()) throw new Error("No answer came back. The free daily limit may be used up.");
       out = out.trim(); show(out); history.push({ role: "assistant", content: out }); idle();
@@ -19523,6 +19749,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     if(a === "x") close();
     else if(a === "wake") setWake(!wakeOn, true);
     else if(a === "mic"){ if(rec) rec.stop(); else listen(); }
+    else if(a === "att") fileIn.click();
     else if(a === "sum") summarizeTab();
     else if(a === "new"){ stopAll(); forget(); history = []; qEl.textContent = ""; aEl.textContent = "Fresh start. Ask me anything."; idle(); inp.focus(); }
     else if(a === "voice"){ voice = !voice; vB.classList.toggle("on", voice); if(!voice){ quiet(); idle(); } try { localStorage.setItem("pb_pureai_voice", voice ? "1" : "0"); } catch(err){} }
@@ -19625,7 +19852,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     return { key: k === "dm" ? "dm:" + dmWith : k, name: tabName(k), text: light ? "" : chatText(), private: k === "dm" };
   }
   const showTab = t => { q(".pa-tab span").textContent = pinned ? pinned.label : "On: " + t.name; q('[data-a="sum"]').hidden = t.key === "settings"; chips(); };
-  function forget(){ clearTimeout(pending); pinned = context = null; history = []; q(".pa-picks").textContent = ""; }
+  function forget(){ clearTimeout(pending); pinned = context = null; history = []; att.images.length = att.files.length = 0; window.__pbAtt.chips(attBox, att); q(".pa-picks").textContent = ""; }
   function refreshContext(){                          // a typed or spoken question: attach the pinned message, else what is on screen
     if(pinned){ context = pinned; return; }
     const t = readTab();
@@ -23042,7 +23269,7 @@ body[data-hp="left"] #hmore-btn,body[data-hp="right"] #hmore-btn{order:97;margin
   document.body.appendChild(menu);
 
   /* move the real buttons into the menu (their click handlers stay attached): owner/mod panel, mute all, changelog, edit history, settings */
-  var IDS = ["hdr-staff", "hmute", "hdr-log", "hdr-eh", "hdr-set"];
+  var IDS = ["hdr-staff", "hmute", "hdr-log", "hdr-bug", "hdr-eh", "hdr-set"];
   function adopt(){ IDS.forEach(function(id){ var el = $(id); if(el && el.parentNode !== menu) menu.appendChild(el); }); }
   adopt(); try{ new MutationObserver(adopt).observe(hdr, {childList:true}); }catch(e){} setInterval(function(){ if(!document.hidden)adopt(); }, 5000);   // header changes are caught by the observer; the slow timer is only a fallback
 

@@ -452,3 +452,9 @@ The chat join screen also has **Log in or sign up with email**: it fills your ac
 
 ## Synced lyrics (PureTube Music)
 The Lyrics tab shows timed lyrics from LRCLIB (`/api/yt/lyrics`): the line being sung is highlighted and kept in the middle, and clicking a line jumps the song there. Songs with only untimed lyrics show them as plain text; otherwise the old description/captions view is used. Needs the Worker redeployed.
+
+## Bug reports
+More menu → Bug reports. Everyone can send and read reports. The owner (owner mode on, plus the owner password typed into the panel) can Accept (stays open, "Copy issue" button), Deny (closes it), Mark fixed, Reopen or Delete. The password is checked by the Worker (`/api/bugs/*`); optionally set a Runtime variable `OWNER_HASH` to override the built-in hash. Needs the Worker redeployed.
+
+## Photos and files in the AI
+The AI subtab (+ button, drag-and-drop, or paste) and Pure AI (paperclip) accept up to 3 photos (shrunk to small JPEGs in the browser) and up to 3 text/code files (first 12,000 characters each). Photos need a model that can see; if the chosen model can't, the Worker uses Llama 4 Scout (Pure AI uses it too, with Gemma as backup). PDFs and Word files aren't read yet. Needs the Worker redeployed.

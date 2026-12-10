@@ -23,3 +23,7 @@ Two more scripts run the **real** login rules or a single feature (they need the
 - `gate.py`, `signin.py`, `accounts.mjs`: email accounts.
 
 - `lyrics.mjs` (Worker: LRCLIB timed lyrics with a pretend LRCLIB) and `lyrics.py` (PureTube Music lyrics tab: highlight, auto-scroll, click-to-seek, timing nudge).
+
+- `bugs.mjs` (Worker: bug reports, owner password, rate limits) and `bugs.py` (More menu → Bug reports panel: send, accept, deny, copy, closed list).
+
+- `aiattach.mjs` (Worker: photos go to a vision model, text limits) and `aiattach.py` (AI subtab and Pure AI: attach photo + text file, send, follow-up). `zoom.py` also checks drawing after pinch-zooming.
