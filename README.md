@@ -36,11 +36,12 @@ Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each
 
 `<style id="topbar-v7-css">` / `<script id="topbar-v7-js">` at the very end of `source/index.html`. Los Purebreds layout only (`html[data-lay="lp"]`); other layouts get their old header back untouched.
 
-- **Row 1:** a pill on the left with the **LP** badge, the first three online avatars and the online count (click it for the people list), a round arrow in the middle, and a pill on the right with **Search**, **+ New tab** and **More** (⋯).
-- **Row 2 (tabs):** below a dashed line, a round **‹** arrow and one pill of icon tabs. The open tab grows into a highlighted pill with its name. The arrows open and close this row; the choice is remembered on this device (`pb_tb7`). Phones start closed, bigger screens start open.
-- **Phone (600 px and under):** row 1 becomes a single pill (LP badge, arrow, ⋯). Search and New tab move into the More menu.
-- **Icons:** line icons are picked by tab key in `IC` (`main`, `home`, `gal`, `polls`, `draw`, `tier`, `games`, `shame`, `media`). Custom tabs keep their own emoji or picture. Accent colour follows `--accent`.
+- **One floating island** (the `#hdr` itself): the **LP** badge with the first online avatar(s) and the count (click for the people list), a round arrow, the icon tabs, then **Search**, **+ New tab** and **More** (⋯) on the right.
+- **The round arrow** shows / hides the tabs (‹ when open, › when closed). The choice is remembered on this device (`pb_tb7`). Phones start closed, bigger screens start open.
+- **Phone (600 px and under):** the tabs wrap to a second line inside the same island, and Search / New tab move into the More menu.
+- **Icons:** line icons are picked by tab key in `IC` (`main`, `home`, `gal`, `polls`, `draw`, `tier`, `games`, `shame`, `media`). Custom tabs keep their own emoji or picture. The highlight colour follows `--accent`.
 - **+ New tab** only shows for people who may make tabs (it presses the hidden `.ct-plus` button). Search opens the same search screen as before (`window.__pbOpenSearch`).
+- The block's selectors carry 12 throw-away `:not(#_x)` ids on purpose: older rules lower in the file restyle `#hdr` / `#chtabs` and must not win.
 - The old up / down arrow under the bar only shows when the bar was hidden from Settings, so it can be brought back.
 
 ## Hide / show the message bar and extra motion (Los Purebreds layout)
