@@ -6026,12 +6026,12 @@ button.dchipb,label.dchipb{cursor:pointer}
 .dtabs{display:flex;gap:6px;margin:0 0 12px}
 .dtabs button{border:1px solid var(--line);background:var(--row);color:var(--text);border-radius:10px;padding:7px 14px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
 .dtabs button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 22%,var(--row))}
-#dshgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+#dshgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}
 #dshgrid .dshh{grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:6px}
-#dshgrid button{aspect-ratio:1;padding:5px;border:2px solid transparent;border-radius:12px;background:#fff;cursor:pointer}
+#dshgrid button{box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:5px;border:2px solid transparent;border-radius:12px;background:#fff;cursor:pointer}
 #dshgrid button:hover{border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
 #dshgrid button.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-#dshgrid canvas{display:block;width:100%;height:100%}
+#dshgrid canvas{display:block;width:100%;height:auto;aspect-ratio:1/1}
 #dcolpop{width:min(250px,calc(100% - 16px))}
 .dcrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #dpal{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
@@ -6233,6 +6233,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
       <div id="dopts">
         <span class="dopt" data-f="shape"><button class="dchipb" id="dshpbtn" type="button" title="Pick a shape" aria-haspopup="true">Shape: <b id="dshpname">Rounded rectangle</b></button></span>
         <span class="dopt" data-f="color"><button class="dchipb" id="dcolbtn" type="button" title="Colour" aria-haspopup="true"><i class="dot" id="dcoldot"></i><span id="dcollbl">Colour</span></button></span>
+        <span class="dopt" data-f="grad"><button class="dchipb" id="dgradbtn" type="button" title="End colour of the gradient" aria-haspopup="true"><i class="dot" id="dgraddot"></i>End</button> <button class="dchipb" id="dgradkind" type="button" title="Gradient style: linear or radial">Linear</button> <button class="dchipb" id="dgradswap" type="button" title="Swap the two colours" aria-label="Swap the two colours">⇄</button></span>
         <span class="dopt" data-f="fill"><label class="dchipb tg" id="dfilllb" title="Fill the shape in (the dot picks the fill colour)"><input type="checkbox" id="dshfill"><button class="dot dotb" id="dfilldot" type="button" title="Fill colour" aria-label="Fill colour"></button>Fill</label></span>
         <span class="dopt" data-f="stroke"><label class="dchipb tg" id="dstrokelb" title="Draw the outline (the dot picks the outline colour)"><input type="checkbox" id="dshstroke" checked><button class="dot dotb ring" id="dstrokedot" type="button" title="Outline colour" aria-label="Outline colour"></button>Stroke</label></span>
         <span class="dopt" data-f="width"><label class="dsl" title="Thickness ( [ and ] keys )">Width <input type="range" id="dsize" min="1" max="60" value="6"><b id="dszv">6</b></label></span>
@@ -6262,6 +6263,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
         <button id="dimg" type="button" title="Add a picture to the board (you can also drop or paste one here)" aria-label="Picture"><svg viewBox="0 0 24 24"><rect x="3" y="4.500" width="18" height="15" rx="2.500"/><circle cx="9" cy="10" r="1.700"/><path d="M4 17.500l5-5 4 4 2.500-2.500L20 18"/></svg></button>
         <hr>
         <button id="dfill" type="button" title="Paint bucket (B): click a closed area to fill it. It fills on the layer you are on" aria-label="Paint bucket"><svg viewBox="0 0 24 24"><path d="M5 12.500l7-7.500 7 7.500-7 6.500z"/><path d="M3.500 12.500h15M19.500 15.500c1.500 2 2 3 2 4a2 2 0 01-4 0c0-1 .5-2 2-4z"/></svg></button>
+        <button id="dgrad" type="button" title="Gradient (G): drag inside an area to blend two colours across it. Click for top to bottom. Hold Shift for straight angles" aria-label="Gradient"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4.5 15L15 4.5M7 19.500L19.500 7M9.500 17L17 9.500M13 19.500l6.500-6.500"/></svg></button>
         <button id="dpick" type="button" title="Colour dropper (O): click any spot on the board to copy its colour" aria-label="Colour dropper"><svg viewBox="0 0 24 24"><path d="M14.500 5.500l4 4M16.500 3.500a2.100 2.100 0 013 3L17 9l-4-4zM13 7l-8.500 8.500a2 2 0 00-.5 1V20h3.500a2 2 0 001-.5L17 11"/></svg></button>
         <button id="dshade" type="button" title="Shade (H): a soft spray brush. It builds up the more you go over a spot, so you can shade without changing colours" aria-label="Shade"><svg viewBox="0 0 24 24"><path d="M4.500 19.500l6-6"/><circle cx="14" cy="9.500" r="1.100"/><circle cx="18.500" cy="6" r="1"/><circle cx="17.500" cy="12" r="1"/><circle cx="11" cy="5.500" r="1"/><circle cx="19.500" cy="16" r=".9"/></svg></button>
         <button id="dblend" type="button" title="Blend (U): smudge and soften where two colours meet. Drag back and forth over the edge between them" aria-label="Blend"><svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg></button>
@@ -6424,6 +6426,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   let tool = "pen", prevTool = "pen", color = COLORS[0], size = 6, shapeKind = "roundrect", shapeFill = false;
   let fillColor = "#93c5fd", shapeStroke = true, dash = 0, radius = 12;        // shapes: fill colour · outline on / off · 0 solid 1 dashed 2 dotted · corner radius
   const RADIUS_KINDS = new Set(["rect", "roundrect"]);
+  let gradColor = "#8b5cf6", gradRadial = false, gradQ = 0;  // gradient tool: end colour (it starts from the main colour) · style · pending preview
   let sel = null, lz = null;                      // lasso: the current selection · the pointer action in progress
   let cur = null, shp = null, base = null, pend = [], flushT = 0, persistT = 0, whoT = 0, lastC = 0;
   let ed = null, tx0 = null, txFs = 48, txBold = false;      // text tool: the open text box · where the pointer went down · chosen size · bold
@@ -6443,10 +6446,10 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     if(img && !okPic(s.im)) return null;
     let tx = ""; if(txt){ tx = cleanText(s.tx); if(!tx) return null; }
     const lx = fill ? 0 : -LIM, hx = fill ? W - 1 : W - 1 + LIM, hy = fill ? H - 1 : H - 1 + LIM, ly = fill ? 0 : -LIM;
-    for(let i = 0; i + 1 < s.p.length && p.length < (fill || img || txt ? 2 : shape ? 4 : 8000); i += 2) p.push(cl(s.p[i], lx, hx), cl(s.p[i + 1], ly, hy));
+    for(let i = 0; i + 1 < s.p.length && p.length < (fill && okCol(s.c2) ? 4 : fill || img || txt ? 2 : shape ? 4 : 8000); i += 2) p.push(cl(s.p[i], lx, hx), cl(s.p[i + 1], ly, hy));
     if(!p.length || (shape && p.length < 4) || (img && p.length < 2) || (txt && p.length < 2)) return null;
     const o = { id: s.id, o: okUid(s.o) ? s.o : "", n: String(s.n || "").slice(0, 12), c: s.c, w: cl(s.w, 1, 80), ts: +s.ts || 0, p };
-    if(fill) o.t = "f";
+    if(fill){ o.t = "f"; if(okCol(s.c2) && p.length >= 4){ o.c2 = s.c2.toLowerCase(); if(s.gr === "r") o.gr = "r"; } }
     if(BRUSH[s.t]) o.t = s.t;
     if(okLy(s.ly) && s.ly !== BG) o.ly = s.ly;
     if(s.er && !fill && !shape && !img && !txt && !BRUSH[s.t]) o.er = 1;        // eraser mark: rubs out its own layer
@@ -6481,14 +6484,14 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   }
 
   /* ---------- painting (pen strokes, paint bucket, shapes) ---------- */
-  function floodFill(x0, y0, hex, below){          // looks at white + the layers under this one + this layer so far, then fills on THIS layer
+  function floodFill(x0, y0, hex, below, gs){     // gs: the stroke, when it is a gradient (hex -> gs.c2)          // looks at white + the layers under this one + this layer so far, then fills on THIS layer
     const t = tmpC(1); t.g.fillStyle = "#fff"; t.g.fillRect(0, 0, W, H);
     if(below) t.g.drawImage(below, 0, 0);
     t.g.drawImage(cx.canvas, 0, 0);
     const img = t.g.getImageData(0, 0, W, H), d = img.data;
     const i0 = (y0 * W + x0) * 4, tr = d[i0], tg = d[i0 + 1], tb = d[i0 + 2];
     const fr = parseInt(hex.slice(1, 3), 16), fg = parseInt(hex.slice(3, 5), 16), fb = parseInt(hex.slice(5, 7), 16);
-    if(Math.abs(tr - fr) + Math.abs(tg - fg) + Math.abs(tb - fb) < 6) return;
+    if(!(gs && gs.c2) && Math.abs(tr - fr) + Math.abs(tg - fg) + Math.abs(tb - fb) < 6) return;
     const fill = ((255 << 24) | (fb << 16) | (fg << 8) | fr) >>> 0, TOL = 90;
     const seen = new Uint8Array(W * H);
     const m = p => { const j = p * 4; return Math.abs(d[j] - tr) + Math.abs(d[j + 1] - tg) + Math.abs(d[j + 2] - tb) <= TOL; };
@@ -6510,8 +6513,31 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
       }
     }
     const own = cx.getImageData(0, 0, W, H), u = new Uint32Array(own.data.buffer);
-    for(let q = 0; q < seen.length; q++) if(seen[q]) u[q] = fill;
+    if(gs && gs.c2) gradInto(u, seen, hex, gs);
+    else for(let q = 0; q < seen.length; q++) if(seen[q]) u[q] = fill;
     cx.putImageData(own, 0, 0);
+  }
+  /* colours the filled pixels along the dragged line (linear) or outwards from where the drag began (radial); a plain click uses the area's own size */
+  function gradInto(u, seen, hex, s){
+    let ax = s.p[0], ay = s.p[1], bx = s.p[2], by = s.p[3];
+    const radial = s.gr === "r";
+    if(Math.hypot(bx - ax, by - ay) < 6){
+      let x0 = W, y0 = H, x1 = 0, y1 = 0;
+      for(let q = 0; q < seen.length; q++) if(seen[q]){ const x = q % W, y = (q / W) | 0; if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; }
+      if(radial){ bx = ax + Math.max(1, Math.hypot(Math.max(ax - x0, x1 - ax), Math.max(ay - y0, y1 - ay))); by = ay; }
+      else { bx = ax; ay = y0; by = Math.max(y1, y0 + 1); }
+    }
+    const a = parseInt(hex.slice(1), 16), b = parseInt(s.c2.slice(1), 16), lut = new Uint32Array(256);
+    for(let i = 0; i < 256; i++){
+      const m = sh => Math.round((a >> sh & 255) + ((b >> sh & 255) - (a >> sh & 255)) * i / 255);
+      lut[i] = ((255 << 24) | (m(0) << 16) | (m(8) << 8) | m(16)) >>> 0;
+    }
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1, len = Math.sqrt(len2);
+    for(let q = 0; q < seen.length; q++) if(seen[q]){
+      const x = q % W - ax, y = ((q / W) | 0) - ay;
+      const t = radial ? Math.sqrt(x * x + y * y) / len : (x * dx + y * dy) / len2;
+      u[q] = lut[t <= 0 ? 0 : t >= 1 ? 255 : (t * 255) | 0];
+    }
   }
   /* the extra shapes: each one draws its outline inside the box that was dragged out */
   const poly = pts => { pts.forEach((q, i) => { if(i) cx.lineTo(q[0], q[1]); else cx.moveTo(q[0], q[1]); }); cx.closePath(); };
@@ -6643,7 +6669,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   function paint(s, i0, below){
     if(s.t === "i"){ paintImg(s); return; }
     if(s.t === "tx"){ paintText(s); return; }
-    if(s.t === "f"){ floodFill(s.p[0], s.p[1], s.c, below); return; }
+    if(s.t === "f"){ floodFill(s.p[0], s.p[1], s.c, below, s); return; }
     if(s.t === "h"){ paintShape(s); return; }
     if(s.t === "a"){ airPaint(s, i0); return; }
     if(s.t === "b"){ blendPaint(s, i0); return; }
@@ -7218,17 +7244,23 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   const colpop = $$("dcolpop"), shpop = $$("dshpop");
   function placePop(el, anchor, side){
     const d = board.getBoundingClientRect(), a = anchor.getBoundingClientRect(); el.hidden = false;
-    if(side === "right"){ el.style.left = Math.round(a.right - d.left + 10) + "px"; el.style.top = Math.max(8, Math.round(a.top - d.top - 6)) + "px"; }
-    else { el.style.left = Math.round(Math.max(8, Math.min(a.left - d.left, d.width - el.offsetWidth - 8))) + "px"; el.style.top = Math.round(a.bottom - d.top + 8) + "px"; }
+    el.__at = [anchor, side]; el.style.maxHeight = "";                         // measure it at its normal size first
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let left = side === "right" ? a.right - d.left + 10 : a.left - d.left, top = side === "right" ? a.top - d.top - 6 : a.bottom - d.top + 8;
+    if(side === "right" && a.bottom + h > d.bottom && a.width && d.width <= 640){ left = a.left - d.left; top = a.top - d.top - h - 8; }   // phones: the tool bar is at the bottom, so open upwards
+    left = Math.max(8, Math.min(left, d.width - w - 8));
+    top = Math.max(8, Math.min(top, d.height - h - 8));
+    el.style.left = Math.round(left) + "px"; el.style.top = Math.round(top) + "px";
+    if(top + h > d.height - 8) el.style.maxHeight = Math.round(d.height - top - 8) + "px";   // still too tall: scroll inside
   }
   function closePops(){ colpop.hidden = true; shpop.hidden = true; $$("dshape").setAttribute("aria-expanded", "false"); }
-  function markPal(){ const c = (colFor === "fill" ? fillColor : color).toLowerCase(); pal.querySelectorAll(".dsw").forEach(b => b.classList.toggle("on", b.dataset.c.toLowerCase() === c)); $$("dcolor").value = c; }
+  function markPal(){ const c = (colFor === "fill" ? fillColor : colFor === "grad" ? gradColor : color).toLowerCase(); pal.querySelectorAll(".dsw").forEach(b => b.classList.toggle("on", b.dataset.c.toLowerCase() === c)); $$("dcolor").value = c; }
   function openCol(which, anchor){
     const same = !colpop.hidden && colFor === which; closePops(); if(same) return;
-    colFor = which; $$("dcolttl").textContent = which === "fill" ? "Fill colour" : (tool === "shape" || (sel && sel.items.some(i => i.s.t === "h"))) && !LINEISH.has(shapeKind) ? "Outline colour" : "Colour";
+    colFor = which; $$("dcolttl").textContent = which === "fill" ? "Fill colour" : which === "grad" ? "End colour" : tool === "grad" ? "Start colour" : (tool === "shape" || (sel && sel.items.some(i => i.s.t === "h"))) && !LINEISH.has(shapeKind) ? "Outline colour" : "Colour";
     markPal(); placePop(colpop, anchor, "below");
   }
-  function pickColor(hex, final = true){ if(colFor === "fill") useFill(hex, final); else useColor(hex, final); markPal(); }
+  function pickColor(hex, final = true){ if(colFor === "fill") useFill(hex, final); else if(colFor === "grad"){ gradColor = hex.toLowerCase(); updPrev(); } else useColor(hex, final); markPal(); }
   function updPrev(){
     $$("dszv").textContent = size; $$("dsize").value = size; $$("dradv").textContent = radius; $$("drad").value = radius;
     $$("dcoldot").style.background = color; $$("dstrokedot").style.borderColor = color; $$("dfilldot").style.background = fillColor;
@@ -7239,7 +7271,8 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     $$("dtxbd").checked = txBold;
     const o = $$("dtxsz"); if(![...o.options].some(x => +x.value === txFs)){ let t = o.querySelector("option[data-tmp]"); if(!t){ t = document.createElement("option"); t.dataset.tmp = "1"; o.appendChild(t); } t.value = txFs; t.textContent = Math.round(txFs) + " px"; }
     o.value = txFs;
-    $$("dcollbl").textContent = tool === "erase" ? "Eraser" : "Colour";
+    $$("dcollbl").textContent = tool === "erase" ? "Eraser" : tool === "grad" ? "Start" : "Colour";
+    $$("dgraddot").style.background = gradColor; $$("dgradkind").textContent = gradRadial ? "Radial" : "Linear";
   }
   function useColor(hex, final = true){
     color = hex.toLowerCase(); if(tool === "erase") setTool("pen");
@@ -7257,6 +7290,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     if(tool === "pen" || tool === "shade" || tool === "blend"){ f.add("color"); f.add("width"); }
     else if(tool === "erase") f.add("width");
     else if(tool === "fill") f.add("color");
+    else if(tool === "grad"){ f.add("color"); f.add("grad"); }
     else if(tool === "text"){ f.add("color"); f.add("text"); }
     else if(tool === "shape"){
       f.add("shape"); f.add("width"); f.add("dash");
@@ -7291,7 +7325,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   function setTool(t){
     if(t === "pick" && tool !== "pick") prevTool = tool;
     tool = t; if(t !== "lasso" && t !== "select") clearSel(); if(t !== "text") closeEd(true);
-    [["dpen", "pen"], ["dshape", "shape"], ["dtext", "text"], ["dselect", "select"], ["dlasso", "lasso"], ["der", "erase"], ["dfill", "fill"], ["dpick", "pick"], ["dshade", "shade"], ["dblend", "blend"]].forEach(([id, n]) => { const b = $$(id); b.classList.toggle("on", t === n); b.setAttribute("aria-pressed", t === n ? "true" : "false"); });
+    [["dpen", "pen"], ["dshape", "shape"], ["dtext", "text"], ["dselect", "select"], ["dlasso", "lasso"], ["der", "erase"], ["dfill", "fill"], ["dgrad", "grad"], ["dpick", "pick"], ["dshade", "shade"], ["dblend", "blend"]].forEach(([id, n]) => { const b = $$(id); b.classList.toggle("on", t === n); b.setAttribute("aria-pressed", t === n ? "true" : "false"); });
     cv.style.cursor = t === "fill" ? "cell" : t === "text" ? "text" : "crosshair";
     if(t !== "pick") $$("dloupe").style.display = "none";
     if(t !== "shape") shpop.hidden = true;
@@ -7299,6 +7333,10 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   }
   $$("dpen").onclick = () => setTool("pen");
   $$("dfill").onclick = () => setTool("fill");
+  $$("dgrad").onclick = () => { setTool("grad"); who("Drag inside an area to shade it from one colour to another"); };
+  $$("dgradbtn").onclick = e => openCol("grad", e.currentTarget);
+  $$("dgradkind").onclick = () => { gradRadial = !gradRadial; updPrev(); };
+  $$("dgradswap").onclick = () => { const a = color; color = gradColor; gradColor = a; updPrev(); };
   $$("dselect").onclick = () => { setTool("select"); who("Click a thing to select it, or drag a box around several"); };
   /* shapes: a pop-out with Basic / Arrows / More. The thumbnails are painted by the same code that draws on the board */
   const BASIC8 = ["roundrect", "ellipse", "tri", "star", "heart", "rarrow", "line", "bubble"];
@@ -7322,7 +7360,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     markShape();
   }
   const markShape = () => $$("dshgrid").querySelectorAll("button").forEach(b => { const on = b.dataset.sh === shapeKind; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
-  shpop.querySelectorAll(".dtabs button").forEach(b => { b.onclick = () => { shTab = b.dataset.t; buildShapeGrid(); }; });
+  shpop.querySelectorAll(".dtabs button").forEach(b => { b.onclick = () => { shTab = b.dataset.t; buildShapeGrid(); if(shpop.__at) placePop(shpop, ...shpop.__at); }; });
   function chooseShape(k){ shapeKind = k; $$("dshsel").value = k; setTool("shape"); closePops(); markShape(); updPrev(); updOpts(); }
   function openShapes(anchor){ if(!shpop.hidden){ closePops(); return; } closePops(); buildShapeGrid(); placePop(shpop, anchor, "right"); $$("dshape").setAttribute("aria-expanded", "true"); }
   $$("dshape").onclick = () => { setTool("shape"); openShapes($$("dshape")); };
@@ -7352,7 +7390,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   $$("dsellayer").onclick = () => { if(layerReady()) applySel({ ly: actId() }, true); };
   document.addEventListener("pointerdown", e => {                           // click elsewhere: the pop-outs close
     if(colpop.hidden && shpop.hidden) return;
-    if(e.target.closest("#dcolpop,#dshpop,#dshape,#dshpbtn,#dcolbtn,.dotb")) return;
+    if(e.target.closest("#dcolpop,#dshpop,#dshape,#dshpbtn,#dcolbtn,#dgradbtn,.dotb")) return;
     closePops();
   });
 
@@ -7450,7 +7488,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
       if(e.key === "[" ){ size = Math.max(1, size - (size > 12 ? 4 : 1)); updPrev(); }
       else if(e.key === "]"){ size = Math.min(60, size + (size >= 12 ? 4 : 1)); updPrev(); }
       else if(!e.altKey && !e.shiftKey){
-        const t = { p: "pen", s: "shape", t: "text", v: "select", l: "lasso", e: "erase", b: "fill", o: "pick", h: "shade", u: "blend" }[e.key.toLowerCase()];
+        const t = { p: "pen", s: "shape", t: "text", v: "select", l: "lasso", e: "erase", b: "fill", g: "grad", o: "pick", h: "shade", u: "blend" }[e.key.toLowerCase()];
         if(t && !(tg && /BUTTON|SELECT/.test(tg.tagName) && tg.closest && !tg.closest("#drail"))){ setTool(t); if(t === "shape") buildShapeGrid(); }
       }
       return;
@@ -7536,7 +7574,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     let x2 = x, y2 = y;
     if(shift){
       const dx = x - shp.x1, dy = y - shp.y1;
-      if(shapeKind === "line" || shapeKind === "arrow"){ const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, L = Math.hypot(dx, dy); x2 = shp.x1 + Math.cos(a) * L; y2 = shp.y1 + Math.sin(a) * L; }
+      if(shp.grad || shapeKind === "line" || shapeKind === "arrow"){ const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, L = Math.hypot(dx, dy); x2 = shp.x1 + Math.cos(a) * L; y2 = shp.y1 + Math.sin(a) * L; }
       else { const m = Math.max(Math.abs(dx), Math.abs(dy)); x2 = shp.x1 + (dx < 0 ? -m : m); y2 = shp.y1 + (dy < 0 ? -m : m); }
     }
     return [cl(x2, 0, W - 1), cl(y2, 0, H - 1)];
@@ -7548,8 +7586,26 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     if(RADIUS_KINDS.has(shapeKind)) o.rd = radius;
     return o;
   }
+  const gradStroke = g => Object.assign({ c: color, c2: gradColor, w: 1, t: "f", p: [g.x1, g.y1, g.x2, g.y2] }, gradRadial ? { gr: "r" } : {});
+  function gradPreview(){                      // at most once a frame: a fill looks at every pixel
+    gradQ = 0; if(!shp || !shp.grad) return;
+    const al = lcFor(shp.ly), keep = cx; cx = al.g; al.g.clearRect(0, 0, W, H); al.g.drawImage(base, 0, 0);
+    try { paint(gradStroke(shp), 0, belowOf(shp.ly)); } finally { cx = keep; }
+    composite();
+    const u = unit(); ox.clearRect(0, 0, W, H); ox.save(); ox.lineCap = "round";
+    ox.beginPath(); ox.moveTo(shp.x1, shp.y1); ox.lineTo(shp.x2, shp.y2);
+    ox.strokeStyle = "#fff"; ox.lineWidth = 4 * u; ox.stroke(); ox.strokeStyle = "#111"; ox.lineWidth = 1.5 * u; ox.stroke();
+    [[shp.x1, shp.y1, color], [shp.x2, shp.y2, gradColor]].forEach(([x, y, c]) => { ox.beginPath(); ox.arc(x, y, 6 * u, 0, 6.2832); ox.fillStyle = c; ox.fill(); ox.strokeStyle = "#fff"; ox.lineWidth = 2 * u; ox.stroke(); });
+    ox.restore();
+  }
   function finishShape(){
     if(!shp) return; const s0 = shp; shp = null;
+    if(s0.grad){
+      base = null; drawOv(); redraw();
+      const g = Object.assign({ id: mkId(), o: uid, n: usr, ts: nowTs(S) }, gradStroke(s0), s0.ly && s0.ly !== BG ? { ly: s0.ly } : {});
+      if(addStroke(S, g)) paintLive(g, 0, true); else redraw();
+      S.mine.push(g.id); sendD({ k: "s", s: g }); persistSoon(S); updBtns(); return;
+    }
     base = null; redraw();
     if(Math.abs(s0.x2 - s0.x1) + Math.abs(s0.y2 - s0.y1) < 4) return;       // just a click: no shape
     const s = Object.assign({ id: mkId(), o: uid, n: usr, ts: nowTs(S), t: "h", p: [s0.x1, s0.y1, s0.x2, s0.y2] }, shapeStyle(), s0.ly && s0.ly !== BG ? { ly: s0.ly } : {});
@@ -7571,10 +7627,10 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
       if(addStroke(S, s)) paintLive(s, 0, true); else redraw(); S.mine.push(s.id); sendD({ k: "s", s }); persistSoon(S); updBtns(); return;
     }
     try { cv.setPointerCapture(e.pointerId); } catch(x2){}
-    if(tool === "shape"){
+    if(tool === "shape" || tool === "grad"){
       const al = lcFor(actId());
       base = document.createElement("canvas"); base.width = W; base.height = H; base.getContext("2d").drawImage(al.c, 0, 0);
-      shp = { x1: x, y1: y, x2: x, y2: y, ly: actId() }; updBtns(); return;
+      shp = { x1: x, y1: y, x2: x, y2: y, ly: actId(), grad: tool === "grad" }; updBtns(); return;
     }
     cur = Object.assign({ id: mkId(), o: uid, n: usr, c: tool === "erase" ? "#ffffff" : color, w: tool === "erase" ? Math.min(80, size * 2.5) : size, ts: nowTs(S), p: [x, y] }, L0());
     if(tool === "erase") cur.er = 1;
@@ -7594,6 +7650,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     }
     if(shp){
       [shp.x2, shp.y2] = shapeEnd(hx, hy, e.shiftKey);
+      if(shp.grad){ if(!gradQ) gradQ = requestAnimationFrame(gradPreview); return; }
       const al = lcFor(shp.ly), keep = cx; cx = al.g; al.g.clearRect(0, 0, W, H); al.g.drawImage(base, 0, 0);
       try { paintShape(Object.assign({ p: [shp.x1, shp.y1, shp.x2, shp.y2] }, shapeStyle())); } finally { cx = keep; }
       composite();
@@ -7616,7 +7673,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
     if(lz) lassoUp(); else if(shp) finishShape(); else end();
   };
   cv.addEventListener("pointerup", up);
-  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ shp = null; base = null; redraw(); } else end(); });
+  cv.addEventListener("pointercancel", () => { tx0 = null; if(lz){ lzCancel(); } else if(shp){ shp = null; base = null; drawOv(); redraw(); } else end(); });
   cv.addEventListener("pointerleave", () => { $$("dloupe").style.display = "none"; if(!cur && !shp){ lastC = 0; sendD({ k: "c", off: 1 }); } });
 
   /* ---------- lasso maths: a selection is a frame (centre, angle, half-width, half-height); moving / resizing / rotating the frame maps every item inside it ---------- */
@@ -7801,16 +7858,22 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
   document.addEventListener("copy", stamp); document.addEventListener("cut", stamp);
 
   /* ---- turning a bucket fill into a movable picture (a fill is pixels, so it can't just be re-played somewhere else) ---- */
-  function maskOf(a, b, hex){
+  function maskOf(a, b, hex, own){              // own: keep the painted colours (gradient) instead of one flat colour
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
     const diff = i => a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2] || a[i + 3] !== b[i + 3];
     for(let y = 0; y < H; y++) for(let x = 0; x < W; x++){ const i = (y * W + x) * 4; if(diff(i)){ if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y; } }
     if(x1 < 0) return null;
     const w = x1 - x0 + 1, h = y1 - y0 + 1, c = document.createElement("canvas"); c.width = w; c.height = h;
     const g = c.getContext("2d"), im = g.createImageData(w, h), d = im.data, r = parseInt(hex.slice(1, 3), 16), gg = parseInt(hex.slice(3, 5), 16), bb = parseInt(hex.slice(5, 7), 16);
-    for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = ((y + y0) * W + x + x0) * 4; if(diff(i)){ const j = (y * w + x) * 4; d[j] = r; d[j + 1] = gg; d[j + 2] = bb; d[j + 3] = 255; } }
+    for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = ((y + y0) * W + x + x0) * 4; if(diff(i)){ const j = (y * w + x) * 4; d[j] = own ? b[i] : r; d[j + 1] = own ? b[i + 1] : gg; d[j + 2] = own ? b[i + 2] : bb; d[j + 3] = 255; } }
     g.putImageData(im, 0, 0);
-    const url = c.toDataURL("image/png"); if(!okPic(url)) return null;
+    let url = c.toDataURL("image/png");
+    for(let k = 0.5; own && !okPic(url) && k > 0.05; k /= 1.6){          // a big gradient is too heavy to send: store it smaller, it is smooth anyway
+      const t = document.createElement("canvas"); t.width = Math.max(1, Math.round(w * k)); t.height = Math.max(1, Math.round(h * k));
+      t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+      url = t.toDataURL("image/webp", 0.85); if(!url.startsWith("data:image/webp")) url = t.toDataURL("image/png");
+    }
+    if(!okPic(url)) return null;
     return { url, x0, y0, w, h };
   }
   function bakeFills(fills){
@@ -7823,7 +7886,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
         g.clearRect(0, 0, W, H); cx = g;
         for(const s of S.strokes){
           if(lyOf(S, s) !== L.id) continue;
-          if(want.has(s.id)){ const A = g.getImageData(0, 0, W, H); paint(s, 0, acc); const B = g.getImageData(0, 0, W, H); const m = maskOf(A.data, B.data, s.c); if(m) out.set(s.id, m); }
+          if(want.has(s.id)){ const A = g.getImageData(0, 0, W, H); paint(s, 0, acc); const B = g.getImageData(0, 0, W, H); const m = maskOf(A.data, B.data, s.c, !!s.c2); if(m) out.set(s.id, m); }
           else paint(s, 0, acc);
         }
         acc.g.drawImage(sc, 0, 0);
@@ -29684,5 +29747,197 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   window.__pbVm = { open: () => go("emu"), close: () => go("games") };
 })();
 </script>
+<!-- =====================  TOP BAR v7 (Los Purebreds layout): pill header — who's online on the left, round open/close arrow in the middle, Search / + / More pill on the right, tabs in their own pill underneath  ===================== -->
+<style id="topbar-v7-css">
+/* § = Los Purebreds layout, top / bottom bar position. Two throw-away :not(#_) ids lift this above the older long :not() chains. */
+:root{--tb7-ez:cubic-bezier(.22,1,.36,1)}
+html:not([data-lay="lp"]) :is(#tb7-mid,#tb7-back,.tb7-b){display:none !important}
+
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hdr{--tb7-hi:color-mix(in srgb,var(--accent,#0a84ff) 35%,#fff);--tb7-ink:#0a1430;--tb7-h:56px;
+  display:grid !important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;gap:0 !important;
+  padding:14px 24px 12px !important;background:transparent !important;border:0 !important;box-shadow:none !important;
+  -webkit-backdrop-filter:none !important;backdrop-filter:none !important;max-width:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hdr::after{display:none !important}
+body.hide-hdr:not(#_a):not(#_b) #hdr{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hdr > #status{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]):not(.hide-hdr) #hdr-arrow{display:none !important}
+
+/* row 1 */
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row{grid-column:1 / -1;grid-row:1;position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online{order:0 !important;position:relative;display:flex !important;align-items:center;flex:0 0 auto;height:var(--tb7-h);box-sizing:border-box;margin:0 !important;
+  padding:0 18px 0 10px !important;border-radius:999px !important;background:var(--row) !important;border:1px solid var(--line);color:var(--text);cursor:pointer;gap:0}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online::before{content:"LP";flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tb7-hi);color:var(--tb7-ink);font:800 14px/1 Inter,system-ui,sans-serif;letter-spacing:.2px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .oav{display:block !important;flex:none;width:28px;height:28px;border-radius:50% !important;margin-left:-8px !important;box-sizing:border-box;border:2px solid var(--row);font-size:12px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .oav:first-of-type{margin-left:12px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .oav:nth-of-type(n+4){display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .ocount{font-size:0 !important;margin:0 0 0 12px !important;padding:0 !important;background:none !important;border:0 !important;line-height:1}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .ocount::after{content:attr(data-n);font:800 14px/1 Inter,system-ui,sans-serif;color:var(--text)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online:hover{border-color:color-mix(in srgb,var(--tb7-hi) 55%,var(--line))}
+
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act{display:flex;align-items:center;gap:2px;flex:0 0 auto;height:var(--tb7-h);box-sizing:border-box;padding:0 8px;border-radius:999px;background:var(--row);border:1px solid var(--line)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn{all:unset;box-sizing:border-box;display:grid !important;place-items:center;width:42px;height:42px;border-radius:50%;cursor:pointer;color:var(--muted);position:relative;
+  transition:background .18s var(--tb7-ez),color .18s var(--tb7-ez),scale .18s var(--tb7-ez)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b:hover,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn:hover{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);filter:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b:active,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn:active{scale:.92}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b[hidden]{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn{font-size:0 !important;margin:0 !important;padding:0 !important;order:0 !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn .car{display:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn::before{content:"\00b7\00b7\00b7";font:700 22px/1 Inter,system-ui,sans-serif;letter-spacing:1px;translate:0 3px;color:inherit}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn[aria-expanded="true"]{background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn .dot{top:7px;right:7px}
+
+/* round arrow: opens / closes the tab row */
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{all:unset;box-sizing:border-box;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;cursor:pointer;
+  background:var(--row);border:1px solid var(--tb7-hi);color:var(--tb7-hi);box-shadow:0 6px 18px rgba(0,0,0,.28);
+  transition:scale .2s var(--tb7-ez),background .2s var(--tb7-ez),box-shadow .2s var(--tb7-ez)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid svg,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid:hover,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back:hover{scale:1.06;background:color-mix(in srgb,var(--tb7-hi) 14%,var(--row))}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid:active,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back:active{scale:.94}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid:focus-visible,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back:focus-visible,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) .tb7-b:focus-visible,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn:focus-visible{outline:2px solid var(--tb7-hi);outline-offset:3px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:2}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid:hover{scale:1.06}
+
+/* row 2: dashed line, back arrow, tabs in a pill */
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hdr::before{content:"" !important;display:block !important;grid-column:1 / -1;grid-row:2;height:0;margin:14px 0 14px;border-top:1px dashed color-mix(in srgb,var(--tb7-hi) 30%,transparent);background:none !important;position:static !important;opacity:1 !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{grid-column:1;grid-row:3;margin-right:12px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs{grid-column:2;grid-row:3;justify-self:start;display:flex !important;flex-direction:row !important;align-items:center;flex:none !important;order:0 !important;gap:4px !important;
+  min-width:0;max-width:100% !important;width:auto;box-sizing:border-box;padding:6px !important;margin:0 !important;border-radius:999px !important;
+  background:var(--row) !important;border:1px solid var(--line) !important;box-shadow:none !important;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs::-webkit-scrollbar{display:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]{all:unset;box-sizing:border-box;display:flex !important;flex-direction:row !important;align-items:center;justify-content:center;flex:0 0 auto !important;gap:8px;
+  height:46px;min-width:46px;padding:0 13px !important;border-radius:999px !important;color:var(--muted) !important;background:transparent !important;
+  font:700 0/1 Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap;transition:background .2s var(--tb7-ez),color .2s var(--tb7-ez)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tb7i{display:grid;place-items:center;flex:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tb7i svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].tb7h :is(.ti,.tabimg){display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.tb7h) :is(.ti,.tabimg){width:22px !important;height:22px !important;margin:0 !important;box-shadow:none !important;font-size:15px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tl{display:none !important;font:700 14px/1 Inter,system-ui,sans-serif;max-width:none !important;overflow:visible}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:hover{color:var(--text) !important;background:color-mix(in srgb,var(--text) 9%,transparent) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on{background:var(--tb7-hi) !important;color:var(--tb7-ink) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on .tl{display:inline !important;font-weight:800}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on :is(.ti,.tabimg){background:none !important;color:inherit !important;box-shadow:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:focus-visible{outline:2px solid var(--tb7-hi);outline-offset:2px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button.ct-plus{display:none !important}
+
+/* closed: only row 1 */
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]).tb7-c #hdr::before,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]).tb7-c #hdr #tb7-back,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]).tb7-c #hdr #chtabs{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]):not(.tb7-c) #hdr #tb7-mid{display:none !important}
+body:not(.tb7-c) #hdr #chtabs,body:not(.tb7-c) #hdr #tb7-back{animation:tb7in .32s var(--tb7-ez) both}
+@keyframes tb7in{from{opacity:0;translate:0 -6px}to{opacity:1;translate:0 0}}
+
+/* More menu: Search and New tab live there on phones */
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hmore-menu .tb7-mi{display:none !important;order:0 !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hmore-menu .tb7-mi svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* phone: one pill — LP badge, round arrow, More */
+@media(max-width:600px){
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hdr{padding:10px 12px 10px !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row{height:62px;padding:0 8px 0 6px;border-radius:999px;background:var(--row);border:1px solid var(--line);box-sizing:border-box}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online{height:auto;padding:0 !important;border:0 !important;background:transparent !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online :is(.oav,.ocount){display:none !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act{height:auto;padding:0;border:0;background:transparent}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-act .tb7-b{display:none !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{width:52px;height:52px}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{margin-right:8px}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #hmore-menu .tb7-mi:not([hidden]){display:flex !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]{height:44px;padding:0 12px !important}
+}
+@media(prefers-reduced-motion:reduce){
+  body #hdr #chtabs,body #hdr #tb7-back{animation:none !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not([data-hp="left"]):not([data-hp="right"]) :is(#tb7-mid,#tb7-back,.tb7-b,#chtabs button){transition:none !important}
+}
+</style>
+<script id="topbar-v7-js">
+(function(){
+  "use strict";
+  var D = document, H = D.documentElement, B = D.body, KEY = "pb_tb7";
+  var NS = '<svg viewBox="0 0 24 24" aria-hidden="true">';
+  var IC = {
+    chevR: NS + '<path d="M9 5l7 7-7 7"/></svg>', chevL: NS + '<path d="M15 5l-7 7 7 7"/></svg>',
+    search: NS + '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>', plus: NS + '<path d="M12 5v14M5 12h14"/></svg>',
+    main: NS + '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    home: NS + '<path d="M3 11.5L12 4l9 7.5"/><path d="M5.5 10v10h4.5v-6h4v6h4.5V10"/></svg>',
+    gal: NS + '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 16l-5-5L5 21"/></svg>',
+    polls: NS + '<path d="M5 20v-8M10 20V6M15 20v-5M20 20v-9"/></svg>',
+    draw: NS + '<path d="M17 3l4 4L8 20l-5 1 1-5z"/><path d="M14.5 5.5l4 4"/></svg>',
+    tier: NS + '<path d="M4 6h16M4 12h10M4 18h6"/></svg>',
+    games: NS + '<rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 12.5h3M8.5 11v3"/><circle cx="15.5" cy="12" r=".9" fill="currentColor"/><circle cx="18" cy="13.6" r=".9" fill="currentColor"/></svg>',
+    shame: NS + '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    media: NS + '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>'
+  };
+  function el(tag, cls){ var e = D.createElement(tag); if(cls) e.className = cls; return e; }
+  function $(id){ return D.getElementById(id); }
+  function isLP(){ return H.getAttribute("data-lay") === "lp"; }
+  function phone(){ return window.matchMedia && matchMedia("(max-width:600px)").matches; }
+
+  var hdr, online, tabs, more, row, mid, back, act, sBtn, pBtn, miS, miP, moT, mo2, built = false;
+
+  function plusEl(){ return tabs && tabs.querySelector("button.ct-plus.on-mod"); }
+  function openSearch(){ if(typeof window.__pbOpenSearch === "function") window.__pbOpenSearch(); }
+  function newTab(){ var p = plusEl(); if(p) p.click(); }
+  function ibtn(cls, svg, label, fn){ var b = el("button", cls); b.type = "button"; b.innerHTML = svg; b.title = label; b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; }
+
+  /* open / closed: remembered on this device; phones start closed, bigger screens start open */
+  function stored(){ try{ var v = localStorage.getItem(KEY); return v === "1" ? true : v === "0" ? false : null; }catch(e){ return null; } }
+  function isOpen(){ var s = stored(); return s === null ? !phone() : s; }
+  function paint(){
+    var o = isOpen(); B.classList.toggle("tb7-c", !o);
+    if(mid){ mid.setAttribute("aria-expanded", o ? "true" : "false"); mid.title = "Show tabs"; mid.setAttribute("aria-label", "Show tabs"); }
+    if(back){ back.setAttribute("aria-expanded", o ? "true" : "false"); back.title = "Hide tabs"; back.setAttribute("aria-label", "Hide tabs"); }
+  }
+  function setOpen(v){ try{ localStorage.setItem(KEY, v ? "1" : "0"); }catch(e){} paint(); }
+
+  function decorate(){
+    if(!tabs) return;
+    tabs.querySelectorAll("button[data-ch]").forEach(function(b){
+      var svg = IC[b.dataset.ch];
+      if(svg && !b.querySelector(".tb7i")){ var s = el("span", "tb7i"); s.setAttribute("aria-hidden", "true"); s.innerHTML = svg; b.insertBefore(s, b.firstChild); b.classList.add("tb7h"); }
+      if(!b.getAttribute("title")){ var tl = b.querySelector(".tl"); var t = ((tl ? tl.textContent : b.textContent) || "").trim(); if(t) b.setAttribute("title", t); }
+    });
+  }
+  function count(){
+    if(!online) return; var c = online.querySelector(".ocount"); if(!c) return;
+    var m = (c.textContent || "").match(/(\d+)/); c.dataset.n = m ? m[1] : String(online.querySelectorAll(".oav").length);
+  }
+  function sync(){ var has = !!plusEl(); if(pBtn) pBtn.hidden = !has; if(miP) miP.hidden = !has; }
+
+  function build(){
+    if(built) return; hdr = $("hdr"); online = $("online"); tabs = $("chtabs"); more = $("hmore-btn");
+    if(!hdr || !online || !tabs) return; built = true;
+    row = el("div"); row.id = "tb7-row";
+    mid = ibtn("", IC.chevR, "Show tabs", function(){ setOpen(true); }); mid.id = "tb7-mid"; mid.setAttribute("aria-controls", "chtabs");
+    back = ibtn("", IC.chevL, "Hide tabs", function(){ setOpen(false); }); back.id = "tb7-back"; back.setAttribute("aria-controls", "chtabs");
+    act = el("div"); act.id = "tb7-act";
+    sBtn = ibtn("tb7-b tb7-search", IC.search, "Search", openSearch);
+    pBtn = ibtn("tb7-b tb7-plus", IC.plus, "New tab", newTab);
+    act.append(sBtn, pBtn); if(more) act.appendChild(more);
+    row.append(online, mid, act); hdr.insertBefore(row, hdr.firstChild); hdr.insertBefore(back, tabs);
+    if(more){ more.setAttribute("aria-label", "More"); }
+    var menu = $("hmore-menu");
+    if(menu){
+      miS = el("button", "tb7-mi"); miS.type = "button"; miS.innerHTML = IC.search + "<span>Search</span>"; miS.addEventListener("click", openSearch);
+      miP = el("button", "tb7-mi"); miP.type = "button"; miP.innerHTML = IC.plus + "<span>New tab</span>"; miP.addEventListener("click", newTab);
+      menu.insertBefore(miP, menu.firstChild); menu.insertBefore(miS, menu.firstChild);
+    }
+    try{ moT = new MutationObserver(function(){ decorate(); sync(); }); moT.observe(tabs, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); }catch(e){}
+    try{ mo2 = new MutationObserver(count); mo2.observe(online, { childList: true }); }catch(e){}
+    decorate(); count(); sync(); paint();
+  }
+  function destroy(){            // another layout was picked: put everything back where the older scripts expect it
+    if(!built) return; built = false;
+    try{ moT && moT.disconnect(); mo2 && mo2.disconnect(); }catch(e){}
+    hdr.appendChild(online); if(more) hdr.appendChild(more);
+    [row, back, miS, miP].forEach(function(n){ if(n && n.parentNode) n.parentNode.removeChild(n); });
+    tabs.querySelectorAll(".tb7i").forEach(function(n){ n.remove(); }); tabs.querySelectorAll(".tb7h").forEach(function(n){ n.classList.remove("tb7h"); });
+    B.classList.remove("tb7-c");
+  }
+  function check(){ if(isLP()) build(); else destroy(); }
+  check();
+  try{ new MutationObserver(check).observe(H, { attributes: true, attributeFilter: ["data-lay"] }); }catch(e){}
+  window.addEventListener("resize", function(){ if(built && stored() === null) paint(); });
+})();
+</script>
+
 </body>
 </html>

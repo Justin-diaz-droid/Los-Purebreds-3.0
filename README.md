@@ -32,6 +32,17 @@ The **Canvas** layout copies the school Canvas look: a dark navigation rail on t
 
 Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each has its own reset). Any image or audio file works: the image is shrunk and the sound is converted to its first 5 seconds (mono WAV), so both stay under the 1 MB chat frame limit. They are saved on the owner's device and sent along with every jumpscare (Jumpscare everyone, a single person's Scare button, and Preview). Without a custom file the default `assets/jumpscare/` files are used.
 
+## Top bar (Los Purebreds layout)
+
+`<style id="topbar-v7-css">` / `<script id="topbar-v7-js">` at the very end of `source/index.html`. Los Purebreds layout only (`html[data-lay="lp"]`); other layouts get their old header back untouched.
+
+- **Row 1:** a pill on the left with the **LP** badge, the first three online avatars and the online count (click it for the people list), a round arrow in the middle, and a pill on the right with **Search**, **+ New tab** and **More** (⋯).
+- **Row 2 (tabs):** below a dashed line, a round **‹** arrow and one pill of icon tabs. The open tab grows into a highlighted pill with its name. The arrows open and close this row; the choice is remembered on this device (`pb_tb7`). Phones start closed, bigger screens start open.
+- **Phone (600 px and under):** row 1 becomes a single pill (LP badge, arrow, ⋯). Search and New tab move into the More menu.
+- **Icons:** line icons are picked by tab key in `IC` (`main`, `home`, `gal`, `polls`, `draw`, `tier`, `games`, `shame`, `media`). Custom tabs keep their own emoji or picture. Accent colour follows `--accent`.
+- **+ New tab** only shows for people who may make tabs (it presses the hidden `.ct-plus` button). Search opens the same search screen as before (`window.__pbOpenSearch`).
+- The old up / down arrow under the bar only shows when the bar was hidden from Settings, so it can be brought back.
+
 ## Hide / show the message bar and extra motion (Los Purebreds layout)
 
 `<style id="v6-motion-css">` / `<script id="v6-motion-js">` at the very end of `source/index.html`.
@@ -51,6 +62,10 @@ In `<script id="draw-js">` / `<style id="draw-css">` in `source/index.html`.
 - **Shape styling.** Shapes have separate **Fill** (`fc`) and **Stroke** (`c`) colours, either can be switched off (`fl`, `st: 0`), a dashed / dotted line (`ds`) and a corner radius (`rd`, rectangles only). Select a shape and the same controls restyle it (undoable). The Shapes pop-out has Basic / Arrows / More; `SHAPE_LIB` still holds the library (never rename a key).
 - **Select vs Lasso.** Select drags a box (anything it touches is picked); Lasso follows your hand. Both move / resize / rotate.
 - Tests: `python3 tools/test/layers.py` (layers, eraser, fill, hide / lock, order, shape restyle, syncing, reload).
+
+## Drawing board gradient
+
+Tools → Gradient (**G**). Drag inside an area to blend the **Start** colour into the **End** colour across it; a click without dragging goes top to bottom. **Linear** or **Radial**, ⇄ swaps the colours, Shift snaps the angle. It fills the same area the paint bucket would and is stored as a bucket fill with a second colour (`c2`, `gr`, and four numbers in `p`). A tab that hasn't been refreshed shows it as a flat fill.
 
 ## Drawing board shapes and syncing
 
@@ -236,7 +251,7 @@ A sixth sub-tab after Link Checker. Search or browse trending videos and play th
 - **YouTube comments.** Videos show their YouTube comments and replies under the description. Read-only; needs `YT_API_KEY`.
 - **Your music feed.** Music home starts with **Made for you** (songs picked from the artists you play, like and save) and **Listen again**. Only songs played in PureTube Music count, and nothing is recorded while history is paused.
 - **Music player.** Songs open a player with Up next, Lyrics (captions switch, the uploader's description and a web search link; there is no lyrics database), and Related tabs, a bottom control bar, playlists and Liked Music.
-- **Google sign-in (optional).** Sync & data has a code-based Google sign-in that copies subscriptions and liked videos (view-only). Needs the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets: see `GOOGLE-SIGN-IN-SETUP.md`.
+- **Google sign-in (optional).** Sync & data has a code-based Google sign-in that copies subscriptions and liked videos (view-only). Needs the `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` secrets: see "Turning on Google sign-in for PureTube" at the end of this file.
 - **Hover preview.** Resting the mouse on a video plays a muted preview with sound and caption buttons. Off for touch screens and reduced motion.
 - **Watch later, Liked videos and Watch history.** Playlist pages with Play all and Shuffle; history grouped by day with search, clear and pause (pause is per device).
 
@@ -465,7 +480,7 @@ In video descriptions, comments and the PureTube Music Lyrics tab, timestamps su
 
 ## PureTube sign-in box
 
-The **Sign in** button opens a box with Connect with Google, Log in with email, Create account with email and View rules. Google uses a code approved on another device (nothing opens on this one). Email accounts are handled by `/api/acct/*` in the Store Durable Object and need a mail key: see `EMAIL-SIGN-UP-SETUP.md`. Checks: `node --no-warnings tools/test/accounts.mjs`, `python3 tools/test/signin.py`.
+The **Sign in** button opens a box with Connect with Google, Log in with email, Create account with email and View rules. Google uses a code approved on another device (nothing opens on this one). Email accounts are handled by `/api/acct/*` in the Store Durable Object and need a mail key: see "Email sign-up setup" at the end of this file. Checks: `node --no-warnings tools/test/accounts.mjs`, `python3 tools/test/signin.py`.
 
 The chat join screen also has **Log in or sign up with email**: it fills your account username as the chat name and a password made from the account (room code still needed). Usernames are 3 to 12 characters so they fit the chat. Check: `python3 tools/test/gate.py`.
 
@@ -483,3 +498,52 @@ More menu → Cloaks. Opens the site inside an `about:blank` tab, a `blob:` tab,
 
 ## More shapes, Shade and Blend (drawing board)
 Shapes now include double arrow, right triangle, diamond, parallelogram, trapezoid, pentagon, hexagon, octagon, sparkle, heart, plus, block arrow, speech bubble, cloud, lightning and moon (Tools → Shapes). Two new tools: **Shade** (soft spray that builds up as you go over it) and **Blend** (smudges/softens where colors meet). Both are stored as ordinary strokes, so other people see them, undo works, and replays look the same.
+
+## Email sign-up setup (one time)
+
+Email accounts need a mail service to send the 4-digit code. Without one, the Create account button says email sign-up isn't set up.
+
+1. Make a free account at **Resend** (resend.com) or **Brevo** (brevo.com). Both have free plans.
+2. Add and verify the domain you send from (for example the one behind admin@yourdomain). Resend only sends to other people from a verified domain. Brevo may send from a Gmail address but those emails often land in spam.
+3. Create an API key.
+4. In Cloudflare, open the Worker > Settings > **Variables and secrets** > **Runtime** (not Build), and add:
+   - `RESEND_API_KEY` (or `BREVO_API_KEY`) = the key, as a **Secret**
+   - `MAIL_FROM` = the sender address, for example `admin@yourdomain.com`
+   - optional `MAIL_NAME` = the sender name (default Purebreds)
+5. Deploy. Never put the key in GitHub (the repo is public) or in chat.
+
+Notes: the password never leaves the browser; the server keeps a hash. Logging in on a new device turns PureTube sync on there. A forgotten password cannot be recovered, because the data is encrypted with it.
+
+## Turning on Google sign-in for PureTube
+
+Do this once. It is free. Until it's done, the Sync & data page says sign-in isn't set up.
+
+### 1. Google (console.cloud.google.com)
+1. Create a new project (any name, for example "Purebreds").
+2. APIs & Services > Library > search **YouTube Data API v3** > Enable.
+3. Open **Google Auth Platform**. Fill in the app name and your email, and pick **External**.
+4. Under **Audience**, choose one:
+   - **Testing:** add each person's Gmail as a test user (up to 100). Their sign-in ends after 7 days.
+   - **Publish app (In production):** sign-ins aren't cut off after 7 days. Without Google's verification, people see an "unverified app" warning, and there is a lifetime limit of 100 users.
+5. Under **Clients** > Create client > type **TVs and Limited Input devices**.
+6. Copy the **Client ID** and **Client secret** right away.
+
+### 2. Cloudflare
+Workers & Pages > los-purebreds-chat > Settings > Variables and Secrets. Add two entries of type **Secret**:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+
+Press Deploy. Never put the secret in GitHub or in the chat.
+
+### 3. Try it
+Upload the new `src/worker.js`, `public/index.html` and `source/index.html`. Open your site, then PureTube > Sync & data > Sign in with Google.
+
+### Good to know
+- It copies subscriptions (up to 400) and liked videos (up to 200). It does not copy watch history or Watch later.
+- The permission is view-only, so liking or subscribing in PureTube changes nothing on YouTube.
+- Signing out also cancels the permission at Google, which can sign that person out on their other devices too.
+- You run the Worker, so friends are trusting you with view access to their YouTube account.
+- Only type a code you started yourself.
+- Videos already copied stay after sign-out. "Delete my PureTube data" removes them.
+
+The test scripts are packed in `tools/tests.zip`. Unzip it inside `tools/` to get `tools/test/` back.
