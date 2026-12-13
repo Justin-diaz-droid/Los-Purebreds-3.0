@@ -40,11 +40,30 @@ Owner panel → Quick actions: **Custom image…** and **Custom sound…** (each
 - **Motion added:** click ripple on buttons, rows and tiles; messages slide in from their own side; reaction chips and the hover pill spring; the send button wakes up when you type; "is typing" counts its dots; the top-of-chat banner draws in and its icon floats; views glide in when you change tab; the top bar, sidebar rows and message bar file in after sign-in; Home tiles pop in one by one, the mascot bobs and tile icons wiggle on hover; avatars lift on hover; the inbox "new" dot pings.
 - All of it uses `opacity`, `translate`, `scale` and `rotate` only, so it doesn't fight the older `transform` rules. It is off with the OS "reduce motion" setting, and the idle loops are off in Chromebook mode. Tune timings with `--v6-ez` / `--v6-spring` at the top of the block.
 
+## Drawing board layout, layers and shape styling
+
+In `<script id="draw-js">` / `<style id="draw-css">` in `source/index.html`.
+
+- **Layout.** Options bar on top (board picker, then only the controls the current tool or selection needs, Undo / Redo / Export), a tool rail on the left (Pen, Shapes, Text | Select, Lasso, Eraser, Picture | Bucket, Dropper, Shade, Blend), the board in the middle with a zoom pill (− 100% + Fit), and a right panel with **People on this board**, **Layers** and **Background**. Under 900 px the right panel slides in from the **Layers** button; under 640 px the rail moves to the bottom. Shortcuts: P pen, S shapes, T text, V select, L lasso, E eraser, B bucket, O dropper, H shade, U blend, `[` `]` thickness.
+- **Layers.** Every stroke has an optional `ly` (layer id); none = the built-in **Background** layer, so all older drawings keep working. Each layer is painted on its own canvas (`LC`), bottom to top, so the eraser (`er: 1`, drawn as destination-out) only rubs out its own layer. A layer is `{ id, n, o, on, z, k, ts }`: name, maker, order, locked, last change. Newest change wins; only the maker (or the owner of a private board / sub-tab) can rename, lock, move or delete it; deleted ids are kept in `lgone` so they can't come back. Limits: 16 layers per board, 5 per person. Layers travel in `k: "ly"` messages and inside every snapshot (`layers`, `lgone`), are saved with the board, and are part of the sync fingerprint.
+- **Per person (not shared):** which layer you draw on, which layers you hid (eye icon), and the Background paper (White / Grid / Dark, `pb_dbg`). Lock **is** shared. Locked or hidden layers can't be drawn on, selected or moved.
+- **Bucket fill** looks at white + the layers under it + its own layer, and fills on its own layer, so the same strokes always replay to the same picture.
+- **Shape styling.** Shapes have separate **Fill** (`fc`) and **Stroke** (`c`) colours, either can be switched off (`fl`, `st: 0`), a dashed / dotted line (`ds`) and a corner radius (`rd`, rectangles only). Select a shape and the same controls restyle it (undoable). The Shapes pop-out has Basic / Arrows / More; `SHAPE_LIB` still holds the library (never rename a key).
+- **Select vs Lasso.** Select drags a box (anything it touches is picked); Lasso follows your hand. Both move / resize / rotate.
+- Tests: `python3 tools/test/layers.py` (layers, eraser, fill, hide / lock, order, shape restyle, syncing, reload).
+
+## Drawing board shapes and syncing
+
+In `<script id="draw-js">` in `source/index.html`.
+
+- **Shapes.** `SHAPE_LIB` holds the library (outlines in a 100 x 100 box, grouped by category). To add one, add `[key, name, path]` to a group; the picker builds itself. Never rename a key: saved drawings use it.
+- **Syncing.** Every few seconds a guest sends a fingerprint of the public board and sub-tabs (`dg`); if the host's copy differs, the two swap snapshots. Private boards are re-sent after a reconnect. Everyone needs the same page version, so refresh all devices after a deploy.
+
 ## Glass opacity slider, Layouts icon, Shorts icon
 
 `<style id="v7-glass-css">` / `<script id="v7-glass-js">` at the end of `source/index.html`.
 
-- **Settings → Appearance → Glass opacity** is a slider (0-100, default 50, saved on this device as `pb_glass_op`, applies at once, has a live preview and a Reset button). It sets two CSS variables on `<html>`: `--gl-main` (sidebar, top bar, bubbles, message bar: 18% to 90% fill) and `--gl-pop` (More menu, Online list, hover pill, plus / emoji / GIF menus, dialogs: 62% to 100%, always more solid because they sit over text). With "reduce transparency" on in the OS, both become fully solid. `window.__pbGlass.set(n)` does the same from code.
+- **Settings → Appearance → Glass opacity** is a slider (0-100, default 50, saved on this device as `pb_glass_op`, applies at once, has a live preview and a Reset button). It sets two CSS variables on `<html>`: `--gl-main` (sidebar, top bar, bubbles, message bar: 18% to 90% fill) and `--gl-pop` (More menu, Online list, hover pill, plus / emoji / GIF menus, dialogs: 90% to 100%, always nearly solid because they sit over text). Everything drawn with `--side` (drawing menus, dropdowns, zoom buttons, editor toolbar) is fixed at 97% and does not follow the slider. With "reduce transparency" on in the OS, both become fully solid. `window.__pbGlass.set(n)` does the same from code.
 - The More menu, the Online list and the message hover pill used a see-through background, so chat text showed through them; they now use the glass fill with a blur. The default panel opacity is also higher than before (it was 38%, now 54%).
 - **Layouts** (More menu and the Layouts window) uses a custom outline icon (`ICON` in `<script id="lm-js">`) instead of the puzzle emoji.
 - **PureTube Shorts** row heading uses a drawn Shorts icon (a rounded clip with a play triangle, CSS mask, accent colour) instead of the "▮▶" characters (`#utview .pt-row h4::before`).
@@ -438,7 +457,7 @@ The loading screen (progress bar while signing in) has a **Skip loading** button
 
 ## Drawing board zoom
 
-Pinch on a touchscreen, or use the mouse wheel / trackpad, to zoom up to 800%. Move around with two fingers, a middle-button drag, or Space + drag. The Reset button (bottom right) shows the whole board again. Only your own view changes.
+Use the − and + buttons (bottom right) to zoom up to 800%; tapping the percentage shows the whole board again. While zoomed, tap the ✥ Move button and drag to move around (tap it again to draw), or use a middle-button drag or Space + drag with a mouse. There is no pinch or mouse-wheel zoom, because it got in the way of touch drawing. Only your own view changes.
 
 ## PureTube links and timestamps
 
@@ -458,3 +477,9 @@ More menu → Bug reports. Everyone can send and read reports. The owner (owner 
 
 ## Photos and files in the AI
 The AI subtab (+ button, drag-and-drop, or paste) and Pure AI (paperclip) accept up to 3 photos (shrunk to small JPEGs in the browser) and up to 3 text/code files (first 12,000 characters each). Photos need a model that can see; if the chosen model can't, the Worker uses Llama 4 Scout (Pure AI uses it too, with Gemma as backup). PDFs and Word files aren't read yet. Needs the Worker redeployed.
+
+## Cloaks
+More menu → Cloaks. Opens the site inside an `about:blank` tab, a `blob:` tab, or a downloaded `.html` page you open from disk (`file:///`), so the address bar doesn't show the site. Also: tab name/icon disguise (saved in the browser), an optional "send the original tab to a safe page", and a panic key (default `` ` ``) that jumps to a safe URL. Browsers need pop-ups allowed for the two tab options. A website can't create a real `file:` address by itself, so that one is a download.
+
+## More shapes, Shade and Blend (drawing board)
+Shapes now include double arrow, right triangle, diamond, parallelogram, trapezoid, pentagon, hexagon, octagon, sparkle, heart, plus, block arrow, speech bubble, cloud, lightning and moon (Tools → Shapes). Two new tools: **Shade** (soft spray that builds up as you go over it) and **Blend** (smudges/softens where colors meet). Both are stored as ordinary strokes, so other people see them, undo works, and replays look the same.

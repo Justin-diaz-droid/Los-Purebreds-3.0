@@ -19,7 +19,7 @@ with sync_playwright() as p:
         touch('touchEnd',[]); wait(400)
         check('one finger draws one line (pointer events %s)'%('blocked' if block else 'normal'),n()==k+1)
         k=n(); touch('touchStart',[(0,x,y)]); wait(100); touch('touchStart',[(0,x,y),(1,x+80,y)]); touch('touchMove',[(0,x-30,y),(1,x+110,y)]); touch('touchEnd',[]); wait(400)
-        check('two fingers do not leave a stray line (%s)'%('blocked' if block else 'normal'),n()==k)
+        check('a second finger does not add a line or break the first (%s)'%('blocked' if block else 'normal'),n()==k+1)
         c.close()
     br.close()
 check('no page errors '+str(errs[:3]),not errs)

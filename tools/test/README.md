@@ -17,7 +17,7 @@ Two more scripts run the **real** login rules or a single feature (they need the
 
 `node tools/test/google.mjs` checks the Google sign-in routes against a pretend Google.
 
-`python3 tools/test/zoom.py` checks drawing-board zoom and pinch.
+`python3 tools/test/zoom.py` checks the drawing-board zoom buttons, Move mode and touch drawing while zoomed.
 
 - `touchfb.py`: touch drawing still works if the browser sends no pointer events for touch.
 - `gate.py`, `signin.py`, `accounts.mjs`: email accounts.
@@ -27,3 +27,6 @@ Two more scripts run the **real** login rules or a single feature (they need the
 - `bugs.mjs` (Worker: bug reports, owner password, rate limits) and `bugs.py` (More menu → Bug reports panel: send, accept, deny, copy, closed list).
 
 - `aiattach.mjs` (Worker: photos go to a vision model, text limits) and `aiattach.py` (AI subtab and Pure AI: attach photo + text file, send, follow-up). `zoom.py` also checks drawing after pinch-zooming.
+- `cloak.py` checks the Cloaks panel: about:blank, blob:, file download, tab disguise, panic key.
+- `shapes.py` checks every shape, Shade, Blend, replay and syncing to a second person.
+- `layers.py` checks drawing-board layers: eraser per layer, paper colours, hide / lock, order, bucket fill, restyling a selected shape, syncing to a second person, deleting a layer, reload.
