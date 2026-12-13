@@ -29747,6 +29747,14 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   window.__pbVm = { open: () => go("emu"), close: () => go("games") };
 })();
 </script>
+<style id="draw-dots-css">
+/* Fill / Stroke chips on the drawing board: the round swatch is the colour picker (the word toggles fill / outline on and off), so make it big and obvious */
+#dtools .dchipb .dotb{width:24px;height:24px;box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 35%,transparent);transition:box-shadow .15s,scale .15s}
+#dtools .dchipb .dotb:hover{box-shadow:0 0 0 3px var(--accent);scale:1.08}
+#dtools .dchipb .dotb:active{scale:.94}
+#dtools #dstrokedot.ring{border-width:5px;box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 35%,transparent)}
+#dtools .dchipb.tg{padding-left:8px}
+</style>
 <!-- =====================  TOP BAR v7 (Los Purebreds layout): pill header — who's online on the left, round open/close arrow in the middle, Search / + / More pill on the right, tabs in their own pill underneath  ===================== -->
 <style id="topbar-v7-css">
 /* § = Los Purebreds layout, top / bottom bar position. Two throw-away :not(#_) ids lift this above the older long :not() chains. */
@@ -29875,6 +29883,16 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
 @media(max-width:600px){
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{flex-wrap:wrap;margin:10px 12px 0 !important;padding:6px 8px 6px 6px !important;border-radius:32px !important;gap:6px 8px !important}
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs{order:5 !important;flex:1 1 100% !important}
+}
+
+/* pill that hugs its content: grows with the number of tabs, shrinks when they are closed, centred under the top edge */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{width:fit-content !important;max-width:calc(100% - 24px) !important;box-sizing:border-box;margin:12px auto 0 !important;justify-content:flex-start}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs{flex:0 1 auto !important;max-width:100% !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #tb7-act{margin-left:6px !important}
+@media(max-width:600px){
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{width:fit-content !important;max-width:calc(100% - 16px) !important;margin:10px auto 0 !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs{flex:1 1 100% !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #tb7-act{margin-left:auto !important}
 }
 </style>
 <script id="topbar-v7-js">
