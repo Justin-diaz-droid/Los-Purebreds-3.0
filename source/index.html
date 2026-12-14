@@ -1396,8 +1396,7 @@ function openSettings(){
   $("sb").classList.remove("open");
   setStg(true);
   const f = $("pvframe");
-  if(pvLoaded){ renderPreview(); return; }
-  pvLoaded = true; f.onload = () => renderPreview(); f.srcdoc = pvHTML();
+  f.onload = () => renderPreview(); f.srcdoc = pvHTML();
 }
 $("stg-toggle").onclick = openSettings;
 $("hdr-set").onclick = openSettings;
@@ -1542,7 +1541,7 @@ function pvHTML(){
     '<div id="main"><div id="hdrwrap"><div id="hdr"><span id="status"></span>' +
     '<div id="chtabs"><button type="button" class="on">💬 Chat</button><button type="button">🖼️ Image Gallery</button></div><div id="online"></div></div></div>' +
     '<div id="box"></div><div id="typing"></div>' +
-    '<div id="tray"><label class="plus">+</label><span id="emo-btn">😊</span><div class="pill"><input type="text" id="inp" disabled><button id="sendbtn" type="button">' + svg + '</button></div></div></div>' +
+    '<div id="tray"><label class="plus"><svg class="v4i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></label><span id="emo-btn">😊</span><div class="pill"><input type="text" id="inp" disabled><button id="sendbtn" type="button">' + svg + '</button></div></div></div>' +
     '</body></html>';
 }
 function renderPreview(){ if(pvq) return; pvq = requestAnimationFrame(() => { pvq = 0; try { drawPreview(); } catch(err){ console.warn("preview failed", err); } }); }
@@ -1580,9 +1579,9 @@ function drawPreview(){
   body.dataset.theme = theme; body.classList.toggle("hide-hdr", d.hideHdr); body.classList.toggle("hide-sb", d.hideSb);
   syncDocsLook(doc, body, d);
   const myName = d.name || usr;
-  doc.getElementById("chname").textContent = CHNAME[theme];
-  doc.getElementById("inp").placeholder = PH[theme];
-  doc.getElementById("youare").textContent = "Signed in as " + myName;
+  const chn = doc.getElementById("chname"); if(chn) chn.textContent = CHNAME[theme];
+  const you = doc.getElementById("youare"); if(you) you.textContent = "Signed in as " + myName;
+  if(theme !== "imessage") doc.getElementById("inp").placeholder = PH[theme];
   // wallpaper + accent (same rules as the real app)
   const box = doc.getElementById("box");
   box.style.backgroundImage = ""; box.style.backgroundColor = "";
@@ -1636,7 +1635,7 @@ function drawPreview(){
       [["rep", ICON_REPLY], ["edt", ICON_EDIT], ["del", ICON_DEL]].forEach(([c, svg]) => { const b = E("button", c); b.innerHTML = svg; act.appendChild(b); });
       wrap.appendChild(act);
     }
-    col.appendChild(wrap); w.append(av, col); nodes.push(w);
+    col.appendChild(wrap); w.append(av, E("span", "avn", nm), col); nodes.push(w);   // avn = the name under the picture
   });
   box.replaceChildren(...nodes); box.scrollTop = box.scrollHeight;
 }
@@ -2876,6 +2875,8 @@ function setModal(on){ const m = $("gmod"); if(!m) return; clearTimeout(m._t); i
 </script>
 <style id="pv-upgrade-css">
 .stg-prevhead{flex-wrap:wrap}
+/* the top bar and the Split view tab sit above Settings (z-index), so hide them while it is open */
+html:has(#stg.open) #hdrwrap,html:has(#stg.open) #split-btn,html:has(#stg.open) .ib-hide{display:none !important}
 .stg-top{gap:8px}
 </style>
 <script id="pv-upgrade-js">
@@ -2886,18 +2887,36 @@ function setModal(on){ const m = $("gmod"); if(!m) return; clearTimeout(m._t); i
     return origPvHTML().replace("body{pointer-events:none;user-select:none}",
       "body{user-select:none} #sb,#hdr,#tray,.act,.quote{pointer-events:none} #box{pointer-events:auto;overflow-y:auto}");
   };
+  // the preview is a still copy of the real sidebar, top bar and composer, so it always matches the layout in use
+  const scrollHTML = pvHTML;
+  pvHTML = function(){
+    const base = scrollHTML(), cut = base.lastIndexOf("</head><body");
+    const attrs = el => [...el.attributes].map(a => " " + a.name + '="' + a.value.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '"').join("");
+    const snap = id => {
+      const e = document.getElementById(id); if(!e) return "";
+      const c = e.cloneNode(true);
+      c.querySelectorAll("script,iframe,video,audio").forEach(x => x.remove());
+      const b = c.querySelector("#box"); if(b) b.replaceChildren();
+      c.querySelectorAll("#chtabs button").forEach(t => t.classList.toggle("on", t.dataset.ch === "main"));   // Chat is the page on show
+      return c.outerHTML;
+    };
+    const body = document.body.cloneNode(false);
+    [...body.classList].forEach(c => { if(c.startsWith("in-") || c === "v6-home" || c === "v6-boot") body.classList.remove(c); });   // always show the chat page
+    body.classList.add("has-peers");
+    body.classList.toggle("ib", document.documentElement.dataset.lay === "lp");   // the chat-page look of the Los Purebreds layout (off while you are on Home)
+    return base.slice(0, cut).replace("<html>", "<html" + attrs(document.documentElement) + ">") + "</head>" +
+      body.outerHTML.replace("</body>", "") + snap("sb") + snap("main") + "</body></html>";
+  };
   const origDraw = drawPreview;
   drawPreview = function(){
     const doc = $("pvframe").contentDocument, b = doc && doc.getElementById("box");
     const had = !!(b && b.dataset.init === "1"), keep = had ? b.scrollTop : 0;
     origDraw();
     const b2 = doc && doc.getElementById("box"); if(!b2) return;
-    const msgs = [...b2.querySelectorAll(".msg")];
-    for(let r = 0; r < 2; r++) msgs.forEach(m => {
-      const c = m.cloneNode(true);
-      c.classList.remove("tap","lastmine"); c.querySelectorAll(".act").forEach(a => a.remove());
-      b2.insertBefore(c, msgs[0]);
-    });
+    const hw = doc.getElementById("hdrwrap"), side = doc.getElementById("sb");   // same rule as the real bar: beside the chats bar, not over it
+    if(hw && side){ const r = side.getBoundingClientRect(), w = doc.documentElement.clientWidth; if(r.width > 40 && r.width < w / 2 && r.height > r.width && r.left >= 0 && r.left < 60 && doc.defaultView.getComputedStyle(side).visibility !== "hidden") hw.style.setProperty("left", Math.round(r.right) + "px", "important"); else hw.style.removeProperty("left"); }
+    const h = doc.getElementById("hdr");   // the floating top bar is taller on a phone: start the chat below it
+    if(h){ b2.style.paddingTop = ""; const under = h.getBoundingClientRect().bottom - b2.getBoundingClientRect().top; if(under > 0) b2.style.paddingTop = under + 10 + "px"; }
     if(had) b2.scrollTop = keep; else { b2.scrollTop = b2.scrollHeight; b2.dataset.init = "1"; }
   };
 })();
@@ -5917,14 +5936,14 @@ body[data-theme="imessage"] #typing:not(:empty){background:var(--bar,rgba(28,28,
   const st = (k, v) => fr.style.setProperty(k, v, "important");
   function fit(){
     const W = wrap.clientWidth, H = wrap.clientHeight; if(!W || !H) return;
-    const phone = wrap.classList.contains("phone"), dw = phone ? 390 : 1100;
+    const phone = wrap.classList.contains("phone"), dw = phone ? 390 : Math.max(1100, Math.min(1600, window.innerWidth));   // as wide as your own window, so the top bar sits where it really does
     const s = Math.min(1, W / dw), left = Math.max(0, (W - dw * s) / 2);
     st("position", "absolute"); st("left", "0"); st("top", "0"); st("max-width", "none"); st("transition", "none");
     st("width", dw + "px"); st("height", (H / s) + "px");
     st("transform", "translateX(" + left + "px) scale(" + s + ")"); st("transform-origin", "0 0");
   }
   new ResizeObserver(fit).observe(wrap);
-  ["pvdesk", "pvphone"].forEach(id => $$(id).addEventListener("click", () => setTimeout(fit, 0)));
+  ["pvdesk", "pvphone"].forEach(id => $$(id).addEventListener("click", () => setTimeout(() => { fit(); if(typeof renderPreview === "function") renderPreview(); }, 0)));
   fit();
 })();
 </script>
@@ -29283,7 +29302,7 @@ html.cb #topbanner .ti-icon,html.cb #home .hm-mascot,html.cb .ib-dot,html.cb #tr
    Both are set from the slider in <script id="v7-glass-js"> (saved as pb_glass_op, 0-100, this device only).
    ====================================================================== */
 html[data-lay="lp"] body[data-theme="imessage"] :is(#hmore-menu,#onpop,#plusmenu,#emo-panel,#gif-panel,#emo-sug,.act,#dinvp,#replybar,#typing:not(:empty),.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard){
-  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 50%,rgba(255,255,255,.07) 100%),rgba(14,21,38,var(--gl-pop,.95))}
+  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.03) 50%,rgba(255,255,255,.07) 100%),color-mix(in srgb,var(--lp-s2) calc(var(--gl-pop,.95)*100%),transparent)}
 /* the More menu, the Online list and the message hover pill had a plain see-through background: chat text showed through them */
 html[data-lay="lp"] body[data-theme="imessage"] :is(#hmore-menu,#onpop,.act){background:var(--lg-fill) !important;color:#eef3ff;
   border:1px solid rgba(255,255,255,.16) !important;box-shadow:var(--lg-rim,inset 1px 1px 0 rgba(255,255,255,.1)),0 14px 36px rgba(0,0,0,.45) !important;
@@ -30184,21 +30203,30 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   /* keep the first visible page below the floating island */
   var raf = 0, ro = null, moMain = null, moBody = null;
   function island(){ var hp = B.getAttribute("data-hp"); return built && !B.classList.contains("hide-hdr") && hp !== "bottom" && hp !== "left" && hp !== "right"; }
+  /* the bar is centred in the room to the right of the chats bar, so a long row of tabs never covers it */
+  function beside(){
+    var w = $("hdrwrap"), sb = $("sb"); if(!w) return;
+    var x = 0;
+    if(sb){ var b = sb.getBoundingClientRect(); if(b.width > 40 && b.height > b.width && b.width < innerWidth / 2 && b.left >= 0 && b.left < 60 && getComputedStyle(sb).visibility !== "hidden") x = Math.round(b.right); }
+    if(x) w.style.setProperty("left", x + "px", "important"); else w.style.removeProperty("left");
+    if(sb && !sbSeen && window.ResizeObserver){ sbSeen = new ResizeObserver(sched); sbSeen.observe(sb); sb.addEventListener("transitionend", sched); }
+  }
   function space(){
-    if(!hdr) return; var r = hdr.getBoundingClientRect();
+    beside(); if(!hdr) return; var r = hdr.getBoundingClientRect();
     H.style.setProperty("--tb7-top", Math.max(0, Math.ceil(r.bottom + 8)) + "px");
     H.style.setProperty("--tb7-left", Math.max(0, Math.round(r.left)) + "px");   // the island is centred, so pop-ups hang from its left edge
   }
   function mark(){
     raf = 0; var main = $("main"); if(!main) return;
     main.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
-    if(!island()){ H.style.removeProperty("--tb7-top"); H.style.removeProperty("--tb7-left"); return; } space();
+    if(!island()){ H.style.removeProperty("--tb7-top"); H.style.removeProperty("--tb7-left"); var w = $("hdrwrap"); if(w) w.style.removeProperty("left"); return; } space();
     for(var i = 0; i < main.children.length; i++){
       var e = main.children[i]; if(e.id === "hdrwrap") continue;
       var cs = getComputedStyle(e); if(cs.display === "none" || cs.position === "fixed" || cs.position === "absolute") continue;
       e.classList.add("tb7-first"); break;
     }
   }
+  var sbSeen = null;
   function sched(){ if(!raf) raf = requestAnimationFrame(mark); }
   function watch(on){
     var main = $("main");
@@ -30212,6 +30240,7 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
       if(ro){ ro.disconnect(); ro = null; } window.removeEventListener("resize", sched);
       var m = $("main"); if(m) m.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
       H.style.removeProperty("--tb7-top"); H.style.removeProperty("--tb7-left");
+      var hw = $("hdrwrap"); if(hw) hw.style.removeProperty("left");
     }
   }
   function check(){ if(isLP()){ build(); watch(built); } else{ destroy(); watch(false); } }
@@ -30237,6 +30266,14 @@ html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_
 html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
 html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img{background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat fixed,#05070d !important}
+</style>
+<style id="lp-accent-settings-css">
+/* Los Purebreds layout: Settings follows the chosen accent colour instead of a fixed blue */
+html[data-lay="lp"] #stg.sx{--sx-blue:var(--lp-acc,#1f6feb)}
+html[data-lay="lp"] #stg.sx .sx-row.on{background:color-mix(in srgb,var(--lp-acc,#1f6feb) 30%,#0e0e10);color:#fff}
+html[data-lay="lp"] #stg.sx .v3seg button.on{background:var(--lp-acc,#1f6feb);color:var(--lp-on,#fff)}
+html[data-lay="lp"] #stg.sx .btn:not(.alt),html[data-lay="lp"] #stg.sx .sx-eye.on{background:var(--lp-acc,#1f6feb);color:var(--lp-on,#fff)}
+html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
 </style>
 </body>
 </html>
