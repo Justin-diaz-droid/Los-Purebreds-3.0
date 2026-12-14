@@ -1049,7 +1049,7 @@ function setCx(st, hex, dim){
 function okTc(c){ return /^#[0-9a-f]{6}$/i.test(c || "") ? c : ""; }
 function applyTc(st, tc){            // custom text color: overrides the theme's text + the text drawn over the wallpaper
   tc = okTc(tc); if(!tc) return;
-  st.setProperty("--text", tc); st.setProperty("--cx-text", tc);
+  st.setProperty("--text", tc); st.setProperty("--cx-text", tc); st.setProperty("--lp-tc", tc);
   st.setProperty("--cx-muted", "color-mix(in srgb," + tc + " 78%,transparent)");
 }
 /* ---------- big wallpapers (GIFs over ~1 MB) live in IndexedDB; localStorage only keeps a small marker ---------- */
@@ -1076,7 +1076,8 @@ function applyWall(){
   box.style.backgroundImage = ""; box.style.backgroundColor = "";
   $("wdim").value = load("wall_dim", "30"); $("wcol").value = load("wall_color", "#000000");
   const st = document.body.style;
-  ["--accent", "--me", "--on-accent", "--bar", "--bar-text", "--cx-text", "--cx-muted", "--text", "--g-bg"].forEach(v => st.removeProperty(v));
+  ["--accent", "--me", "--on-accent", "--bar", "--bar-text", "--cx-text", "--cx-muted", "--text", "--g-bg", "--lp-acc", "--lp-on", "--lp-wc", "--lp-wi", "--lp-dim", "--lp-tc"].forEach(v => st.removeProperty(v));
+  document.body.classList.remove("lp-wall-color", "lp-wall-img");
   if(k === "color"){
     setCx(st, load("wall_color", "#000000"), 0);
     const c = load("wall_color", "#000000");
@@ -1085,6 +1086,7 @@ function applyWall(){
     st.setProperty("--accent", a.color); st.setProperty("--on-accent", a.text);
     st.setProperty("--bar", a.color); st.setProperty("--bar-text", a.text);   // top bar, message bar, left bar
     st.setProperty("--me", a.color);
+    st.setProperty("--lp-acc", a.color); st.setProperty("--lp-on", a.text); st.setProperty("--lp-wc", c); document.body.classList.add("lp-wall-color");   // Los Purebreds layout
   }
   else if(k === "image"){
     const img = wallSrc();
@@ -1092,12 +1094,14 @@ function applyWall(){
       setCx(st, load("wall_img_col", "#000000"), dim);
       box.style.backgroundImage = `linear-gradient(rgba(0,0,0,${dim}),rgba(0,0,0,${dim})),url("${img}")`;
       box.style.backgroundSize = "cover"; box.style.backgroundPosition = "center";
+      st.setProperty("--lp-wi", "url(\"" + img + "\")"); st.setProperty("--lp-dim", String(dim)); document.body.classList.add("lp-wall-img");   // Los Purebreds layout
       const ic = load("wall_img_col", "");
       if(/^#[0-9a-f]{6}$/i.test(ic)){
         const a = accentFrom(ic);
         st.setProperty("--accent", a.color); st.setProperty("--on-accent", a.text);
         st.setProperty("--bar", a.color); st.setProperty("--bar-text", a.text);
         st.setProperty("--me", a.color);
+        st.setProperty("--lp-acc", a.color); st.setProperty("--lp-on", a.text);   // Los Purebreds layout
       } else dominantColor(img, c => { if(c){ save("wall_img_col", c); applyWall(); } });   // older saved wallpapers
     }
   }
@@ -28330,18 +28334,18 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
 </script>
 <style id="m3-css">
 /* ===== Material 3 Expressive-style skin, blue + black (Los Purebreds layout) ===== */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--bg:#05070d !important;--side:#0a0e19 !important;--row:#141b2d !important;--input:#141b2d !important;--line:#1c2438 !important;--text:#e4e9f7 !important;--muted:#9aa6c4 !important;--accent:#a8c7ff !important;--me:#a8c7ff !important;--peer:#18213a !important;--bar:#0a0e19 !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--bg:#05070d !important;--side:#0a0e19 !important;--row:#141b2d !important;--input:#141b2d !important;--line:#1c2438 !important;--text:var(--lp-tc,#e4e9f7) !important;--muted:#9aa6c4 !important;--accent:var(--lp-acc,#a8c7ff) !important;--me:var(--lp-acc,#a8c7ff) !important;--peer:#18213a !important;--bar:#0a0e19 !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-deco{display:none}
 /* top bar: pill indicators */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:#0a0e19 !important;border:0 !important;padding-top:6px;padding-bottom:6px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button{border-radius:999px !important;border:0 !important;transition:background .2s,border-radius .3s cubic-bezier(.3,1.6,.5,1)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:hover{background:#18213a !important;border-radius:18px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:#a8c7ff !important;color:#06285f !important;border-radius:20px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on *{color:#06285f !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on *{color:var(--lp-on,#06285f) !important}
 /* home */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-top{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:0 0 36px 36px;font-weight:700}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:#a8c7ff !important;color:#06285f !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-grid{max-width:780px;gap:14px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it{width:240px;flex-direction:row;gap:14px;padding:14px;text-align:left;font-size:17px;font-weight:700;background:#141b2d;border-radius:44px;transition:border-radius .35s cubic-bezier(.3,1.6,.5,1),background .2s,transform .2s}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:focus-visible{background:#1f3f7a;border-radius:22px;transform:scale(1.03)}
@@ -28355,20 +28359,20 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row:hover{background:#141b2d}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row.active{background:#1f3f7a}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av{width:52px;height:52px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:#a8c7ff;color:#06285f;border-radius:20px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:var(--lp-acc,#a8c7ff);color:var(--lp-on,#06285f);border-radius:20px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-t b{font-size:17px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-sec button{width:36px;height:36px;border-radius:14px;background:#1f3f7a;font-size:22px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:#a8c7ff}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:var(--lp-acc,#a8c7ff)}
 /* chat */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg:not(.sys) .bubble{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:26px 26px 26px 8px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble{background:#a8c7ff !important;color:#06285f !important;border-radius:26px 26px 8px 26px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble:not([style*="--bub"]){background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:26px 26px 8px 26px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg .av{border-radius:16px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:#141b2d !important;border:0 !important;border-radius:28px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:#141b2d !important;border:0 !important;border-radius:999px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:#a8c7ff !important;color:#06285f !important;border:0 !important;border-radius:16px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border:0 !important;border-radius:16px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:#a8c7ff !important;box-shadow:none !important;border-radius:20px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]),html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]) *{color:#06285f !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lp-acc,#a8c7ff) !important;box-shadow:none !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]),html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]) *{color:var(--lp-on,#06285f) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inp{border:0 !important;background:transparent !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{font-size:19px !important;padding-left:8px !important;padding-right:8px !important;white-space:nowrap}
 html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
@@ -28910,7 +28914,7 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #plusmenu button:hover{background:rgba(255,255,255,.12)}
 /* chat bubbles */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg:not(.sys) .bubble{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.13) !important;box-shadow:var(--lg-rim),0 6px 16px rgba(0,0,0,.26) !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:#06285f !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(120,160,240,.35),0 8px 20px rgba(110,150,240,.30) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(120,160,240,.35),0 8px 20px rgba(110,150,240,.30) !important}
 /* home tiles + inbox */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim),0 8px 22px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:focus-visible{background:linear-gradient(150deg,rgba(255,255,255,.26),rgba(255,255,255,.06)),rgba(48,96,180,.58) !important}
@@ -28923,7 +28927,7 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray{background:transparent !important;border:0 !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:none !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16) !important;box-shadow:var(--lg-rim),var(--lg-drop) !important;color:#fff;-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill input::placeholder{color:rgba(228,233,247,.55)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:#06285f !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px rgba(110,150,240,.35)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px rgba(110,150,240,.35)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray #cam-btn{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16);box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray label.plus{background:linear-gradient(160deg,#ffffff,#dfe7f2) !important;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray :is(#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:rgba(255,255,255,.14) !important}
@@ -28962,7 +28966,7 @@ html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble{filter:none !important;color:transparent !important;-webkit-text-fill-color:transparent !important;text-shadow:0 0 11px rgba(228,233,247,.9) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .spbox>.bubble{text-shadow:0 0 11px rgba(6,40,95,.9) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble>*{filter:blur(9px);color:rgba(150,165,200,.9) !important;-webkit-text-fill-color:currentColor !important;text-shadow:none !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .sptag{color:#06285f;text-shadow:0 0 5px #fff,0 0 5px #fff}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .sptag{color:var(--lp-on,#06285f);text-shadow:0 0 5px #fff,0 0 5px #fff}
 </style>
 <style id="alive-css">
 /* ---------- small "alive" animations. Icons only (never the buttons' own transforms); off with reduced motion, idle loops off in Chromebook mode ---------- */
@@ -29759,6 +29763,24 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   window.__pbVm = { open: () => go("emu"), close: () => go("games") };
 })();
 </script>
+<style id="lp-theme-css">
+/* Settings > wallpaper colour / image and accent / text / bubble colour now show in the Los Purebreds layout (it used to force fixed blue colours) */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
+</style>
 <style id="ptmusic-apple-css">
 /* PureTube Music, Apple Music style: Listen Now title, square art with soft shadows, a Top pick banner, a segmented side panel,
    a blurred-artwork Now Playing screen and a translucent control bar. Pink-red accent. */
@@ -29905,7 +29927,7 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
 :root{--tb7-ez:cubic-bezier(.22,1,.36,1)}
 html:not([data-lay="lp"]) :is(#tb7-mid,#tb7-back,.tb7-b){display:none !important}
 
-html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{--tb7-hi:color-mix(in srgb,var(--accent,#0a84ff) 35%,#fff);--tb7-ink:#0a1430;--tb7-h:56px;
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{--tb7-hi:var(--lp-acc,#a8c7ff);--tb7-ink:var(--lp-on,#0a1430);--tb7-h:56px;
   display:grid !important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;gap:0 !important;
   padding:14px 24px 12px !important;margin:0 !important;border-radius:0 !important;background:transparent !important;border:0 !important;box-shadow:none !important;outline:0 !important;
   -webkit-backdrop-filter:none !important;backdrop-filter:none !important;max-width:none}
