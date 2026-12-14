@@ -1106,6 +1106,9 @@ function applyWall(){
     }
   }
   applyTc(st, load("chat_tc", ""));
+  // things appended straight to <html> (Split view button / menu / pane) don't sit under <body>, so give <html> the same accent
+  const rs = document.documentElement.style;
+  ["--accent", "--on-accent", "--lp-acc", "--lp-on"].forEach(v => { const x = st.getPropertyValue(v); if(x) rs.setProperty(v, x); else rs.removeProperty(v); });
 }
 
 /* ---------- hide / show bars ---------- */
@@ -2800,13 +2803,13 @@ function styleBubble(bub, c){ applyBubbleStyle(bub, bstyle[c], document.body.dat
 function applyBubbleStyle(bub, s, theme){
   bub.style.backgroundColor = ""; bub.style.backgroundImage = ""; bub.style.color = "";
   bub.style.textShadow = ""; bub.style.padding = ""; bub.style.borderRadius = "";
-  bub.style.removeProperty("--bub"); delete bub.dataset.img;
+  bub.style.removeProperty("--bub"); bub.style.removeProperty("--bub-on"); bub.style.removeProperty("--bub-img"); delete bub.dataset.img;
   if(!s || (!s.bc && !s.bi)) return;
   if(s.bi){
     bub.dataset.img = "1";   // image bubbles have no tail
-    bub.style.backgroundImage = 'url("' + s.bi + '")'; bub.style.backgroundSize = "cover"; bub.style.backgroundPosition = "center";
+    bub.style.backgroundImage = 'url("' + s.bi + '")'; bub.style.backgroundSize = "cover"; bub.style.backgroundPosition = "center"; bub.style.setProperty("--bub-img", 'url("' + s.bi + '")');
     bub.style.color = "#fff"; bub.style.textShadow = "0 1px 3px rgba(0,0,0,.9)";
-  } else { bub.style.backgroundColor = s.bc; bub.style.setProperty("--bub", s.bc); bub.style.color = textOn(s.bc); }
+  } else { bub.style.backgroundColor = s.bc; bub.style.setProperty("--bub", s.bc); bub.style.color = textOn(s.bc); bub.style.setProperty("--bub-on", textOn(s.bc)); }
 }
 function restyleAll(){
   document.querySelectorAll(".msg[data-uid]").forEach(w => { const b = w.querySelector("[data-bubble]"); if(b) styleBubble(b, w.dataset.uid); });
@@ -8847,10 +8850,10 @@ body.in-gal #men-sug{display:none !important}
     try{
       ac=ac||new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==="suspended") ac.resume();
       const t=ac.currentTime;
-      [[880,0],[1318,.13]].forEach(([f,d])=>{
+      [[587,0],[784,.12]].forEach(([f,d])=>{
         const o=ac.createOscillator(), g=ac.createGain(); o.type="sine"; o.frequency.value=f;
-        g.gain.setValueAtTime(.0001,t+d); g.gain.exponentialRampToValueAtTime(.18,t+d+.02); g.gain.exponentialRampToValueAtTime(.0001,t+d+.15);
-        o.connect(g); g.connect(ac.destination); o.start(t+d); o.stop(t+d+.17);
+        g.gain.setValueAtTime(.0001,t+d); g.gain.exponentialRampToValueAtTime(.09,t+d+.025); g.gain.exponentialRampToValueAtTime(.0001,t+d+.3);
+        o.connect(g); g.connect(ac.destination); o.start(t+d); o.stop(t+d+.32);
       });
     }catch(e){}
   }
@@ -11808,10 +11811,10 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
     try{
       var A = window.AudioContext || window.webkitAudioContext; if(!A) return;
       var c = new A(), o = c.createOscillator(), g = c.createGain();
-      o.type = "sine"; o.frequency.value = 880; g.gain.value = 0.06;
+      o.type = "sine"; o.frequency.value = 587; g.gain.value = 0.045;
       o.connect(g); g.connect(c.destination); o.start();
-      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.25);
-      o.stop(c.currentTime + 0.27); setTimeout(function(){ try{ c.close(); }catch(e){} }, 400);
+      g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.35);
+      o.stop(c.currentTime + 0.37); setTimeout(function(){ try{ c.close(); }catch(e){} }, 400);
     }catch(e){}
   }
   function chOf(l){ return l.ch || ""; }
@@ -20631,7 +20634,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
   /* start-up sound: our own warm, airy chord swell (about 1.4 s), made with Web Audio. Muted along with the 🔊 button. */
   function pureChime(c){
     const t0 = c.currentTime + .02, out = c.createGain(); out.gain.value = .2; out.connect(c.destination);
-    const echo = c.createDelay(.5), back = c.createGain(), soft = c.createBiquadFilter(); echo.delayTime.value = .13; back.gain.value = .3; soft.type = "lowpass"; soft.frequency.value = 2600;
+    const echo = c.createDelay(.5), back = c.createGain(), soft = c.createBiquadFilter(); echo.delayTime.value = .13; back.gain.value = .3; soft.type = "lowpass"; soft.frequency.value = 1500;
     out.connect(echo); echo.connect(soft); soft.connect(back); back.connect(echo); back.connect(c.destination);
     const side = x => { if(!c.createStereoPanner) return out; const n = c.createStereoPanner(); n.pan.value = x; n.connect(out); return n; };
     const left = side(-.55), right = side(.55);
@@ -20643,14 +20646,13 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
     });
     /* warm F chord underneath */
     [[130.81, .3], [174.61, .5], [220, .26], [261.63, .2], [349.23, .34], [440, .3], [523.25, .55]].forEach(([f, v], i) => tone(f, v, i * .006, 1.4, .1));
-    /* glassy overtones that fade first */
-    [[1046.5, .09, .6], [1760, .035, .45], [2093, .05, .55], [4186, .012, .3]].forEach(([f, v, len]) => tone(f, v, .02, len, .05));
-    tone(2093, .012, .6, .5, .12); tone(1568, .014, 1.0, .42, .09);
+    /* a faint overtone that fades first */
+    [[1046.5, .03, .5]].forEach(([f, v, len]) => tone(f, v, .02, len, .05));
     /* soft breath of air at the start */
     const air = c.createBuffer(1, Math.floor(c.sampleRate * .45), c.sampleRate), d = air.getChannelData(0); for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = c.createBufferSource(), band = c.createBiquadFilter(), g = c.createGain(); n.buffer = air; band.type = "bandpass"; band.Q.value = 1.1;
     band.frequency.setValueAtTime(450, t0); band.frequency.exponentialRampToValueAtTime(1500, t0 + .3);
-    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.3, t0 + .09); g.gain.exponentialRampToValueAtTime(.0001, t0 + .43);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.1, t0 + .09); g.gain.exponentialRampToValueAtTime(.0001, t0 + .43);
     n.connect(band); band.connect(g); g.connect(out); n.start(t0);
   }
   window.__pureChime = pureChime;
@@ -28334,41 +28336,41 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
 </script>
 <style id="m3-css">
 /* ===== Material 3 Expressive-style skin, blue + black (Los Purebreds layout) ===== */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--bg:#05070d !important;--side:#0a0e19 !important;--row:#141b2d !important;--input:#141b2d !important;--line:#1c2438 !important;--text:var(--lp-tc,#e4e9f7) !important;--muted:#9aa6c4 !important;--accent:var(--lp-acc,#a8c7ff) !important;--me:var(--lp-acc,#a8c7ff) !important;--peer:#18213a !important;--bar:#0a0e19 !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--lp-s1:color-mix(in srgb,var(--lp-acc,#a8c7ff) 8%,#050508);--lp-s2:color-mix(in srgb,var(--lp-acc,#a8c7ff) 14%,#050508);--lp-s3:color-mix(in srgb,var(--lp-acc,#a8c7ff) 18%,#050508);--lp-s4:color-mix(in srgb,var(--lp-acc,#a8c7ff) 42%,#050508);--bg:#05070d !important;--side:var(--lp-s1) !important;--row:var(--lp-s2) !important;--input:var(--lp-s2) !important;--line:color-mix(in srgb,var(--lp-acc,#a8c7ff) 14%,#0a0a10) !important;--text:var(--lp-tc,#e4e9f7) !important;--muted:color-mix(in srgb,var(--lp-acc,#a8c7ff) 22%,#9a9aa2) !important;--accent:var(--lp-acc,#a8c7ff) !important;--me:var(--lp-acc,#a8c7ff) !important;--peer:var(--lp-s3) !important;--bar:var(--lp-s1) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-deco{display:none}
 /* top bar: pill indicators */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:#0a0e19 !important;border:0 !important;padding-top:6px;padding-bottom:6px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:var(--lp-s1) !important;border:0 !important;padding-top:6px;padding-bottom:6px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button{border-radius:999px !important;border:0 !important;transition:background .2s,border-radius .3s cubic-bezier(.3,1.6,.5,1)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:hover{background:#18213a !important;border-radius:18px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:hover{background:var(--lp-s3) !important;border-radius:18px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:20px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on *{color:var(--lp-on,#06285f) !important}
 /* home */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-top{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:0 0 36px 36px;font-weight:700}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-top{background:var(--lp-s3) !important;color:#e4e9f7 !important;border:0 !important;border-radius:0 0 36px 36px;font-weight:700}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-grid{max-width:780px;gap:14px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it{width:240px;flex-direction:row;gap:14px;padding:14px;text-align:left;font-size:17px;font-weight:700;background:#141b2d;border-radius:44px;transition:border-radius .35s cubic-bezier(.3,1.6,.5,1),background .2s,transform .2s}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:focus-visible{background:#1f3f7a;border-radius:22px;transform:scale(1.03)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it{width:240px;flex-direction:row;gap:14px;padding:14px;text-align:left;font-size:17px;font-weight:700;background:var(--lp-s2);border-radius:44px;transition:border-radius .35s cubic-bezier(.3,1.6,.5,1),background .2s,transform .2s}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:focus-visible{background:var(--lp-s4);border-radius:22px;transform:scale(1.03)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-ic{box-shadow:none !important;background-color:transparent !important;border:0 !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-ic{width:60px;height:60px;flex:none}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-cell{width:240px}
 /* sidebar */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #sb{background:#0a0e19 !important;border:0 !important;border-radius:0 28px 28px 0}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-search input{border:0 !important;background:#18213a !important;height:52px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #sb{background:var(--lp-s1) !important;border:0 !important;border-radius:0 28px 28px 0}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-search input{border:0 !important;background:var(--lp-s3) !important;height:52px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row{margin:3px 10px;width:calc(100% - 20px);padding:10px;border:0 !important;border-radius:28px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row:hover{background:#141b2d}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row.active{background:#1f3f7a}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row:hover{background:var(--lp-s2)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row.active{background:var(--lp-s4)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av{width:52px;height:52px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:var(--lp-acc,#a8c7ff);color:var(--lp-on,#06285f);border-radius:20px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-t b{font-size:17px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-sec button{width:36px;height:36px;border-radius:14px;background:#1f3f7a;font-size:22px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-sec button{width:36px;height:36px;border-radius:14px;background:var(--lp-s4);font-size:22px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:var(--lp-acc,#a8c7ff)}
 /* chat */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg:not(.sys) .bubble{background:#18213a !important;color:#e4e9f7 !important;border:0 !important;border-radius:26px 26px 26px 8px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg:not(.sys) .bubble{background:var(--lp-s3) !important;color:#e4e9f7 !important;border:0 !important;border-radius:26px 26px 26px 8px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble:not([style*="--bub"]){background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:26px 26px 8px 26px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg .av{border-radius:16px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:#141b2d !important;border:0 !important;border-radius:28px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:#141b2d !important;border:0 !important;border-radius:999px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:var(--lp-s2) !important;border:0 !important;border-radius:28px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:var(--lp-s2) !important;border:0 !important;border-radius:999px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border:0 !important;border-radius:16px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lp-acc,#a8c7ff) !important;box-shadow:none !important;border-radius:20px !important}
@@ -28598,7 +28600,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #split-pane .sp-col{min-height:0}
 #split-pane .sp-tools{display:flex;gap:4px;align-items:center}
 #split-pane .sp-mv{border:0;border-radius:8px;min-width:30px;padding:4px 0;background:#2a2f40;color:#fff;font:inherit;cursor:pointer}
-#split-pane .sp-mv.on{background:#1f6feb}
+#split-pane .sp-mv.on{background:var(--accent,#1f6feb);color:var(--on-accent,#fff)}
 #split-pane .sp-mv:disabled{opacity:.35;cursor:default}
 #split-pane .sp-x{margin-left:6px}
 #split-menu{position:fixed;right:34px;top:50%;transform:translateY(-50%);z-index:901;display:flex;flex-direction:column;gap:4px;min-width:170px;padding:8px;border-radius:14px;background:#1c1c20;border:1px solid #34343a;box-shadow:0 16px 40px #000a;color:#f2f2f4;font:600 13px/1.2 Inter,system-ui,sans-serif}
@@ -28608,7 +28610,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #split-menu button:hover,#split-menu button:focus-visible{background:#2a2f40}
 #split-menu button:disabled{opacity:.35;cursor:default;background:none}
 #split-pane .sp-div{flex:none;width:8px;cursor:col-resize;background:#2a2f40;touch-action:none}
-#split-pane .sp-div:hover,#split-pane .sp-div:focus-visible,html.sp-drag #split-pane .sp-div{background:#5865f2}
+#split-pane .sp-div:hover,#split-pane .sp-div:focus-visible,html.sp-drag #split-pane .sp-div{background:var(--accent,#5865f2)}
 #split-pane .sp-col{flex:1;min-width:0;display:flex;flex-direction:column}
 #split-pane .sp-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px 4px 12px;color:#cfd5ea;font:700 12px/1.2 Inter,system-ui,sans-serif}
 #split-pane .sp-x{border:0;border-radius:8px;padding:4px 10px;background:#2a2f40;color:#fff;font:inherit;cursor:pointer}
@@ -28885,13 +28887,13 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
 <style id="v5-glass-css">
 /* v5 liquid glass on top of the Material 3 skin: frosted, fairly opaque navy glass with a lit rim; the pale-blue accents stay */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){
-  --side:rgba(16,23,40,.74) !important; --row:rgba(168,199,255,.10) !important; --input:rgba(168,199,255,.08) !important;
+  --side:color-mix(in srgb,var(--lp-s1) 74%,transparent) !important; --row:color-mix(in srgb,var(--lp-acc,#a8c7ff) 10%,transparent) !important; --input:color-mix(in srgb,var(--lp-acc,#a8c7ff) 8%,transparent) !important;
   --line:rgba(255,255,255,.12) !important; --peer:rgba(255,255,255,.10) !important; --bar:transparent !important;
-  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.09) 100%),rgba(20,29,52,.66);
-  --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 rgba(170,210,255,.20),inset 0 0 26px rgba(255,255,255,.045);
+  --lg-fill:linear-gradient(150deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.09) 100%),color-mix(in srgb,var(--lp-s2) 66%,transparent);
+  --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#a8c7ff) 20%,transparent),inset 0 0 26px rgba(255,255,255,.045);
   --lg-drop:0 12px 32px rgba(0,0,0,.40),0 2px 6px rgba(0,0,0,.25);
   --lg-blur:blur(22px) saturate(1.55);
-  --lg-pale:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,0) 46%),linear-gradient(160deg,rgba(184,211,255,.96),rgba(140,178,246,.90));
+  --lg-pale:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,0) 46%),linear-gradient(160deg,color-mix(in srgb,var(--lp-acc,#b8d3ff) 96%,transparent),color-mix(in srgb,var(--lp-acc,#b8d3ff) 82%,#000));
 }
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
 html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
@@ -28905,7 +28907,7 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #hdr{border:1px solid rgba(255,255,255,.13) !important;margin:10px 12px 0;border-radius:24px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #replybar{background:var(--lg-fill) !important;margin:0 12px;border-radius:18px;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #chtabs{background:rgba(255,255,255,.07) !important;box-shadow:var(--lg-rim);border:1px solid rgba(255,255,255,.10)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.7),0 4px 12px rgba(120,160,240,.3) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.7),0 4px 12px color-mix(in srgb,var(--lp-acc,#78a0f0) 30%,transparent) !important}
 /* menus, panels, cards, dialogs */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#plusmenu,#emo-panel,#gif-panel,#emo-sug,.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard){
   background:var(--lg-fill) !important;color:#e4e9f7;border:1px solid rgba(255,255,255,.15) !important;
@@ -28914,26 +28916,26 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #plusmenu button:hover{background:rgba(255,255,255,.12)}
 /* chat bubbles */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg:not(.sys) .bubble{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.13) !important;box-shadow:var(--lg-rim),0 6px 16px rgba(0,0,0,.26) !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 rgba(120,160,240,.35),0 8px 20px rgba(110,150,240,.30) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#78a0f0) 35%,transparent),0 8px 20px color-mix(in srgb,var(--lp-acc,#6e96f0) 30%,transparent) !important}
 /* home tiles + inbox */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim),0 8px 22px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:focus-visible{background:linear-gradient(150deg,rgba(255,255,255,.26),rgba(255,255,255,.06)),rgba(48,96,180,.58) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:focus-visible{background:linear-gradient(150deg,rgba(255,255,255,.26),rgba(255,255,255,.06)),color-mix(in srgb,var(--lp-acc,#3060b4) 58%,transparent) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-top{background:var(--lg-fill) !important;box-shadow:var(--lg-rim);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-banner{background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 10px 28px rgba(110,150,240,.32)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-banner{background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 10px 28px color-mix(in srgb,var(--lp-acc,#6e96f0) 32%,transparent)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-search input{background:rgba(255,255,255,.08) !important;border:1px solid rgba(255,255,255,.12) !important;box-shadow:var(--lg-rim)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-row:hover{background:rgba(255,255,255,.08)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-row.active{background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.05)),rgba(48,96,180,.55);box-shadow:var(--lg-rim)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #inbox .ib-row.active{background:linear-gradient(150deg,rgba(255,255,255,.22),rgba(255,255,255,.05)),color-mix(in srgb,var(--lp-acc,#3060b4) 55%,transparent);box-shadow:var(--lg-rim)}
 /* message bar: floating glass pill + glass camera */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray{background:transparent !important;border:0 !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;box-shadow:none !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16) !important;box-shadow:var(--lg-rim),var(--lg-drop) !important;color:#fff;-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill input::placeholder{color:rgba(228,233,247,.55)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px rgba(110,150,240,.35)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px color-mix(in srgb,var(--lp-acc,#6e96f0) 35%,transparent)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray #cam-btn{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16);box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray label.plus{background:linear-gradient(160deg,#ffffff,#dfe7f2) !important;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray :is(#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:rgba(255,255,255,.14) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 /* softer glass: faint outlines, no box around the tabs, rounded chat sidebar */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){--lg-rim:inset 1px 1px 0 rgba(255,255,255,.07),inset -1px -1px 0 rgba(170,210,255,.04),inset 0 0 26px rgba(255,255,255,.03);--line:rgba(255,255,255,.05) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){--lg-rim:inset 1px 1px 0 rgba(255,255,255,.07),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#a8c7ff) 4%,transparent),inset 0 0 26px rgba(255,255,255,.03);--line:rgba(255,255,255,.05) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) :is(#sb,#hdr,#replybar,#plusmenu,#emo-panel,#gif-panel,#emo-sug,.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard),html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #box .msg:not(.sys) .bubble,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #tray#tray :is(.pill,#cam-btn,#sendbtn),html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #home .hm-it,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #inbox .ib-search input{border-color:rgba(255,255,255,.04) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #chtabs#chtabs{background:transparent !important;border:0 !important;box-shadow:none !important;outline:0 !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #sb#sb{border-radius:28px !important}
@@ -28945,7 +28947,7 @@ html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_
 html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important}
 html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#main,#home,#hdrwrap,#box,#tray,#games){background:transparent !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h){--lg-fill:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 46%,rgba(255,255,255,.05) 100%),rgba(20,29,52,var(--gl-main,.54));--side:rgba(16,23,40,.97) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h){--lg-fill:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 46%,rgba(255,255,255,.05) 100%),color-mix(in srgb,var(--lp-s2) calc(var(--gl-main,.54)*100%),transparent);--side:color-mix(in srgb,var(--lp-s1) 97%,transparent) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#sb,#hdr,#tray .pill,#cam-btn){-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #sb{margin:10px 0 10px 10px !important;border-left:1px solid rgba(255,255,255,.04) !important}
 /* top tabs keep their size on hover: the dock zoom made them overlap and get cut off by the tab strip */
@@ -28953,15 +28955,15 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #chtabs#chtabs{gap:4px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #chtabs#chtabs button:is(.on,.active,[aria-selected="true"]){box-shadow:inset 1px 1px 0 rgba(255,255,255,.25) !important}
 @media (prefers-reduced-transparency:reduce){
-  html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){--lg-blur:none !important;--lg-fill:linear-gradient(150deg,#26324f,#1a233a) !important}
+  html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){--lg-blur:none !important;--lg-fill:linear-gradient(150deg,var(--lp-s4),var(--lp-s3)) !important}
 }
 /* custom tab headers on a custom wallpaper: readable text (data-tone is set from the wallpaper's brightness) */
 html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-title,.ct-who,.ct-subs button,#ct-set){color:#0b1220 !important;background:rgba(255,255,255,.82) !important;border-color:rgba(0,0,0,.16) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) .ct-who{padding:5px 11px;border-radius:999px}
-html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:#fff !important;background:#1d4fbf !important;text-shadow:none !important;opacity:1 !important}
+html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:#fff !important;background:color-mix(in srgb,var(--lp-acc,#1d4fbf) 65%,#000) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-title,.ct-who,.ct-subs button,#ct-set){color:#fff !important;background:rgba(12,18,34,.72) !important;border-color:rgba(255,255,255,.18) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) .ct-who{padding:5px 11px;border-radius:999px}
-html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:#06285f !important;background:#a8c7ff !important;text-shadow:none !important;opacity:1 !important}
+html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:var(--lp-on,#06285f) !important;background:var(--lp-acc,#a8c7ff) !important;text-shadow:none !important;opacity:1 !important}
 /* spoilers keep the Los Purebreds bubble: only what's inside is blurred */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble{filter:none !important;color:transparent !important;-webkit-text-fill-color:transparent !important;text-shadow:0 0 11px rgba(228,233,247,.9) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .spbox>.bubble{text-shadow:0 0 11px rgba(6,40,95,.9) !important}
@@ -29060,12 +29062,12 @@ html #tray-hwrap #tray-handle{all:unset;box-sizing:border-box;position:absolute;
 #tray-handle svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:rotate .45s var(--v6-spring)}
 #tray-handle .th-l{max-width:0;opacity:0;overflow:hidden;transition:max-width .4s var(--v6-ez),opacity .25s}
 html #tray-hwrap:hover #tray-handle,html #tray-hwrap #tray-handle:focus-visible{opacity:1;background:rgba(30,44,78,.78)}
-html #tray-hwrap #tray-handle:focus-visible{outline:2px solid #a8c7ff;outline-offset:2px}
+html #tray-hwrap #tray-handle:focus-visible{outline:2px solid var(--lp-acc,#a8c7ff);outline-offset:2px}
 html #tray-hwrap #tray-handle:hover{scale:1.06}
 html #tray-hwrap #tray-handle:active{scale:.94}
 /* bar hidden: the handle becomes a visible "Message bar" pill near the bottom edge */
 html body.hide-tray #tray-hwrap #tray-handle{bottom:calc(14px + env(safe-area-inset-bottom,0px));height:34px;padding:0 16px 0 12px;gap:6px;opacity:1;
-  background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),rgba(20,29,52,.7);border-color:rgba(255,255,255,.2)}
+  background:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.04)),color-mix(in srgb,var(--lp-s2) 70%,transparent);border-color:rgba(255,255,255,.2)}
 body.hide-tray #tray-handle svg{rotate:180deg}
 body.hide-tray #tray-handle .th-l{max-width:150px;opacity:1}
 
@@ -29291,7 +29293,7 @@ html[data-lay="lp"] body[data-theme="imessage"] #box .msg.peer:not(.sys) .bubble
 #stg .gl-prev{position:relative;margin:6px 0 2px;padding:18px 16px;border-radius:16px;overflow:hidden;color:#eef3ff;font-size:14px;line-height:1.4;
   background:radial-gradient(90% 120% at 10% 0%,#3a6cd8 0,transparent 60%),radial-gradient(80% 120% at 100% 100%,#8a5cf0 0,transparent 60%),linear-gradient(135deg,#13203f,#0b1226)}
 #stg .gl-prev .gl-c{position:relative;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.16);box-shadow:inset 1px 1px 0 rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.3);
-  background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),rgba(20,29,52,var(--gl-main,.54));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),color-mix(in srgb,var(--lp-s2) calc(var(--gl-main,.54)*100%),transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 #stg .gl-sl{display:flex;align-items:center;gap:10px;width:100%;min-width:220px}
 #stg .gl-sl input[type=range]{flex:1;min-width:0;accent-color:var(--accent,#a8c7ff)}
 #stg .gl-sl .gl-e{font-size:12px;opacity:.7;white-space:nowrap}
@@ -29364,11 +29366,11 @@ html[data-lay="lp"] body[data-theme="imessage"] #box .msg.peer:not(.sys) .bubble
     if(!soundOn()) return;
     try{
       if(!ac){ var A = W.AudioContext || W.webkitAudioContext; if(!A) return; ac = new A(); out = ac.createGain();
-        /* Apple-style polish: roll off the harsh highs and add a short, soft room echo so every sound has a little air around it */
-        var lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 7500; lp.Q.value = .4;
+        /* tvOS-style softness: highs rolled off hard (nothing shrill), plus a very short, quiet room echo */
+        var lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2600; lp.Q.value = .3;
         var dl = ac.createDelay(.5); dl.delayTime.value = .085; var fb = ac.createGain(); fb.gain.value = .3;
-        var wl = ac.createBiquadFilter(); wl.type = "lowpass"; wl.frequency.value = 3200;
-        var wet = ac.createGain(); wet.gain.value = .26;
+        var wl = ac.createBiquadFilter(); wl.type = "lowpass"; wl.frequency.value = 1800;
+        var wet = ac.createGain(); wet.gain.value = .16;
         out.connect(lp); lp.connect(ac.destination);
         out.connect(dl); dl.connect(wl); wl.connect(fb); fb.connect(dl); wl.connect(wet); wet.connect(ac.destination); }
       if(ac.state === "suspended") ac.resume();
@@ -29376,32 +29378,32 @@ html[data-lay="lp"] body[data-theme="imessage"] #box .msg.peer:not(.sys) .bubble
   }
   /* one note: [start Hz, end Hz, delay s, length s, loudness, wave]. wave "bell" = a soft, glassy tone with two quiet overtones */
   function note(n){
-    var t = ac.currentTime + n[2], len = n[3], bell = n[5] === "bell", atk = Math.min(.012, len * .25);
+    var t = ac.currentTime + n[2], len = n[3], bell = n[5] === "bell", atk = Math.min(.02, len * .3);
     var g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(n[4], t + atk); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
     g.connect(out);
-    [[1, 1, "sine"], bell ? [2, .22, "sine"] : null, bell ? [3.01, .07, "sine"] : null].forEach(function(p){
+    [[1, 1, "sine"], bell ? [2, .1, "sine"] : null].forEach(function(p){
       if(!p) return;
       var o = ac.createOscillator(), pg = ac.createGain(); o.type = bell ? p[2] : (n[5] || "sine"); pg.gain.value = p[1];
       o.frequency.setValueAtTime(n[0] * p[0], t); if(n[1] !== n[0]) o.frequency.exponentialRampToValueAtTime(n[1] * p[0], t + len);
       o.connect(pg); pg.connect(g); o.start(t); o.stop(t + len + .03);
     });
   }
-  var SOUNDS = {
-    tap:   [[1100,760,0,.05,.09]],
-    tab:   [[1319,1319,0,.14,.08,"bell"]],
-    open:  [[784,784,0,.16,.08,"bell"],[1175,1175,.06,.24,.08,"bell"]],
-    close: [[1175,1175,0,.12,.07,"bell"],[784,784,.06,.2,.07,"bell"]],
-    on:    [[988,988,0,.1,.08,"bell"],[1319,1319,.07,.2,.09,"bell"]],
-    off:   [[1319,1319,0,.1,.07,"bell"],[988,988,.07,.2,.07,"bell"]],
-    send:  [[420,1250,0,.17,.1],[1568,1568,.09,.22,.05,"bell"]],
-    recv:  [[1568,1568,0,.38,.09,"bell"],[2093,2093,.13,.55,.08,"bell"]],
-    pop:   [[620,1300,0,.09,.12]],
-    win:   [[1047,1047,0,.45,.06,"bell"],[1319,1319,.08,.45,.06,"bell"],[1568,1568,.16,.5,.06,"bell"],[2093,2093,.24,.7,.06,"bell"]],
-    key:   [[1500,1000,0,.03,.05]],
-    hover: [[2000,2000,0,.02,.02]],
-    slide: [[1400,1400,0,.03,.04]],
-    bad:   [[392,392,0,.14,.09,"bell"],[294,294,.1,.3,.09,"bell"]],
-    hello: [[1175,1175,0,.4,.05,"bell"],[1568,1568,.11,.6,.05,"bell"]]
+  var SOUNDS = {   /* Apple TV-style: low-mid pitch, round and quiet. Nothing above about 800 Hz. */
+    tap:   [[520,400,0,.07,.07]],
+    tab:   [[587,587,0,.12,.07,"bell"]],
+    open:  [[440,440,0,.16,.07,"bell"],[587,587,.07,.24,.07,"bell"]],
+    close: [[587,587,0,.12,.06,"bell"],[440,440,.07,.22,.06,"bell"]],
+    on:    [[523,523,0,.12,.07,"bell"],[659,659,.08,.22,.07,"bell"]],
+    off:   [[659,659,0,.12,.06,"bell"],[523,523,.08,.22,.06,"bell"]],
+    send:  [[330,520,0,.14,.08],[659,659,.08,.22,.045,"bell"]],
+    recv:  [[587,587,0,.34,.08,"bell"],[784,784,.14,.5,.07,"bell"]],
+    pop:   [[400,680,0,.09,.09]],
+    win:   [[392,392,0,.45,.05,"bell"],[494,494,.09,.45,.05,"bell"],[587,587,.18,.5,.05,"bell"],[784,784,.27,.7,.05,"bell"]],
+    key:   [[680,480,0,.03,.035]],
+    hover: [[800,800,0,.02,.012]],
+    slide: [[620,620,0,.03,.03]],
+    bad:   [[330,330,0,.16,.08,"bell"],[262,262,.11,.32,.08,"bell"]],
+    hello: [[523,523,0,.4,.05,"bell"],[784,784,.12,.6,.05,"bell"]]
   };
   var GAP = {key:35, hover:70, slide:60, recv:350, send:200, tap:40};
   function play(name){
@@ -29692,7 +29694,7 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   function picture(){ const c=document.createElement("canvas"); c.width=320; c.height=180; const x=c.getContext("2d"), g=x.createLinearGradient(0,0,320,180); g.addColorStop(0,"#2f7bf6"); g.addColorStop(1,"#ec4899"); x.fillStyle=g; x.fillRect(0,0,320,180); x.fillStyle="#fff"; x.font="bold 28px sans-serif"; x.fillText("Test picture",70,100); return message({b:c.toDataURL("image/png"),img:1}); }
   function remove(){ const o=made.pop(); if(!o) return null; say(BOTS.findIndex(b=>b[1]===o.c),{t:"Y",e:[Object.assign({},o,{del:1,b:"",img:0,v:Date.now()})]}); return o.i; }
   function typing(){ if(joined) say(n%3,{t:"T",u:BOTS[n%3][0],ch:"main"}); }
-  function chime(){ const A=window.AudioContext||window.webkitAudioContext; if(!A) return; const a=new A(), o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; g.gain.setValueAtTime(.2,a.currentTime); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.4); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+.4); setTimeout(()=>a.close(),600); }
+  function chime(){ const A=window.AudioContext||window.webkitAudioContext; if(!A) return; const a=new A(), o=a.createOscillator(), g=a.createGain(); o.frequency.value=587; g.gain.setValueAtTime(.001,a.currentTime); g.gain.exponentialRampToValueAtTime(.08,a.currentTime+.03); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.4); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+.4); setTimeout(()=>a.close(),600); }
   const fx=()=>window.__pbSbxFx;
   window.__sbx={ ready:()=>joined, message, picture, remove, typing, chime, flood:k=>{ for(let i=0;i<(k||25);i++) message(); }, announce:()=>fx().announce("This is a practice announcement."), troll:k=>fx().troll(k||"shake"), scare:()=>fx().scare() };
   addEventListener("load",()=>setTimeout(()=>{
@@ -30178,11 +30180,12 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   function space(){
     if(!hdr) return; var r = hdr.getBoundingClientRect();
     H.style.setProperty("--tb7-top", Math.max(0, Math.ceil(r.bottom + 8)) + "px");
+    H.style.setProperty("--tb7-left", Math.max(0, Math.round(r.left)) + "px");   // the island is centred, so pop-ups hang from its left edge
   }
   function mark(){
     raf = 0; var main = $("main"); if(!main) return;
     main.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
-    if(!island()) return; space();
+    if(!island()){ H.style.removeProperty("--tb7-top"); H.style.removeProperty("--tb7-left"); return; } space();
     for(var i = 0; i < main.children.length; i++){
       var e = main.children[i]; if(e.id === "hdrwrap") continue;
       var cs = getComputedStyle(e); if(cs.display === "none" || cs.position === "fixed" || cs.position === "absolute") continue;
@@ -30201,7 +30204,7 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
       [moMain, moBody].forEach(function(o){ if(o) o.disconnect(); }); moMain = moBody = null;
       if(ro){ ro.disconnect(); ro = null; } window.removeEventListener("resize", sched);
       var m = $("main"); if(m) m.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
-      H.style.removeProperty("--tb7-top");
+      H.style.removeProperty("--tb7-top"); H.style.removeProperty("--tb7-left");
     }
   }
   function check(){ if(isLP()){ build(); watch(built); } else{ destroy(); watch(false); } }
@@ -30211,5 +30214,22 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
 })();
 </script>
 
+<style id="lp-accent-fix-css">
+/* people list: hangs from the island's left edge (the wrapper it sits in is full width, so it used to jump to the far left of the screen) */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdrwrap > #onpop{left:clamp(8px,calc(var(--tb7-left,0px) + 8px),calc(100vw - 226px)) !important;right:auto !important;transform-origin:top left}
+/* Settings is a full-screen layer under the floating island: start it below the island like the tab pages do */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #stg.open{padding-top:var(--tb7-top,0px) !important;box-sizing:border-box}
+/* a chosen bubble colour / image (Settings > Messages) wins over the glass theme, for my bubbles and for everyone else's */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #box .msg:not(.sys) .bubble[style*="--bub"]:not([data-img]){background:var(--bub) !important;color:var(--bub-on,#fff) !important;border:0 !important;box-shadow:0 6px 16px rgba(0,0,0,.26) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #box .msg:not(.sys) .bubble[data-img]{background:var(--bub-img) center/cover no-repeat !important;color:#fff !important;border:0 !important;box-shadow:0 6px 16px rgba(0,0,0,.26) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #box .msg:not(.sys) .bubble[style*="--bub"] a{color:inherit}
+/* page background behind the sidebar and top bar follows the wallpaper colour / image like the main area does, instead of the fixed blue shapes */
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img{background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat fixed,#05070d !important}
+</style>
 </body>
 </html>
