@@ -33,6 +33,10 @@
 <style id="boot-css">
 html.booting #gate,html.autoload #gate{visibility:hidden;animation:bootfail 0s 45s forwards}
 @keyframes bootfail{to{visibility:visible}}
+/* Splash: until the whole page has been read, the layout and skin (which sit at the end of the file) are not applied yet, so the plain old layout used to show.
+   Cover it with a calm dark screen + mascot + ring in the accent colour instead. */
+html.booting:not(.autoload)::before{content:"";position:fixed;inset:0;z-index:2147483001;background:#05070d url(assets/mascot_logo.png) center/72px auto no-repeat}
+html.booting:not(.autoload)::after{content:"";position:fixed;left:50%;top:50%;width:132px;height:132px;margin:-66px 0 0 -66px;box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.08);border-top-color:var(--boot-acc,#a8c7ff);z-index:2147483002;animation:alspin 1s linear infinite}
 #autoload{display:none;position:fixed;inset:0;z-index:2147483000;align-items:center;justify-content:center;background:#0e0e10;opacity:1;transition:opacity .18s ease}
 html.autoload #autoload{display:flex;animation:alfail 0s 45s forwards}
 html.autoload.al-out #autoload{opacity:0;pointer-events:none}
@@ -40,13 +44,16 @@ html.autoload.al-out #autoload{opacity:0;pointer-events:none}
 #autoload .al-card{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:230px;padding:28px 34px;border-radius:14px;background:#2a2a2d;border:1px solid #3d3d41;box-shadow:0 18px 50px rgba(0,0,0,.55);color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;animation:alpop .2s cubic-bezier(.22,1,.36,1)}
 #autoload .al-card b{font-size:18px;font-weight:700;letter-spacing:.2px}
 #autoload .al-card span{font-size:13px;color:#a0a0a8}
-#autoload .al-spin{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.14);border-top-color:#2f7bf6;animation:alspin .8s linear infinite;margin-bottom:4px}
-#autoload .al-card #al-skip{margin-top:10px;padding:6px 10px;border:none;background:none;color:#8fb6ff;font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px;border-radius:8px}
+#autoload .al-spin{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.14);border-top-color:var(--boot-acc,#a8c7ff);animation:alspin .8s linear infinite;margin-bottom:4px}
+#autoload .al-card #al-skip{margin-top:10px;padding:6px 10px;border:none;background:none;color:var(--boot-acc,#a8c7ff);font:600 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px;border-radius:8px}
 #autoload .al-card #al-skip:hover{color:#fff;background:rgba(255,255,255,.08)}
 @keyframes alspin{to{transform:rotate(360deg)}}
 @keyframes alpop{from{opacity:0;transform:scale(.92) translateY(10px)}to{opacity:1;transform:none}}
 </style>
 <script>(function(){try{var d=document.documentElement,L=localStorage;d.classList.add("booting");
+try{var ly=L.getItem("pb_layout");d.dataset.lay=(ly==="docs"||ly==="canvas"||ly==="discord"||ly==="ios")?ly:"lp";
+var wk=L.getItem("wall_kind"),hx=wk==="color"?L.getItem("wall_color"):wk==="image"?L.getItem("wall_img_col"):"";
+if(/^#[0-9a-f]{6}$/i.test(hx||"")){var r=parseInt(hx.substr(1,2),16),g=parseInt(hx.substr(3,2),16),b=parseInt(hx.substr(5,2),16),lu=function(){return(.2126*r+.7152*g+.0722*b)/255};while(lu()<.25&&r+g+b<765){r=Math.min(255,r+25);g=Math.min(255,g+25);b=Math.min(255,b+25)}d.style.setProperty("--boot-acc","rgb("+r+","+g+","+b+")")}}catch(e){}
 if(L.getItem("pb_sb_optin")!=="1"){L.setItem("pb_sb_optin","1");L.setItem("hide_sb","1");}
 if(L.getItem("pb_inbox_optin")!=="1"){L.setItem("pb_inbox_optin","1");L.setItem("hide_sb","0");}
 if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getItem("pb_pwh")&&(L.getItem("chat_usr")||"User")!=="User")d.classList.add("autoload");}catch(e){}})();</script>
@@ -10191,10 +10198,10 @@ html{-webkit-tap-highlight-color:transparent}
   const showGate = () => d.classList.remove("booting");
   if(!auto){
     const go = () => requestAnimationFrame(showGate);
-    /* show the sign-in screen as soon as the page itself is built (not after every image and font has finished),
-       and never keep it hidden for more than a couple of seconds: slow laptops used to sit on a blank page */
+    /* show the sign-in screen as soon as the page itself is built (not after every image and font has finished);
+       until then the splash covers the half-built page */
     if(document.readyState !== "loading") go(); else document.addEventListener("DOMContentLoaded", go);
-    setTimeout(showGate, 2500);
+    setTimeout(showGate, 20000);   // safety net only: normally the splash goes the moment the page is built
     return;
   }
   showGate();                                   // the pop-up covers the sign-in screen while we auto join
