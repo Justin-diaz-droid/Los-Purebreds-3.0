@@ -17001,10 +17001,17 @@ body.in-home #home{display:flex}
     if(out.length) mixKept = { key, at: Date.now(), items: out };
     return out;
   }
+  /* Apple Music style "Top pick" banner at the top of Listen Now */
+  function heroCard(songs){
+    const v = songs[0], sec = el("section", "pt-hero"), c = el("button", "pt-herocard"), im = el("img"), tx = el("div", "pt-herotx"), go = el("span", "pt-heroplay", "▶  Play");
+    c.type = "button"; sec.appendChild(el("div", "pt-herolbl", "Top pick for you")); im.alt = ""; im.src = P.card(v).querySelector(".ut-th img").src;
+    tx.append(el("small", null, "Now trending in music"), el("b", null, v.title), el("span", null, artistOf(v)), go);
+    c.append(im, tx); c.onclick = () => playSong(songs, 0, ""); sec.appendChild(c); return sec;
+  }
   async function loadMusic(q, mood){
     musicQ = q; musicG = mood; const my = P.take("music"), home2 = !q && !mood;
     view.classList.add("pt-in-music"); $$("ut-rf").hidden = true; mark("music"); drawRail();
-    $$("ut-ht").textContent = q ? "Music results for “" + q + "”" : (mood || "PureTube Music");
+    $$("ut-ht").textContent = q ? "Music results for “" + q + "”" : (mood || "Listen Now");
     drawMusicBar(); P.msg(P.grid, q ? "Searching…" : "Loading…");
     const gq = q || (MOODS.find(g => g[0] === mood) || ["", ""])[1];
     const live = () => P.live(my) && tab === "music";
@@ -17013,18 +17020,19 @@ body.in-home #home{display:flex}
       if(!live()) return;
       const songs = j.items || [];
       if(!songs.length) return P.msg(P.grid, "No songs found.");
-      P.grid.replaceChildren(shelf(home2 ? "Song mixes" : mood || "Songs", "pt-mixes", songs, false, home2));
+      const hero = home2 ? heroCard(songs) : null;
+      P.grid.replaceChildren(...[hero, shelf(home2 ? "Song mixes" : mood || "Songs", "pt-mixes", songs, false, home2)].filter(Boolean));
       if(!home2) return;
-      const seeds = musicSeeds(), again = Array.from(new Map(played().map(v => [v.id, v])).values()).slice(0, 12), top = P.grid.firstChild;
+      const seeds = musicSeeds(), again = Array.from(new Map(played().map(v => [v.id, v])).values()).slice(0, 12), top = hero.nextSibling;
       if(again.length) P.grid.insertBefore(shelf("Listen again", "pt-albums", again, false), top);
-      if(seeds.length) madeForYou(seeds).then(items => { if(live() && items.length && top.isConnected) P.grid.insertBefore(shelf("Made for you", "pt-mixes", items, false, true), P.grid.firstChild); }).catch(() => {});
+      if(seeds.length) madeForYou(seeds).then(items => { if(live() && items.length && top.isConnected) P.grid.insertBefore(shelf("Made for you", "pt-mixes", items, false, true), hero.nextSibling); }).catch(() => {});
       const a = await P.api("music?q=full%20album").catch(() => null);
       if(live() && a && a.items && a.items.length) P.grid.appendChild(shelf("Albums for you", "pt-albums", a.items, true));
     }catch(e){ if(live()) P.msg(P.grid, P.why(e), () => loadMusic(q, mood)); }
   }
   function drawMusicBar(){
     const row = el("div", "pt-chips"), box = el("div", "pt-msearch"), inp = el("input");
-    inp.type = "search"; inp.placeholder = "Search songs, albums, artists, podcasts"; inp.maxLength = 100; inp.value = musicQ; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search PureTube Music");
+    inp.type = "search"; inp.placeholder = "Search"; inp.maxLength = 100; inp.value = musicQ; inp.autocomplete = "off"; inp.setAttribute("aria-label", "Search PureTube Music");
     inp.onkeydown = e => { e.stopPropagation(); if(e.key === "Enter"){ e.preventDefault(); loadMusic(inp.value.trim(), ""); } };
     box.append(inp); head.querySelector(".pt-msearch")?.remove(); head.insertBefore(box, signIn);
     inp.onfocus = () => { if(view.classList.contains("pt-mplay")){ goMusic(); head.querySelector(".pt-msearch input").focus(); } };
@@ -17048,15 +17056,15 @@ body.in-home #home{display:flex}
   const leaveWatch = () => { queue2 = null; P.close(); $$("ut-scroll").scrollTop = 0; };
   function goMusic(fn){ leaveWatch(); show("music"); if(fn) fn(); }
   function drawRail(){
-    mrail.replaceChildren(railItem("Music home", "music", () => goMusic()), railItem("Explore", "explore", () => goMusic(explore)), railItem("Library", "saved", () => goMusic(library)),
+    mrail.replaceChildren(railItem("Listen Now", "music", () => goMusic()), railItem("Browse", "explore", () => goMusic(explore)), railItem("Library", "saved", () => goMusic(library)),
       railItem("New playlist", "plus", () => { const id = newList([]); if(id) goMusic(() => openList(id)); }));
   }
   function musicPage(title){ P.take("music"); bar.replaceChildren(mrail); $$("ut-ht").textContent = title; }
   const heading = t => { const h = el("div", "pt-shelfhead"); h.appendChild(el("h2", null, t)); return h; };
   function explore(){
-    musicPage("Explore"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
+    musicPage("Browse"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
     MOODS.forEach(([name]) => grid.appendChild(btn(name, () => loadMusic("", name))));
-    sec.append(heading("Moods and moments"), grid); P.grid.replaceChildren(sec);
+    sec.append(heading("Browse by mood"), grid); P.grid.replaceChildren(sec);
   }
   function library(){
     musicPage("Library"); const sec = el("section", "pt-shelf"), grid = el("div", "pt-moods");
@@ -18448,14 +18456,18 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(.in-home) #topbanner{color:v
   const say = t => { if(msg) msg.textContent = t || ""; };
   function leaveIf(){ if(cfg.leave) setTimeout(goSafe, 400); }
   function viaBlank(){
-    const w = window.open("about:blank", "_blank");
-    if(!w){ say("The browser blocked the new tab. Allow pop-ups for this site and try again."); return; }
-    w.document.open(); w.document.write(page(tabTitle(), here())); w.document.close(); say("Opened. You can close this tab."); leaveIf();
+    let w = null; try{ w = window.open("about:blank", "_blank"); }catch(e){}
+    if(!w){ say("The browser blocked the new tab. Click the pop-up blocked icon in the address bar, choose Always allow, then press about:blank again."); return; }
+    try{ w.document.open(); w.document.write(page(tabTitle(), here())); w.document.close(); }catch(e){ say("The new tab opened but this browser would not let the page write into it. Try blob: instead."); return; }
+    say("Opened. You can close this tab."); leaveIf();
   }
   function viaBlob(){
     const url = URL.createObjectURL(new Blob([page(tabTitle(), here())], { type: "text/html" }));
-    const w = window.open(url, "_blank");
-    if(!w){ say("The browser blocked the new tab. Allow pop-ups for this site and try again."); return; }
+    let w = null; try{ w = window.open(url, "_blank"); }catch(e){}
+    if(!w){                                                                   // some browsers refuse window.open() but still follow a real link click
+      try{ const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.style.display = "none"; document.body.appendChild(a); a.click(); a.remove(); w = true; }catch(e){}
+    }
+    if(!w){ say("The browser blocked the new tab. Click the pop-up blocked icon in the address bar, choose Always allow, then press blob: again."); return; }
     setTimeout(() => URL.revokeObjectURL(url), 60000); say("Opened. You can close this tab."); leaveIf();
   }
   function viaFile(){
@@ -29747,6 +29759,138 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
   window.__pbVm = { open: () => go("emu"), close: () => go("games") };
 })();
 </script>
+<style id="ptmusic-apple-css">
+/* PureTube Music, Apple Music style: Listen Now title, square art with soft shadows, a Top pick banner, a segmented side panel,
+   a blurred-artwork Now Playing screen and a translucent control bar. Pink-red accent. */
+#games #utview.pt-in-music,#games #utview.pt-mplay{--am:#fa2b4a;--am-soft:color-mix(in srgb,#fa2b4a 16%,transparent);--soft:color-mix(in srgb,var(--text) 8%,transparent)}
+#games #utview.pt-in-music .pt-brand span::after{color:var(--am)}
+
+/* search: a soft rounded field with a magnifier, like Apple Music */
+#games #utview.pt-in-music .pt-msearch input{height:38px;box-sizing:border-box;padding:0 14px 0 38px;border:0;border-radius:10px;font-size:15px;color:var(--text);
+  background:var(--soft) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27%23999%27%20stroke-width%3D%272.200%27%20stroke-linecap%3D%27round%27%3E%3Ccircle%20cx%3D%2711%27%20cy%3D%2711%27%20r%3D%277%27/%3E%3Cpath%20d%3D%27m20%2020-3.500-3.500%27/%3E%3C/svg%3E") 12px center/16px no-repeat}
+#games #utview.pt-in-music .pt-msearch input:focus{outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--am) 38%,transparent)}
+
+/* big page title */
+#games #utview.pt-in-music .ut-sh{display:flex;align-items:center;margin:0 0 6px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#games #utview.pt-in-music #ut-ht{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+
+/* Listen Now / Browse / Library / New playlist */
+#games #utview.pt-in-music .pt-bar{margin-bottom:18px;gap:14px}
+#utview.pt-in-music .pt-mrail{gap:2px}
+#games #utview.pt-in-music .pt-mitem{border-radius:10px;background:none;padding:9px 14px;font-size:15px;font-weight:600;transition:background .15s}
+#games #utview.pt-in-music .pt-mitem:hover{background:var(--soft)}
+#games #utview.pt-in-music .pt-mitem .pt-ic{width:20px;height:20px;color:var(--am)}
+#games #utview.pt-in-music .pt-chips{gap:8px}
+#games #utview.pt-in-music .pt-chips .ut-btn{border:0;border-radius:999px;background:var(--soft);padding:8px 16px;font-size:13.5px;font-weight:600}
+#games #utview.pt-in-music .pt-chips .ut-btn.on{background:var(--am);color:#fff}
+
+/* shelves */
+#utview.pt-in-music .pt-shelf{padding-top:18px;margin-bottom:8px;border-top:1px solid var(--line)}
+#utview.pt-in-music .pt-shelf:first-child,#utview.pt-in-music .pt-hero + .pt-shelf{border-top:0;padding-top:4px}
+#utview.pt-in-music .pt-shelfhead{margin-bottom:14px;gap:8px}
+#utview.pt-in-music .pt-shelfhead h2{font-size:22px;font-weight:700;letter-spacing:-.01em}
+#utview.pt-in-music .pt-shelfhead h2::after{content:"  \203A";color:var(--muted);font-weight:600}
+#utview.pt-in-music .pt-face{width:40px;height:40px;font-size:18px;background:var(--am)}
+#games #utview.pt-in-music .pt-arrow{width:30px;height:30px;padding:0 0 2px;border:0;background:var(--soft);font-size:20px}
+#games #utview.pt-in-music .pt-arrow:hover:not(:disabled){background:color-mix(in srgb,var(--text) 16%,transparent)}
+
+/* cards: square art, soft shadow, pink play button on hover */
+#utview.pt-in-music .pt-albums{grid-auto-columns:clamp(150px,calc((100% - 80px)/5),210px);gap:18px}
+#utview.pt-in-music .pt-albums .ut-card{border-radius:10px;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+#utview.pt-in-music .pt-albums .ut-card:hover{transform:translateY(-3px)}
+#utview.pt-in-music .pt-albums .ut-th,#utview.pt-in-music .pt-mixes .ut-th{border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,.34),0 0 0 1px color-mix(in srgb,var(--text) 8%,transparent)}
+#utview.pt-in-music .pt-albums .ut-card:hover .ut-th{filter:none}
+#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-th::after{content:"";position:absolute;right:8px;bottom:8px;width:32px;height:32px;border-radius:50%;opacity:0;scale:.7;transition:opacity .18s,scale .18s;
+  background:var(--am) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27white%27%3E%3Cpath%20d%3D%27M8%205v14l11-7z%27/%3E%3C/svg%3E") 55% center/16px no-repeat;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-card:hover .ut-th::after,#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-card:focus-visible .ut-th::after{opacity:1;scale:1}
+#utview.pt-in-music .pt-albums .ut-info{padding:8px 2px 0}
+#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-ti{font-size:14px;font-weight:600}
+#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-ch{font-size:13px;color:var(--muted)}
+#utview.pt-in-music .pt-mixes{gap:2px 18px}
+#utview.pt-in-music .pt-mixes .ut-card{padding:6px 8px;border-radius:10px}
+#utview.pt-in-music .pt-mixes .ut-card:hover{background:var(--soft)}
+#utview.pt-in-music .pt-mixes .ut-th{width:56px;height:56px;border-radius:7px}
+#utview.pt-in-music .pt-mixes .ut-th::after{right:50%;bottom:50%;translate:50% 50%;width:26px;height:26px;background-size:13px}
+
+/* Top pick banner */
+#utview .pt-hero{grid-column:1/-1;margin:6px 0 24px}
+#utview .pt-herolbl{margin:0 0 10px;font:700 12px/1 inherit;font-family:inherit;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+#games #utview .pt-herocard{position:relative;display:block;width:100%;height:clamp(200px,26vw,300px);padding:0;border:0;border-radius:18px;overflow:hidden;cursor:pointer;text-align:left;background:#111;color:#fff;box-shadow:0 16px 44px rgba(0,0,0,.42);transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s}
+#games #utview .pt-herocard:hover{transform:translateY(-2px);box-shadow:0 22px 56px rgba(0,0,0,.5)}
+#utview .pt-herocard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+#utview .pt-herocard:hover img{transform:scale(1.04)}
+#utview .pt-herocard::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.35) 42%,rgba(0,0,0,0) 70%)}
+#utview .pt-herotx{position:absolute;z-index:1;left:26px;right:26px;bottom:22px;display:flex;flex-direction:column;gap:5px}
+#utview .pt-herotx small{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+#utview .pt-herotx b{font-size:clamp(20px,3.4vw,34px);font-weight:800;letter-spacing:-.02em;line-height:1.1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#utview .pt-herotx > span:not(.pt-heroplay){font-size:16px;opacity:.82}
+#utview .pt-heroplay{align-self:flex-start;margin-top:12px;padding:9px 20px;border-radius:999px;background:var(--am);color:#fff;font-size:14px;font-weight:700}
+@container (max-width:600px){#games #utview .pt-herocard{height:210px}#utview .pt-herotx{left:18px;right:18px;bottom:16px}}
+
+/* browse / library tiles */
+#games #utview.pt-in-music .pt-moods .ut-btn{--h:350;min-height:96px;padding:16px;border:0;border-radius:14px;color:#fff;font-size:16px;font-weight:700;text-align:left;display:flex;align-items:flex-end;
+  background:linear-gradient(145deg,hsl(var(--h) 72% 46%),hsl(var(--h) 62% 24%));box-shadow:0 8px 20px rgba(0,0,0,.28);transition:transform .2s cubic-bezier(.22,1,.36,1)}
+#games #utview.pt-in-music .pt-moods .ut-btn:hover{transform:translateY(-2px)}
+#games #utview.pt-in-music .pt-moods .ut-btn:nth-child(6n+2){--h:212}
+#games #utview.pt-in-music .pt-moods .ut-btn:nth-child(6n+3){--h:152}
+#games #utview.pt-in-music .pt-moods .ut-btn:nth-child(6n+4){--h:28}
+#games #utview.pt-in-music .pt-moods .ut-btn:nth-child(6n+5){--h:272}
+#games #utview.pt-in-music .pt-moods .ut-btn:nth-child(6n){--h:188}
+
+/* song lists */
+#utview.pt-in-music .pt-songs,#utview.pt-mplay .pt-mpane{--r:10px}
+#utview .pt-qrow{border-bottom:0;border-radius:10px}
+#utview .pt-qrow:nth-child(odd){background:color-mix(in srgb,var(--text) 5%,transparent)}
+#utview .pt-qrow:hover{background:var(--soft)}
+#utview .pt-qrow.on{background:var(--am-soft,rgba(250,43,74,.16))}
+#utview .pt-qrow.on .pt-qtx b{color:#fa2b4a}
+#utview .pt-qmain img{width:42px;height:42px;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#utview .pt-qrow.on img{outline:2px solid #fa2b4a}
+
+/* Now Playing: blurred artwork glow, rounded art, segmented side panel */
+#games #utview.pt-mplay{position:relative;isolation:isolate;overflow:clip}
+#games #utview.pt-mplay::before{content:"";position:absolute;inset:-8%;z-index:-1;background-image:var(--pt-art,none);background-size:cover;background-position:center;filter:blur(64px) saturate(1.8);opacity:.32;pointer-events:none;transition:opacity .6s}
+#utview.pt-mplay .pt-main .ut-player{border-radius:18px;box-shadow:0 26px 70px rgba(0,0,0,.55)}
+#utview.pt-mplay .pt-mtabs{border:0;padding:3px;gap:2px;border-radius:10px;background:var(--soft)}
+#games #utview.pt-mplay .pt-mtabs button{border:0;border-radius:8px;padding:8px 2px}
+#games #utview.pt-mplay .pt-mtabs button.on{background:color-mix(in srgb,var(--text) 18%,transparent);color:var(--text)}
+#games #utview.pt-mplay .pt-msave{background:var(--am);color:#fff}
+#utview.pt-mplay .pt-ll{font-size:28px;font-weight:800;letter-spacing:-.01em}
+#utview.pt-mplay .pt-ll.now{opacity:1}
+
+/* control bar: controls on the left, a rounded "now playing" tile in the middle, extras on the right */
+#games #utview.pt-mplay .pt-mbar{grid-template-columns:minmax(0,1fr) minmax(280px,540px) minmax(0,1fr);padding:10px 22px;border-top:1px solid color-mix(in srgb,var(--text) 10%,transparent);
+  background:color-mix(in srgb,var(--bg) 68%,transparent);-webkit-backdrop-filter:blur(30px) saturate(1.7);backdrop-filter:blur(30px) saturate(1.7)}
+#utview.pt-mplay .pt-mmid{order:1;justify-self:start}
+#utview.pt-mplay .pt-mnow{order:2;padding:6px 14px 6px 6px;border-radius:10px;background:var(--soft)}
+#utview.pt-mplay .pt-mnow img{border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#utview.pt-mplay .pt-mright{order:3}
+#games #utview.pt-mplay .pt-mplaybtn{background:none;width:46px;height:46px}
+#games #utview.pt-mplay .pt-mplaybtn .pt-ic{width:30px;height:30px}
+#games #utview.pt-mplay .pt-mc.on{color:var(--am)}
+#games #utview.pt-mplay .pt-mseek::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--am) var(--p,0%),color-mix(in srgb,var(--text) 18%,transparent) var(--p,0%))}
+#games #utview.pt-mplay .pt-mseek::-webkit-slider-thumb{background:var(--am)}
+#utview.pt-mplay .pt-mseek::-moz-range-progress{background:var(--am)}
+@media(max-width:900px){
+  #games #utview.pt-mplay .pt-mbar{grid-template-columns:minmax(0,1fr) auto auto;padding:10px 8px}
+  #utview.pt-mplay .pt-mmid,#utview.pt-mplay .pt-mnow,#utview.pt-mplay .pt-mright{order:0;justify-self:auto}
+  #utview.pt-mplay .pt-mnow{padding:0;background:none}
+}
+@media(prefers-reduced-motion:reduce){#games #utview .pt-herocard,#games #utview .pt-herocard img,#utview.pt-in-music :is(.pt-albums,.pt-mixes) .ut-th::after,#games #utview.pt-in-music .pt-moods .ut-btn{transition:none}}
+</style>
+<script id="ptmusic-apple-js">
+/* Now Playing: copy the current cover into --pt-art so the screen glows in the colours of the song */
+(function(){
+  var v = document.getElementById("utview"); if(!v) return;
+  var last = "";
+  function sync(){
+    var im = v.querySelector(".pt-mnow img"), src = im && im.src;
+    if(src && src !== last){ last = src; v.style.setProperty("--pt-art", 'url("' + src.replace(/"/g, "%22") + '")'); }
+  }
+  try{ new MutationObserver(sync).observe(v, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] }); }catch(e){}
+  sync();
+})();
+</script>
 <style id="draw-dots-css">
 /* Fill / Stroke chips on the drawing board: the round swatch is the colour picker (the word toggles fill / outline on and off), so make it big and obvious */
 #dtools .dchipb .dotb{width:24px;height:24px;box-shadow:0 0 0 2px color-mix(in srgb,var(--text) 35%,transparent);transition:box-shadow .15s,scale .15s}
@@ -29819,7 +29963,6 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tb7i{display:grid;place-items:center;flex:none}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tb7i svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].tb7h :is(.ti,.tabimg){display:none !important}
-html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.tb7h) :is(.ti,.tabimg){width:22px !important;height:22px !important;margin:0 !important;box-shadow:none !important;font-size:15px}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tl{display:none !important;font:700 14px/1 Inter,system-ui,sans-serif;max-width:none !important;overflow:visible}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:hover{color:var(--text) !important;background:color-mix(in srgb,var(--text) 9%,transparent) !important}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on{background:var(--tb7-hi) !important;color:var(--tb7-ink) !important}
@@ -29894,6 +30037,34 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs{flex:1 1 100% !important}
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #tb7-act{margin-left:auto !important}
 }
+
+/* hide the whole island: a small button at its right end (phones: item in the More menu); while hidden a "Show bar" handle floats at the top right */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) .tb7-hide svg{width:18px;height:18px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]).hide-hdr #hdr-arrow{display:flex !important;align-items:center;justify-content:center;position:fixed !important;top:calc(env(safe-area-inset-top,0px) + 8px) !important;left:auto !important;right:14px !important;bottom:auto !important;
+  translate:none;transform:none !important;width:auto !important;height:30px !important;padding:0 16px !important;margin:0 !important;border-radius:999px !important;z-index:60;
+  background:color-mix(in srgb,var(--row) 96%,transparent) !important;border:1px solid color-mix(in srgb,var(--tb7-hi,#a9d4ff) 40%,var(--line)) !important;color:var(--accent,#a9d4ff) !important;
+  box-shadow:0 8px 22px rgba(0,0,0,.4) !important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-size:0 !important;cursor:pointer;transition:scale .18s var(--tb7-ez)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]).hide-hdr #hdr-arrow::before{content:"Show bar  \25BE";font:700 12px/1 Inter,system-ui,sans-serif;letter-spacing:.2px;color:var(--text)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]).hide-hdr #hdr-arrow:hover{scale:1.06}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]).hide-hdr #hdr-arrow:active{scale:.95}
+
+/* tabs show the icons made for this site */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] :is(.tabimg,.ti){display:block !important;flex:none;width:30px !important;height:30px !important;margin:0 !important;border-radius:50% !important;object-fit:cover;box-shadow:none !important;font-size:17px;line-height:30px;text-align:center}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]{gap:9px;padding:0 10px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:not(.on) :is(.tabimg,.ti){opacity:.78;filter:none}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:hover :is(.tabimg,.ti),html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on :is(.tabimg,.ti){opacity:1}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on{padding-right:16px !important}
+
+/* the island floats over the page, so the tab screen fills the whole window behind it */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdrwrap{position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:auto !important;width:auto !important;height:auto !important;min-height:0 !important;z-index:60;pointer-events:none;padding:0 !important;margin:0 !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdrwrap > *{pointer-events:auto}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"])[data-hp="bottom"] #hdrwrap{top:auto !important;bottom:0 !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{margin-top:calc(12px + env(safe-area-inset-top,0px)) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"])[data-hp="bottom"] #hdr{margin:0 auto calc(12px + env(safe-area-inset-bottom,0px)) !important}
+@media(max-width:600px){html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{margin-top:calc(10px + env(safe-area-inset-top,0px)) !important}}
+
+/* the page under the island starts below it (its own background still fills the area behind and beside the island) */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #main > .tb7-first{padding-top:var(--tb7-top,84px) !important;box-sizing:border-box}
 </style>
 <script id="topbar-v7-js">
 (function(){
@@ -29901,7 +30072,7 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   var D = document, H = D.documentElement, B = D.body, KEY = "pb_tb7";
   var NS = '<svg viewBox="0 0 24 24" aria-hidden="true">';
   var IC = {
-    chevR: NS + '<path d="M9 5l7 7-7 7"/></svg>', chevL: NS + '<path d="M15 5l-7 7 7 7"/></svg>',
+    chevR: NS + '<path d="M9 5l7 7-7 7"/></svg>', chevL: NS + '<path d="M15 5l-7 7 7 7"/></svg>', chevU: NS + '<path d="M5 15l7-7 7 7"/></svg>',
     search: NS + '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>', plus: NS + '<path d="M12 5v14M5 12h14"/></svg>',
     main: NS + '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
     home: NS + '<path d="M3 11.5L12 4l9 7.5"/><path d="M5.5 10v10h4.5v-6h4v6h4.5V10"/></svg>',
@@ -29918,11 +30089,12 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   function isLP(){ return H.getAttribute("data-lay") === "lp"; }
   function phone(){ return window.matchMedia && matchMedia("(max-width:600px)").matches; }
 
-  var hdr, online, tabs, more, row, mid, back, act, sBtn, pBtn, miS, miP, moT, mo2, built = false;
+  var hdr, online, tabs, more, row, mid, back, act, sBtn, pBtn, hBtn, miS, miP, miH, moT, mo2, built = false;
 
   function plusEl(){ return tabs && tabs.querySelector("button.ct-plus.on-mod"); }
   function openSearch(){ if(typeof window.__pbOpenSearch === "function") window.__pbOpenSearch(); }
   function newTab(){ var p = plusEl(); if(p) p.click(); }
+  function hideBar(){ var a = $("hdr-arrow"); if(a) a.click(); }
   function ibtn(cls, svg, label, fn){ var b = el("button", cls); b.type = "button"; b.innerHTML = svg; b.title = label; b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; }
 
   /* open / closed: remembered on this device; phones start closed, bigger screens start open */
@@ -29935,11 +30107,9 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   }
   function setOpen(v){ try{ localStorage.setItem(KEY, v ? "1" : "0"); }catch(e){} paint(); }
 
-  function decorate(){
+  function decorate(){        // tabs keep the pictures made for this site (assets/icons/*.png, or a custom tab's own icon); only add a tooltip
     if(!tabs) return;
     tabs.querySelectorAll("button[data-ch]").forEach(function(b){
-      var svg = IC[b.dataset.ch];
-      if(svg && !b.querySelector(".tb7i")){ var s = el("span", "tb7i"); s.setAttribute("aria-hidden", "true"); s.innerHTML = svg; b.insertBefore(s, b.firstChild); b.classList.add("tb7h"); }
       if(!b.getAttribute("title")){ var tl = b.querySelector(".tl"); var t = ((tl ? tl.textContent : b.textContent) || "").trim(); if(t) b.setAttribute("title", t); }
     });
   }
@@ -29958,14 +30128,16 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
     act = el("div"); act.id = "tb7-act";
     sBtn = ibtn("tb7-b tb7-search", IC.search, "Search", openSearch);
     pBtn = ibtn("tb7-b tb7-plus", IC.plus, "New tab", newTab);
-    act.append(sBtn, pBtn); if(more) act.appendChild(more);
+    hBtn = ibtn("tb7-b tb7-hide", IC.chevU, "Hide top bar", hideBar);
+    act.append(sBtn, pBtn); if(more) act.appendChild(more); act.appendChild(hBtn);
     row.append(online, mid, act); hdr.insertBefore(row, hdr.firstChild); hdr.insertBefore(back, tabs);
     if(more){ more.setAttribute("aria-label", "More"); }
     var menu = $("hmore-menu");
     if(menu){
       miS = el("button", "tb7-mi"); miS.type = "button"; miS.innerHTML = IC.search + "<span>Search</span>"; miS.addEventListener("click", openSearch);
       miP = el("button", "tb7-mi"); miP.type = "button"; miP.innerHTML = IC.plus + "<span>New tab</span>"; miP.addEventListener("click", newTab);
-      menu.insertBefore(miP, menu.firstChild); menu.insertBefore(miS, menu.firstChild);
+      miH = el("button", "tb7-mi"); miH.type = "button"; miH.innerHTML = IC.chevU + "<span>Hide top bar</span>"; miH.addEventListener("click", hideBar);
+      menu.insertBefore(miH, menu.firstChild); menu.insertBefore(miP, menu.firstChild); menu.insertBefore(miS, menu.firstChild);
     }
     try{ moT = new MutationObserver(function(){ decorate(); sync(); }); moT.observe(tabs, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); }catch(e){}
     try{ mo2 = new MutationObserver(count); mo2.observe(online, { childList: true }); }catch(e){}
@@ -29975,11 +30147,42 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
     if(!built) return; built = false;
     try{ moT && moT.disconnect(); mo2 && mo2.disconnect(); }catch(e){}
     hdr.appendChild(online); if(more) hdr.appendChild(more);
-    [row, back, miS, miP].forEach(function(n){ if(n && n.parentNode) n.parentNode.removeChild(n); });
-    tabs.querySelectorAll(".tb7i").forEach(function(n){ n.remove(); }); tabs.querySelectorAll(".tb7h").forEach(function(n){ n.classList.remove("tb7h"); });
+    [row, back, miS, miP, miH].forEach(function(n){ if(n && n.parentNode) n.parentNode.removeChild(n); });
     B.classList.remove("tb7-c");
   }
-  function check(){ if(isLP()) build(); else destroy(); }
+  /* keep the first visible page below the floating island */
+  var raf = 0, ro = null, moMain = null, moBody = null;
+  function island(){ var hp = B.getAttribute("data-hp"); return built && !B.classList.contains("hide-hdr") && hp !== "bottom" && hp !== "left" && hp !== "right"; }
+  function space(){
+    if(!hdr) return; var r = hdr.getBoundingClientRect();
+    H.style.setProperty("--tb7-top", Math.max(0, Math.ceil(r.bottom + 8)) + "px");
+  }
+  function mark(){
+    raf = 0; var main = $("main"); if(!main) return;
+    main.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
+    if(!island()) return; space();
+    for(var i = 0; i < main.children.length; i++){
+      var e = main.children[i]; if(e.id === "hdrwrap") continue;
+      var cs = getComputedStyle(e); if(cs.display === "none" || cs.position === "fixed" || cs.position === "absolute") continue;
+      e.classList.add("tb7-first"); break;
+    }
+  }
+  function sched(){ if(!raf) raf = requestAnimationFrame(mark); }
+  function watch(on){
+    var main = $("main");
+    if(on){
+      if(main && !moMain){ try{ moMain = new MutationObserver(sched); moMain.observe(main, { childList: true, attributes: true, attributeFilter: ["style", "class", "hidden"], subtree: false }); }catch(e){} }
+      if(!moBody){ try{ moBody = new MutationObserver(sched); moBody.observe(B, { attributes: true, attributeFilter: ["class", "data-hp"] }); }catch(e){} }
+      if(!ro && window.ResizeObserver && hdr){ ro = new ResizeObserver(sched); ro.observe(hdr); }
+      window.addEventListener("resize", sched); sched();
+    }else{
+      [moMain, moBody].forEach(function(o){ if(o) o.disconnect(); }); moMain = moBody = null;
+      if(ro){ ro.disconnect(); ro = null; } window.removeEventListener("resize", sched);
+      var m = $("main"); if(m) m.querySelectorAll(":scope > .tb7-first").forEach(function(x){ x.classList.remove("tb7-first"); });
+      H.style.removeProperty("--tb7-top");
+    }
+  }
+  function check(){ if(isLP()){ build(); watch(built); } else{ destroy(); watch(false); } }
   check();
   try{ new MutationObserver(check).observe(H, { attributes: true, attributeFilter: ["data-lay"] }); }catch(e){}
   window.addEventListener("resize", function(){ if(built && stored() === null) paint(); });
