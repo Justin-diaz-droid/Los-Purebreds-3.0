@@ -69,7 +69,9 @@ if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getIt
   var cros=/\bCrOS\b/.test(navigator.userAgent)&&Math.max(screen.width,screen.height)<=1600;
   var on=m==="1"||(m!=="0"&&cros);
   window.__CB=on;
-  if(on)document.documentElement.classList.add("cb");
+  if(on){document.documentElement.classList.add("cb");
+    /* 500e: the moving wallpaper repaints the whole screen all the time; start still unless the person chose otherwise */
+    try{if(localStorage.getItem("pb_wallmotion")===null)localStorage.setItem("pb_wallmotion","0")}catch(e){}}
 }catch(e){}})();
 </script>
 <script id="watch-dbg-js">
@@ -30335,5 +30337,310 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
 })();
 </script>
 <style id="lp-no-hide-tray-css">#tray-hwrap,#tray-handle{display:none !important}html body.hide-tray #tray#tray,html[data-lay="lp"] body.hide-tray #tray#tray{max-height:none !important;opacity:1 !important;visibility:visible !important;translate:none !important;overflow:visible !important;pointer-events:auto !important}html[data-lay="lp"] body.hide-tray #box{padding-bottom:10px !important}</style>
+
+<style id="qt-css">
+/* ===== Make it a Quote: a quote button on every text message, and the preview window ===== */
+#qt-ov{position:fixed;inset:0;z-index:2147483000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.72);font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#qt-ov.on{display:flex}
+#qt-box{width:min(760px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:18px;background:var(--bg,#111);color:var(--text,#fff);border:1px solid var(--line,#333);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#qt-box h3{margin:0;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#qt-x{width:32px;height:32px;border-radius:50%;border:0;background:var(--row,#222);color:inherit;cursor:pointer;font-size:14px}
+#qt-cv{width:100%;height:auto;aspect-ratio:1200/630;border-radius:12px;background:#000;display:block}
+#qt-opts,#qt-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#qt-box button.qt-b,#qt-box select{font:inherit;color:inherit;padding:9px 13px;border-radius:10px;border:1px solid var(--line,#333);background:var(--row,#222);cursor:pointer;touch-action:manipulation}
+#qt-box button.qt-b.on{background:var(--accent,#0a84ff);border-color:transparent;color:var(--on-accent,#fff)}
+#qt-box button.qt-pri{background:var(--accent,#0a84ff);border-color:transparent;color:var(--on-accent,#fff);font-weight:700}
+#qt-box button:disabled{opacity:.5;cursor:default}
+#qt-note{min-height:18px;font-size:12px;opacity:.8}
+.act button.qt-btn svg{width:14px;height:14px}
+@media(max-width:600px){#qt-box{padding:10px}#qt-box button.qt-b,#qt-box select{padding:8px 10px}}
+</style>
+<script id="qt-js">
+/* Make it a Quote: anyone can turn any text message (yours or someone else's) into a picture with the sender's profile picture, name and the words.
+   Drawn on a canvas on this device. Download it, copy it, or post it to the chat you are in. Nothing is uploaded unless you post it. */
+(function(){
+  "use strict";
+  var D = document, W = 1200, H = 630, K = "pb_qt";
+  var THEMES = {
+    black: {n:"Black",  bg:"#000000", fg:"#ffffff", mu:"#8c8c8c"},
+    white: {n:"White",  bg:"#ffffff", fg:"#111111", mu:"#777777"},
+    night: {n:"Midnight", bg:"#0a1426", fg:"#eaf1ff", mu:"#7d8fb0"},
+    ember: {n:"Ember",  bg:"#1a0709", fg:"#fff1f1", mu:"#b08a8d"}
+  };
+  var FONTS = {
+    sans:  ["Clean",   'Inter,"Segoe UI",Roboto,system-ui,sans-serif'],
+    serif: ["Serif",   'Georgia,"Times New Roman",serif'],
+    mono:  ["Typewriter", '"Courier New",ui-monospace,monospace'],
+    round: ["Rounded", '"Trebuchet MS","Segoe UI",Verdana,sans-serif'],
+    hand:  ["Handwritten", '"Comic Sans MS","Segoe Print",cursive']
+  };
+  var EMO = ',"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji"';
+  var st = {color:false, bold:false, font:"sans", theme:"black"};
+  try{ var sv = JSON.parse(localStorage.getItem(K) || "{}"); for(var k in st) if(sv[k] !== undefined) st[k] = sv[k]; }catch(e){}
+  if(!THEMES[st.theme]) st.theme = "black"; if(!FONTS[st.font]) st.font = "sans";
+  function persist(){ try{ localStorage.setItem(K, JSON.stringify(st)); }catch(e){} }
+
+  var cur = null, tok = 0, ui = null;
+
+  /* ---------- what to put on the picture, read from the message on screen ---------- */
+  function grab(w){
+    var bub = w.querySelector(".bubble[data-bubble]");
+    var text = bub ? (typeof bub._raw === "string" ? bub._raw : bub.textContent) : "";
+    text = String(text || "").replace(/\s+\n/g, "\n").trim();
+    if(text.length > 360) text = text.slice(0, 357).trim() + "\u2026";
+    var av = w.querySelector(".av"), src = "", bg = "", m = av && av.style && av.style.background ? av.style.background.match(/url\(\s*["']?([^"')]+)["']?\s*\)/) : null;
+    if(m) src = m[1];
+    else if(av){ try{ bg = getComputedStyle(av).backgroundColor; }catch(e){} }
+    var name = w.dataset.user || "Someone", ts = +w.dataset.ts || Date.now();
+    return {text:text, name:name, src:src, bg:bg || "#555", ts:ts};
+  }
+  function loadImg(src){
+    return new Promise(function(res){
+      if(!src) return res(null);
+      var im = new Image(); im.crossOrigin = "anonymous"; im.onload = function(){ res(im); }; im.onerror = function(){ res(null); }; im.src = src;
+    });
+  }
+
+  /* ---------- drawing ---------- */
+  function hexA(h, a){ var n = parseInt(h.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+  function wrap(x, text, maxW){
+    var out = [];
+    text.split("\n").forEach(function(par){
+      var words = par.split(/\s+/).filter(Boolean), line = "";
+      if(!words.length){ out.push(""); return; }
+      words.forEach(function(wd){
+        var t = line ? line + " " + wd : wd;
+        if(x.measureText(t).width <= maxW){ line = t; return; }
+        if(line){ out.push(line); line = ""; }
+        if(x.measureText(wd).width <= maxW){ line = wd; return; }
+        var piece = ""; Array.from(wd).forEach(function(ch){ if(x.measureText(piece + ch).width > maxW){ out.push(piece); piece = ch; } else piece += ch; }); line = piece;
+      });
+      if(line) out.push(line);
+    });
+    return out;
+  }
+  function draw(cv, q, img){
+    var x = cv.getContext("2d"), T = THEMES[st.theme], F = FONTS[st.font][1] + EMO, wt = st.bold ? "700 " : "400 ";
+    cv.width = W; cv.height = H;
+    x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
+    /* picture on the left, fading into the background */
+    var pw = Math.round(W * .54);
+    if(img){
+      var s = Math.max(pw / img.width, H / img.height), dw = img.width * s, dh = img.height * s;
+      x.save(); x.beginPath(); x.rect(0, 0, pw, H); x.clip();
+      if(!st.color && "filter" in x) x.filter = "grayscale(1)";
+      x.imageSmoothingQuality = "high"; x.drawImage(img, (pw - dw) / 2, (H - dh) / 2, dw, dh); x.filter = "none";
+      if(!st.color && !("filter" in x)){ try{ var d = x.getImageData(0, 0, pw, H), p = d.data; for(var i = 0; i < p.length; i += 4){ var g = p[i] * .3 + p[i+1] * .59 + p[i+2] * .11; p[i] = p[i+1] = p[i+2] = g; } x.putImageData(d, 0, 0); }catch(e){} }
+      x.restore();
+    } else {
+      var gr0 = x.createLinearGradient(0, 0, pw, H); gr0.addColorStop(0, st.color ? q.bg : "#6b6b6b"); gr0.addColorStop(1, st.color ? q.bg : "#2a2a2a");
+      x.fillStyle = gr0; x.fillRect(0, 0, pw, H);
+      x.fillStyle = "rgba(255,255,255,.85)"; x.font = "700 340px " + FONTS.sans[1]; x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillText((q.name[0] || "?").toUpperCase(), pw / 2 - 40, H / 2 + 14);
+    }
+    var gr = x.createLinearGradient(W * .14, 0, pw + 60, 0); gr.addColorStop(0, hexA(T.bg, 0)); gr.addColorStop(1, hexA(T.bg, 1));
+    x.fillStyle = gr; x.fillRect(0, 0, pw + 60, H);
+    /* the words, centred in the right half, as big as they can be */
+    var cx = W * .735, maxW = W * .4, size = 66, lines;
+    x.textAlign = "center"; x.textBaseline = "alphabetic";
+    for(; size >= 22; size -= 2){ x.font = wt + size + "px " + F; lines = wrap(x, q.text, maxW); if(lines.length * size * 1.22 <= 330 && lines.length <= 9) break; }
+    var lh = size * 1.22, maxL = Math.floor(330 / lh);
+    if(lines.length > maxL){ lines = lines.slice(0, maxL); lines[maxL - 1] = lines[maxL - 1].replace(/\s*\S{0,3}$/, "") + "\u2026"; }
+    var blockH = lines.length * lh + 96, top = (H - blockH) / 2 + 6;
+    x.fillStyle = T.fg;
+    lines.forEach(function(l, i){ x.fillText(l, cx, top + size + i * lh); });
+    var y = top + lines.length * lh + 28;
+    x.font = "italic " + (st.bold ? "700 " : "400 ") + "30px " + F; x.fillText("\u2013 " + q.name, cx, y);
+    x.fillStyle = T.mu; x.font = "400 19px " + FONTS.sans[1] + EMO;
+    var dt = new Date(q.ts); x.fillText(isNaN(dt) ? "" : dt.toLocaleDateString([], {year:"numeric", month:"short", day:"numeric"}), cx, y + 30);
+    x.textAlign = "right"; x.font = "400 17px " + FONTS.sans[1]; x.globalAlpha = .55; x.fillText("Los Purebreds", W - 20, H - 18); x.globalAlpha = 1;
+  }
+  function render(){
+    if(!cur || !ui) return;
+    var my = ++tok;
+    loadImg(cur.src).then(function(img){
+      if(my !== tok) return;
+      try{ draw(ui.cv, cur, img); }catch(e){ draw(ui.cv, cur, null); }
+    });
+  }
+
+  /* ---------- the window ---------- */
+  function say(t){ if(ui) ui.note.textContent = t || ""; }
+  function build(){
+    if(ui) return;
+    var ov = D.createElement("div"); ov.id = "qt-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Make it a Quote");
+    ov.innerHTML = '<div id="qt-box"><h3><span>\u275D Make it a Quote</span><button type="button" id="qt-x" aria-label="Close">\u2715</button></h3>' +
+      '<canvas id="qt-cv" width="1200" height="630"></canvas>' +
+      '<div id="qt-opts"><button type="button" class="qt-b" id="qt-col" title="Colour or black and white">Colour</button><button type="button" class="qt-b" id="qt-bold" title="Bold text"><b>B</b></button>' +
+      '<select id="qt-font" aria-label="Font"></select><select id="qt-th" aria-label="Style"></select></div>' +
+      '<div id="qt-acts"><button type="button" class="qt-b qt-pri" id="qt-send">Send to chat</button><button type="button" class="qt-b" id="qt-dl">Download</button><button type="button" class="qt-b" id="qt-cp">Copy</button></div>' +
+      '<div id="qt-note" role="status"></div></div>';
+    D.body.appendChild(ov);
+    var g = function(i){ return D.getElementById(i); };
+    ui = {ov:ov, cv:g("qt-cv"), col:g("qt-col"), bold:g("qt-bold"), font:g("qt-font"), th:g("qt-th"), note:g("qt-note")};
+    ui.font.innerHTML = Object.keys(FONTS).map(function(k){ return '<option value="' + k + '">' + FONTS[k][0] + '</option>'; }).join("");
+    ui.th.innerHTML = Object.keys(THEMES).map(function(k){ return '<option value="' + k + '">' + THEMES[k].n + '</option>'; }).join("");
+    function sync(){ ui.col.classList.toggle("on", st.color); ui.col.textContent = st.color ? "Colour" : "Black & white"; ui.bold.classList.toggle("on", st.bold); ui.font.value = st.font; ui.th.value = st.theme; }
+    ui.sync = sync;
+    ui.col.onclick = function(){ st.color = !st.color; persist(); sync(); render(); };
+    ui.bold.onclick = function(){ st.bold = !st.bold; persist(); sync(); render(); };
+    ui.font.onchange = function(){ st.font = ui.font.value; persist(); render(); };
+    ui.th.onchange = function(){ st.theme = ui.th.value; persist(); render(); };
+    g("qt-x").onclick = close;
+    ov.addEventListener("mousedown", function(e){ if(e.target === ov) close(); });
+    D.addEventListener("keydown", function(e){ if(e.key === "Escape" && ov.classList.contains("on")){ e.stopPropagation(); close(); } }, true);
+    g("qt-dl").onclick = function(){
+      try{ ui.cv.toBlob(function(b){ if(!b){ say("Couldn\u2019t make the picture."); return; } var a = D.createElement("a"); a.href = URL.createObjectURL(b); a.download = "quote-" + (cur.name || "chat").replace(/[^\w-]+/g, "") + ".png"; D.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000); say("Saved."); }, "image/png"); }
+      catch(e){ say("This profile picture can\u2019t be saved. Try the Send to chat button."); }
+    };
+    g("qt-cp").onclick = function(){
+      try{
+        if(!(navigator.clipboard && window.ClipboardItem)){ say("Copying pictures isn\u2019t supported here. Use Download."); return; }
+        ui.cv.toBlob(function(b){ navigator.clipboard.write([new ClipboardItem({"image/png": b})]).then(function(){ say("Copied."); }, function(){ say("Couldn\u2019t copy. Use Download."); }); }, "image/png");
+      }catch(e){ say("Couldn\u2019t copy. Use Download."); }
+    };
+    g("qt-send").onclick = function(){
+      if(typeof postMsg !== "function"){ say("Sending isn\u2019t available right now."); return; }
+      var url = ""; try{ url = ui.cv.toDataURL("image/jpeg", .85); if(url.length > 700000) url = ui.cv.toDataURL("image/jpeg", .65); }catch(e){ say("This profile picture can\u2019t be sent. Try Colour on or off."); return; }
+      if(url.length > 900000){ say("That picture is too big to send."); return; }
+      close(); postMsg(url, 1, 0);
+    };
+  }
+  function open(w){
+    cur = grab(w); if(!cur.text) return;
+    build(); ui.sync(); say(""); ui.ov.classList.add("on"); render();
+    try{ D.getElementById("qt-x").focus(); }catch(e){}
+  }
+  function close(){ if(ui) ui.ov.classList.remove("on"); cur = null; tok++; }
+
+  /* ---------- the button on every text message ---------- */
+  var ICON = '<svg viewBox="0 0 24 24"><path d="M7.5 8C5.6 8 4 9.6 4 11.5V16h5v-4.5H6.2c0-1 .7-1.8 1.8-2M17.5 8c-1.9 0-3.5 1.6-3.5 3.5V16h5v-4.5h-2.8c0-1 .7-1.8 1.8-2"/></svg>';
+  function add(w){
+    if(!w || !w.classList || !w.classList.contains("msg") || w.classList.contains("sys")) return;
+    var act = w.querySelector(".act"); if(!act || act.querySelector(".qt-btn") || !w.querySelector(".bubble[data-bubble]")) return;
+    var b = D.createElement("button"); b.type = "button"; b.className = "qt-btn"; b.title = "Make it a quote"; b.setAttribute("aria-label", "Make it a quote"); b.innerHTML = ICON;
+    b.onclick = function(ev){ ev.stopPropagation(); open(w); };
+    act.insertBefore(b, act.firstChild && act.firstChild.nextSibling ? act.firstChild.nextSibling : null);   // right after Reply
+  }
+  function start(){
+    var box = D.getElementById("box"); if(!box) return false;
+    box.querySelectorAll(".msg").forEach(add);
+    new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(add); }); }).observe(box, {childList:true});
+    return true;
+  }
+  var tries = 0, iv = setInterval(function(){ if(start() || ++tries > 40) clearInterval(iv); }, 250);
+  window.__pbQuote = {open:open};
+})();
+</script>
+<style id="qs-css">
+/* ===== Settings: Quick settings tiles on the list page (sits above the category rows) ===== */
+#stg.sx .qs-h{margin:6px 18px 8px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--sx-muted)}
+#stg.sx .qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 16px 14px}
+#stg.sx .qs-t{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-height:84px;padding:11px 12px;border-radius:16px;border:0;text-align:left;font:inherit;cursor:pointer;background:var(--sx-card);color:var(--sx-text);touch-action:manipulation;transition:background .15s,transform .1s}
+#stg.sx .qs-t:active{transform:scale(.97)}
+#stg.sx .qs-t[hidden]{display:none !important}
+#stg.sx .qs-r{display:flex;align-items:center;justify-content:space-between}
+#stg.sx .qs-i{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;background:var(--sx-fill)}
+#stg.sx .qs-s{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--sx-muted)}
+#stg.sx .qs-t b{display:block;font-size:14px;font-weight:600;line-height:1.2}
+#stg.sx .qs-t small{display:block;margin-top:2px;font-size:12px;line-height:1.25;color:var(--sx-muted)}
+#stg.sx .qs-t.on{background:var(--sx-blue);color:#fff}
+#stg.sx .qs-t.on .qs-i{background:rgba(255,255,255,.28)}
+#stg.sx .qs-t.on .qs-s,#stg.sx .qs-t.on small{color:rgba(255,255,255,.88)}
+#stg.sx .qs-t:focus-visible{outline:2px solid var(--sx-blue);outline-offset:2px}
+#stg.sx .qs.qs-off,#stg.sx .qs-h.qs-off{display:none}
+</style>
+<script id="qs-js">
+/* Quick settings tiles. Each tile drives the REAL control that already exists in Settings (it clicks the hidden checkbox), so
+   saving, Cancel, "this device only" and the live preview all behave exactly as before. A tile whose control is missing stays hidden. */
+(function(){
+  "use strict";
+  var D = document;
+  function find(sel){ return D.querySelector("#stg " + sel); }
+  function glass(){ try{ return window.__pbGlass ? window.__pbGlass.get() : null; }catch(e){ return null; } }
+  var T = [
+    {k:"rr",   ic:"\uD83D\uDC41", n:"Read receipts",    box:"#rrchk",           sub:function(on){ return on ? "Others see when you read" : "Hidden from others"; }},
+    {k:"wm",   ic:"\uD83C\uDF0A", n:"Wallpaper motion", box:"#wmotion",         sub:function(on){ var w = find("#wspeed"); return on && w && w.selectedIndex >= 0 ? w.options[w.selectedIndex].text : "Still"; }},
+    {k:"gl",   ic:"\uD83E\uDDCA", n:"Dark glass",       go:"appearance",        state:function(){ var g = glass(); return g == null ? null : g > 0; }, sub:function(){ var g = glass(); return g == null ? "" : "Opacity " + g + "%"; }},
+    {k:"snd",  ic:"\uD83D\uDD0A", n:"Sounds",           box:"#n-snd",           sub:function(on){ return on ? "Message pings on" : "Muted"; }},
+    {k:"pop",  ic:"\uD83D\uDD14", n:"Pop-up alerts",    box:"#n-on",            sub:function(on){ return on ? "Shows over other tabs" : "Off"; }},
+    {k:"pk",   ic:"\uD83D\uDEA8", n:"Panic key",        box:"#pk-on",           sub:function(on){ return on ? "On" : "Off"; }},
+    {k:"rm",   ic:"\uD83C\uDFC3", n:"Reduce motion",    box:'[data-k="rm"]',    sub:function(on){ return on ? "Animations off" : "Animations on"; }},
+    {k:"ai",   ic:"\u2728",        n:"Pure AI button",   box:"#pa-fab",          sub:function(on){ return on ? "Beta, shown" : "Beta, hidden"; }}
+  ];
+  function init(){
+    var list = D.querySelector("#stg .sx-list"), first = list && list.querySelector(".sx-grp");
+    if(!list || !first) return false;
+    if(D.getElementById("qs-grid")) return true;
+    var h1 = D.createElement("div"); h1.className = "qs-h"; h1.id = "qs-h1"; h1.textContent = "Quick settings";
+    var grid = D.createElement("div"); grid.className = "qs"; grid.id = "qs-grid";
+    var h2 = D.createElement("div"); h2.className = "qs-h"; h2.id = "qs-h2"; h2.textContent = "All settings";
+    grid.innerHTML = T.map(function(t){
+      return '<button type="button" class="qs-t" data-q="' + t.k + '" aria-pressed="false"><span class="qs-r"><span class="qs-i">' + t.ic + '</span><span class="qs-s"></span></span><span><b>' + t.n + '</b><small></small></span></button>';
+    }).join("");
+    list.insertBefore(h1, first); list.insertBefore(grid, first); list.insertBefore(h2, first);
+    var btn = {}; T.forEach(function(t){ btn[t.k] = grid.querySelector('[data-q="' + t.k + '"]'); });
+    var si = D.querySelector("#stg .sx-search input");
+    function refresh(){
+      /* Settings clears the search box by script each time it opens (no input event), so bring the tiles back too */
+      if(si && !si.value.trim()) [h1, grid, h2].forEach(function(e){ e.classList.remove("qs-off"); });
+      T.forEach(function(t){
+        var b = btn[t.k], on = false, box = null;
+        if(t.box){ box = find(t.box); b.hidden = !box; if(!box) return; on = box.checked; b.disabled = !!box.disabled; }
+        else { var st = t.state ? t.state() : null; b.hidden = st == null; if(st == null) return; on = st; }
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+        b.querySelector(".qs-s").textContent = t.go ? "\u203A" : (on ? "ON" : "OFF");
+        b.querySelector("small").textContent = t.sub(on);
+      });
+    }
+    T.forEach(function(t){
+      btn[t.k].onclick = function(){
+        if(t.box){ var box = find(t.box); if(box && !box.disabled){ box.click(); } }
+        else if(t.go){ var row = D.querySelector('#stg .sx-row[data-p="' + t.go + '"]'); if(row) row.click(); }
+        refresh();
+      };
+    });
+    /* keep the tiles honest: when anything in Settings changes, when it opens, and after Save / Cancel */
+    var stg = D.getElementById("stg");
+    ["change","input"].forEach(function(ev){ stg.addEventListener(ev, function(){ setTimeout(refresh, 0); }, true); });
+    stg.addEventListener("click", function(e){ var t = e.target; if(t && t.closest && t.closest("#save,#stgcancel,#stgx")) setTimeout(refresh, 250); }, true);
+    new MutationObserver(function(){ refresh(); }).observe(stg, {attributes:true, attributeFilter:["class"]});
+    /* the search box above hides tiles while you are searching, like it hides the rows */
+    if(si) si.addEventListener("input", function(){ var q = !!si.value.trim(); [h1, grid, h2].forEach(function(e){ e.classList.toggle("qs-off", q); }); });
+    refresh(); setTimeout(refresh, 1500);
+    return true;
+  }
+  var tries = 0, iv = setInterval(function(){ if(init() || ++tries > 60) clearInterval(iv); }, 250);
+})();
+</script>
+<style id="cb-perf-css">
+/* ===== Lenovo 500e performance layer (html.cb only) =====
+   Celeron / N100 class CPU, integrated GPU, 4-8 GB RAM, 1366x768. Nothing here changes layout, only what costs paint time. */
+
+/* Backdrop blur is already off in Chromebook mode, so the see-through "glass" panels would let chat text show through them.
+   Make them (almost) solid instead. !important beats the opacity slider, which sets these on <html> inline. */
+html.cb{--gl-main:.92 !important;--gl-pop:1 !important}
+
+/* full-screen and large blurs: a 38-64 px blur over a big area is the single most expensive thing this page can ask the GPU for */
+html.cb #utview .pt-tint{filter:none !important;opacity:.35}
+html.cb #games #utview.pt-mplay::before{filter:none !important;opacity:.16}
+html.cb #pureai-fab::before{filter:none !important;animation:none !important;opacity:.3}
+html.cb #pureai .pa-wave,html.cb .scr .wv{filter:none !important}
+
+/* big soft shadows on pop-ups and sheets repaint a large area every time they open */
+html.cb :is(#hmore-menu,#onpop,#plusmenu,#emo-panel,#gif-panel,#emo-sug,.act,#stg,#cv-tray){box-shadow:0 4px 12px rgba(0,0,0,.4) !important}
+
+/* background tab or minimised window: nothing should keep animating */
+html.cb.pb-hid *,html.cb.pb-hid *::before,html.cb.pb-hid *::after{animation-play-state:paused !important}
+</style>
+<script id="cb-perf-js">
+(function(){
+  "use strict";
+  if(!window.__CB) return;
+  var H = document.documentElement;
+  function vis(){ H.classList.toggle("pb-hid", document.hidden); }
+  document.addEventListener("visibilitychange", vis); vis();
+})();
+</script>
 </body>
 </html>

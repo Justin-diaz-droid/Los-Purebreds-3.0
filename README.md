@@ -551,3 +551,41 @@ Upload the new `src/worker.js`, `public/index.html` and `source/index.html`. Ope
 - Videos already copied stay after sign-out. "Delete my PureTube data" removes them.
 
 The test scripts are packed in `tools/tests.zip`. Unzip it inside `tools/` to get `tools/test/` back.
+
+## Lenovo 500e (Chromebook mode) performance layer
+
+On a Chromebook (or with `?cb=1`, or Settings > Advanced > Chromebook mode = On) the page adds `html.cb`. Beyond what it already did (no backdrop blur, touch and pen fixes) it now also:
+
+- starts with the **moving wallpaper off** (only if you never chose; Settings still turns it back on),
+- makes the **glass panels near-solid** (backdrop blur is off there, so see-through panels let chat text show through),
+- removes the **38 px / 64 px blurs** behind PureTube and the animated blur ring on the Pure AI button,
+- shrinks the big soft shadows on pop-ups and the Settings sheet,
+- pauses every CSS animation while the tab is hidden.
+
+All of it lives in `<style id="cb-perf-css">` / `<script id="cb-perf-js">` at the very end of `source/index.html`. Edit `source/index.html`, then `node tools/build.mjs`.
+
+## Settings: Quick settings tiles
+
+`<style id="qs-css">` / `<script id="qs-js">` (end of `source/index.html`) add a **Quick settings** grid above the category list in Settings. Each tile clicks the real control that already exists, so Save / Cancel, "this device only" and the live preview work as before:
+
+| Tile | Control it drives |
+|---|---|
+| Read receipts | `#rrchk` |
+| Wallpaper motion | `#wmotion` (shows the speed from `#wspeed`) |
+| Dark glass | opens Appearance; shows `window.__pbGlass` opacity |
+| Sounds / Pop-up alerts | `#n-snd` / `#n-on` |
+| Panic key | `#pk-on` |
+| Reduce motion | `[data-k="rm"]` |
+| Pure AI button | `#pa-fab` |
+
+A tile whose control is missing hides itself. To add one, add a row to the `T` list in `qs-js`.
+Checkbox tiles that say "Press Save changes" in their card still need Save, same as before.
+
+## Make it a Quote
+
+`<style id="qt-css">` / `<script id="qt-js">` (end of `source/index.html`). Every text message gets a quote button (❝) in its hover buttons, right after Reply, for your own messages and everyone else's. It opens a window with a 1200x630 picture drawn on a canvas: the sender's profile picture on the left (black and white by default) fading into the background, the message in big centred text, "– Name" and the date, and "Los Purebreds" in the corner.
+
+- Options: Colour / Black & white, Bold, five fonts, four styles (Black, White, Midnight, Ember). They are remembered on this device (`pb_qt`).
+- **Send to chat** posts the picture as a normal photo message in the chat you are in (`postMsg`, JPEG kept under the chat's size limit). **Download** saves a PNG. **Copy** puts the PNG on the clipboard.
+- Nothing is uploaded unless you press Send to chat. Voice, photo, file and poll messages have no quote button.
+- If a profile picture comes from another website and the browser refuses to export it, Download / Send tell you so; people without a picture get a coloured initial.
