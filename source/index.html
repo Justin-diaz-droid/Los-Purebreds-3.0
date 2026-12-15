@@ -29204,7 +29204,7 @@ html.cb #topbanner .ti-icon,html.cb #home .hm-mascot,html.cb .ib-dot,html.cb #tr
 
   /* ---------- hide / show the message bar ---------- */
   var tray = $("tray"), btn = null, hidden = false;
-  try{ hidden = localStorage.getItem(KEY) === "1"; }catch(e){}
+  try{ localStorage.removeItem(KEY); }catch(e){}   /* hide-message-bar feature removed */ B.classList.remove("hide-tray");
   function paintHandle(){
     if(!btn) return;
     btn.setAttribute("aria-expanded", hidden ? "false" : "true");
@@ -29230,7 +29230,7 @@ html.cb #topbanner .ti-icon,html.cb #home .hm-mascot,html.cb .ib-dot,html.cb #tr
     }
     setTimeout(function(){ try{ window.dispatchEvent(new Event("resize")); }catch(e){} }, 440);
   }
-  if(tray && tray.parentNode){
+  if(false && tray && tray.parentNode){   /* hide-message-bar button removed */
     var wrap = D.createElement("div"); wrap.id = "tray-hwrap";
     wrap.innerHTML = '<button type="button" id="tray-handle" aria-controls="tray"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span class="th-l"></span></button>';
     tray.parentNode.insertBefore(wrap, tray);
@@ -30276,21 +30276,40 @@ html[data-lay="lp"] #stg.sx .btn:not(.alt),html[data-lay="lp"] #stg.sx .sx-eye.o
 html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
 </style>
 <script id="lp-stickbottom-js">
-/* Keep the chat pinned to the newest message. If you are at (or within ~80px of) the bottom and anything in the chat changes height
-   (avatars, fonts, images, time stamps, the message bar), the view re-pins instead of leaving the newest message half hidden. */
+/* Keep the chat on the newest message.
+   Once you have scrolled to the very bottom, the chat stays there: if anything moves the view back up on its own (late-loading images,
+   time stamps, the message bar ...) and you did not scroll, it is put straight back at the newest message.
+   Scrolling up yourself (wheel, trackpad, touch, keys, scrollbar) always works and releases the lock. */
 (function(){
-  var box = document.getElementById("box"); if(!box || !window.ResizeObserver) return;
-  var stick = true;
+  var box = document.getElementById("box"); if(!box) return;
+  var locked = true, lastIn = 0, prevTop = box.scrollTop;
   function dist(){ return box.scrollHeight - box.scrollTop - box.clientHeight; }
   function newest(){ try{ return winHi === Infinity; }catch(e){ return true; } }   // only when the newest messages are the ones drawn
-  function pin(){ if(stick && newest() && box.clientHeight && dist() > 1) box.scrollTop = box.scrollHeight; }
-  box.addEventListener("scroll", function(){ stick = dist() < 80; }, { passive: true });
-  var ro = new ResizeObserver(function(){ pin(); });
-  function watch(n){ if(n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("tsep"))) ro.observe(n); }
-  [].forEach.call(box.children, watch);
-  new MutationObserver(function(list){ list.forEach(function(m){ [].forEach.call(m.addedNodes, watch); }); pin(); }).observe(box, { childList: true });
-  ro.observe(box);
-  [250, 900, 2500].forEach(function(ms){ setTimeout(function(){ pin(); }, ms); });   // once fonts / images / the layout have settled after opening
+  function idle(){ return Date.now() - lastIn > 450; }
+  function enforce(){
+    if(!locked || !newest() || !box.clientHeight || !idle()) return;
+    if(dist() > 4) box.scrollTop = box.scrollHeight;
+  }
+  var mark = function(){ lastIn = Date.now(); };
+  ["wheel","touchstart","touchmove","keydown","pointerdown","pointermove","pointerup","mousedown"].forEach(function(n){
+    box.addEventListener(n, mark, { passive: true, capture: true });
+  });
+  document.addEventListener("keydown", function(e){ if(["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"," "].indexOf(e.key) >= 0) mark(); }, true);
+  box.addEventListener("scroll", function(){
+    var d = dist();
+    if(!idle() || Date.now() - lastIn < 1) { locked = d <= 4; }      // you are scrolling: locked only while you sit at the very bottom
+    else if(locked) enforce();                                        // the view moved by itself: undo it
+    prevTop = box.scrollTop;
+  }, { passive: true });
+  if(window.ResizeObserver){
+    var ro = new ResizeObserver(enforce);
+    var watch = function(n){ if(n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("tsep"))) ro.observe(n); };
+    [].forEach.call(box.children, watch);
+    new MutationObserver(function(list){ list.forEach(function(m){ [].forEach.call(m.addedNodes, watch); }); enforce(); }).observe(box, { childList: true });
+    ro.observe(box);
+  }
+  setInterval(enforce, 150);
+  [250, 900, 2500].forEach(function(ms){ setTimeout(enforce, ms); });
 })();
 </script>
 <script id="lp-emoji-outside-js">
@@ -30307,5 +30326,6 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
   }, true);
 })();
 </script>
+<style id="lp-no-hide-tray-css">#tray-hwrap,#tray-handle{display:none !important}html body.hide-tray #tray#tray,html[data-lay="lp"] body.hide-tray #tray#tray{max-height:none !important;opacity:1 !important;visibility:visible !important;translate:none !important;overflow:visible !important;pointer-events:auto !important}html[data-lay="lp"] body.hide-tray #box{padding-bottom:10px !important}</style>
 </body>
 </html>
