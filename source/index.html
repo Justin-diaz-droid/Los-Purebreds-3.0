@@ -2493,7 +2493,11 @@ function setEditedTag(wrap, on){
    Only the newest ~15 messages of the channel you are looking at are drawn. Scroll up and older ones load in
    (15 at a time); rows that are far off-screen are removed again, so the page stays light however long the history is. */
 const WIN_INIT = 15, WIN_STEP = 15, WIN_CAP = 45;
-let winLo = 0, winHi = Infinity, winLoading = false, winTopDone = false, winRaf = 0, winIdle = 0;   // a row is drawn when winLo <= its time <= winHi
+let winLo = 0, winHi = Infinity, winLoading = false, winTopDone = false, winRaf = 0, winIdle = 0, lastScrollAt = 0;
+/* A scroll write that changes nothing is skipped, and none is made while a scroll is still running (trackpad momentum, a touch fling):
+   on a slow laptop the page's copy of the position lags the real one, so writing it back pulls the view up by a row. */
+const scrolling = (ms = 250) => Date.now() - lastScrollAt < ms;
+function putTop(bx, v){ v = Math.max(0, v); if(Math.abs(bx.scrollTop - v) >= 1) bx.scrollTop = v; }   // a row is drawn when winLo <= its time <= winHi
 function viewMatch(m){                                   // does this message belong to the channel / chat on screen?
   const ch = m.ch || "";
   return curCh === "dm" ? ((ch === "dm" || ch === "grp") && dmKey(m) === dmWith) : isRoomCh(curCh) ? ch === curCh : curCh === "gal" ? ch === "gal" : curCh === "polls" ? ch === "polls" : curCh === "shame" ? ch === "shame" : !ch;
@@ -2516,7 +2520,7 @@ function capTop(){                                       // pinned to the bottom
   const cut = rows.length - WIN_CAP, h0 = bx.scrollHeight, t0 = bx.scrollTop;
   rows.slice(0, cut).forEach(e => e.remove());
   winLo = +rows[cut].dataset.ts || 0; winTopDone = false;
-  bx.scrollTop = t0 - (h0 - bx.scrollHeight);
+  putTop(bx, t0 - (h0 - bx.scrollHeight));
 }
 function trimFar(margin, minKeep){                       // unload rows that are well away from the screen (top and bottom ends only)
   const bx = $("box"); if(winLoading || !bx.clientHeight) return;
@@ -2531,7 +2535,7 @@ function trimFar(margin, minKeep){                       // unload rows that are
   rows.slice(b).forEach(e => e.remove());
   if(a){ winLo = +rows[a].dataset.ts || 0; winTopDone = false; }
   if(b < rows.length) winHi = +rows[b - 1].dataset.ts || 0;
-  bx.scrollTop = t0 - dTop;
+  putTop(bx, t0 - dTop);
   queueRegroup();
 }
 function loadOlder(){
@@ -2542,7 +2546,7 @@ function loadOlder(){
   const bx = $("box"), h0 = bx.scrollHeight, t0 = bx.scrollTop;
   winLoading = true; winLo = newLo;
   try { older.filter(m => (m.ts || 0) >= newLo).forEach(m => renderRow(m)); regroup(); } finally { winLoading = false; }
-  bx.scrollTop = t0 + (bx.scrollHeight - h0);            // keep what you were reading exactly where it was
+  putTop(bx, t0 + (bx.scrollHeight - h0));               // keep what you were reading exactly where it was
   if(winRows().length > WIN_CAP) trimFar(bx.clientHeight, 20);
   return true;
 }
@@ -2591,6 +2595,7 @@ window.__pbTop = () => {                                // "jump to first messag
   requestAnimationFrame(() => requestAnimationFrame(() => { $("box").scrollTop = 0; }));   // again once the top banner has appeared, so it stays in view
 };
 $("box").addEventListener("scroll", () => {
+  lastScrollAt = Date.now();
   if(winRaf) return;
   winRaf = requestAnimationFrame(() => {
     winRaf = 0; if(winLoading) return;
@@ -2598,7 +2603,9 @@ $("box").addEventListener("scroll", () => {
     if(bx.scrollTop < 250) topLoad();
     else if(bx.scrollHeight - bx.scrollTop - bx.clientHeight < 250 && winHi !== Infinity) loadNewer();
     setTop();
-    clearTimeout(winIdle); winIdle = setTimeout(() => trimFar(bx.clientHeight * 1.5, 10), 400);
+    clearTimeout(winIdle);
+    const later = () => { if(scrolling(600)){ winIdle = setTimeout(later, 300); return; } trimFar(Math.max(bx.clientHeight * 1.5, 700), 10); };   // only once the scrolling has really stopped
+    winIdle = setTimeout(later, 600);
   });
 }, { passive: true });
 
@@ -2797,7 +2804,7 @@ function regroup(){
     want.forEach(([e, t]) => { const d = document.createElement("div"); d.className = "tsep"; d.textContent = t; box.insertBefore(d, e); });
   }
   document.body.classList.toggle("has-peers", conns.length > 0);
-  if(near) box.scrollTop = box.scrollHeight;
+  if(near && !scrolling()) box.scrollTop = box.scrollHeight;
 }
 
 /* ---------- bubble color / image ---------- */
@@ -30282,13 +30289,14 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
    Scrolling up yourself (wheel, trackpad, touch, keys, scrollbar) always works and releases the lock. */
 (function(){
   var box = document.getElementById("box"); if(!box) return;
-  var locked = true, lastIn = 0, prevTop = box.scrollTop;
+  var locked = true, lastIn = 0, prevTop = box.scrollTop, selfAt = 0, lastEv = 0;
   function dist(){ return box.scrollHeight - box.scrollTop - box.clientHeight; }
   function newest(){ try{ return winHi === Infinity; }catch(e){ return true; } }   // only when the newest messages are the ones drawn
   function idle(){ return Date.now() - lastIn > 450; }
   function enforce(){
     if(!locked || !newest() || !box.clientHeight || !idle()) return;
-    if(dist() > 4) box.scrollTop = box.scrollHeight;
+    if(typeof scrolling === "function" && scrolling()) return;   // a fling is still running: do not fight it
+    if(dist() > 4){ selfAt = Date.now(); box.scrollTop = box.scrollHeight; }
   }
   var mark = function(){ lastIn = Date.now(); };
   ["wheel","touchstart","touchmove","keydown","pointerdown","pointermove","pointerup","mousedown"].forEach(function(n){
@@ -30296,8 +30304,8 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
   });
   document.addEventListener("keydown", function(e){ if(["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"," "].indexOf(e.key) >= 0) mark(); }, true);
   box.addEventListener("scroll", function(){
-    var d = dist();
-    if(!idle() || Date.now() - lastIn < 1) { locked = d <= 4; }      // you are scrolling: locked only while you sit at the very bottom
+    var d = dist(), t = Date.now(), run = t - lastEv < 120 && t - selfAt > 60; lastEv = t;   // a run of scroll events that are not ours = momentum / touch fling
+    if(!idle() || t - lastIn < 1 || run) { locked = d <= 4; }      // you are scrolling: locked only while you sit at the very bottom
     else if(locked) enforce();                                        // the view moved by itself: undo it
     prevTop = box.scrollTop;
   }, { passive: true });
