@@ -982,5 +982,37 @@ html[data-lay="lp"] #stg.sx .v3seg button.on{background:var(--lp-acc,#1f6feb);co
 html[data-lay="lp"] #stg.sx .btn:not(.alt),html[data-lay="lp"] #stg.sx .sx-eye.on{background:var(--lp-acc,#1f6feb);color:var(--lp-on,#fff)}
 html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
 </style>
+<script id="lp-stickbottom-js">
+/* Keep the chat pinned to the newest message. If you are at (or within ~80px of) the bottom and anything in the chat changes height
+   (avatars, fonts, images, time stamps, the message bar), the view re-pins instead of leaving the newest message half hidden. */
+(function(){
+  var box = document.getElementById("box"); if(!box || !window.ResizeObserver) return;
+  var stick = true;
+  function dist(){ return box.scrollHeight - box.scrollTop - box.clientHeight; }
+  function newest(){ try{ return winHi === Infinity; }catch(e){ return true; } }   // only when the newest messages are the ones drawn
+  function pin(){ if(stick && newest() && box.clientHeight && dist() > 1) box.scrollTop = box.scrollHeight; }
+  box.addEventListener("scroll", function(){ stick = dist() < 80; }, { passive: true });
+  var ro = new ResizeObserver(function(){ pin(); });
+  function watch(n){ if(n.nodeType === 1 && (n.classList.contains("msg") || n.classList.contains("tsep"))) ro.observe(n); }
+  [].forEach.call(box.children, watch);
+  new MutationObserver(function(list){ list.forEach(function(m){ [].forEach.call(m.addedNodes, watch); }); pin(); }).observe(box, { childList: true });
+  ro.observe(box);
+  [250, 900, 2500].forEach(function(ms){ setTimeout(function(){ pin(); }, ms); });   // once fonts / images / the layout have settled after opening
+})();
+</script>
+<script id="lp-emoji-outside-js">
+/* Click (or tap) anywhere outside the emoji box to close it. */
+(function(){
+  document.addEventListener("pointerdown", function(e){
+    var p = document.getElementById("emo-panel");
+    if(!p || p.style.display !== "flex" || p.classList.contains("closing")) return;
+    if(e.target.closest && e.target.closest("#emo-panel,#emo-btn,#emo-sug")) return;   // inside the box, its button, or the :shortcode: list
+    try{
+      if(window.__rxPick && typeof cancelReact === "function") cancelReact();   // picking a reaction: back out of it
+      else setShown(p, false, "flex");
+    }catch(x){ p.style.display = "none"; }
+  }, true);
+})();
+</script>
 </body>
 </html>
