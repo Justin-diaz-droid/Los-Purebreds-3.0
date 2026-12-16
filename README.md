@@ -564,22 +564,28 @@ On a Chromebook (or with `?cb=1`, or Settings > Advanced > Chromebook mode = On)
 
 All of it lives in `<style id="cb-perf-css">` / `<script id="cb-perf-js">` at the very end of `source/index.html`. Edit `source/index.html`, then `node tools/build.mjs`.
 
-## Settings: Quick settings tiles
+## Settings: new look (Home, tabs, live preview, Themes)
 
-`<style id="qs-css">` / `<script id="qs-js">` (end of `source/index.html`) add a **Quick settings** grid above the category list in Settings. Each tile clicks the real control that already exists, so Save / Cancel, "this device only" and the live preview work as before:
+`<style id="sv-css">` / `<style id="sv-compact-css">` / `<script id="sv-js">` (end of `source/index.html`, replaces the old `qs-*` quick tiles). It sits on top of the older Settings code: the old cards are *re-hosted* in the new layout (same elements, so every control and handler still works), and the old sidebar / iframe preview are hidden. If the script fails before it moves anything, the old Settings stay.
 
-| Tile | Control it drives |
-|---|---|
-| Read receipts | `#rrchk` |
-| Wallpaper motion | `#wmotion` (shows the speed from `#wspeed`) |
-| Dark glass | opens Appearance; shows `window.__pbGlass` opacity |
-| Sounds / Pop-up alerts | `#n-snd` / `#n-on` |
-| Panic key | `#pk-on` |
-| Reduce motion | `[data-k="rm"]` |
-| Pure AI button | `#pa-fab` |
+- **Home:** profile header (opens Account), search, **Quick settings** (8 tiles) and **All settings** (6 categories). The search box shows every card that matches, from any page.
+- **Detail view:** `‹ Settings`, tabs **Look · Chat · Privacy · Sound · Account · More**, and **Done**. **More** has chips for Home & dashboard, Pure AI, Devices & sync, Advanced, About. Cards are placed by their `data-cat` (set by `sx-js`).
+- **Look:** a mock chat that updates from `draft` (wallpaper colour / image + dimming, message font, bubble colour) plus the pending accent and glass. The **Themes** panel: six presets (wallpaper colour + accent, see `THEMES`), Glass opacity, Image dimming, Accent, Message font. **Keep changes** presses the real Save button; **Reset** puts these back to defaults (still needs Keep). The old Appearance options (layout, wallpaper picture, text colour, cursor ...) are under **More appearance options**.
+- **Accent** is new and separate from the wallpaper colour: `pb_accent` (this device only). `applyWall()` is wrapped so the picked accent is re-applied after it runs. Picking a colour by hand in the old colour box clears it. Glass opacity is held as a pending value and written with `__pbGlass.set` on Keep.
+- **Done** asks Keep / Discard if there are unsaved changes; Esc still closes without saving.
 
-A tile whose control is missing hides itself. To add one, add a row to the `T` list in `qs-js`.
-Checkbox tiles that say "Press Save changes" in their card still need Save, same as before.
+| Tile | What it drives | Applies |
+|---|---|---|
+| Do not disturb | unticks `#n-on` and `#n-snd` (remembers them) | on Keep |
+| Read receipts | `#rrchk` | on Keep |
+| Wallpaper motion | `#wmotion` (shows `#wspeed`) | at once |
+| Dark glass | opens Look, focuses Glass opacity | - |
+| Sounds | `#n-snd` | on Keep |
+| Panic key | `#pk-on` (shows `#pk-key`) | on Keep |
+| Compact chat | `html.pb-compact` (`pb_compact`, switch `#pa-compact` in Chat) | at once |
+| Pure AI | `#pa-fab` | at once |
+
+A tile whose control is missing hides itself. To add one, add an entry to `TILES` in `sv-js`. Tiles that need Keep show a floating "You have unsaved changes" bar.
 
 ## Make it a Quote
 
