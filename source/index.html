@@ -10927,6 +10927,102 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
 })();
 </script>
 
+<script id="lp-login-v4">
+/* ===== Los Purebreds 3.0 sign-in look (v4) =====
+   One shared look for every start screen: Welcome back, Welcome, Room code, Create an account, Sign in, You're all set,
+   Loading and Done. Used by script#v3-js (the screens) and script#px-flow (loading + done), each drawn in its own
+   shadow root, so site CSS can't change them. All sizes are written in "u" (1u = 1px on the 1534 x 918 mock-up) and scaled by --s,
+   which fit() keeps in step with the window. */
+(function(){
+  var WAVE=(function(){var W=285,H=130,p=["0,"+H],x,t;for(x=0;x<=W;x+=5){t=2*Math.PI*x/W;p.push(x+","+(76-44*Math.sin(t+1.1)-8*Math.sin(2*t+.4)).toFixed(1))}p.push(W+","+H);
+    return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none"><polygon fill="#fff" points="'+p.join(" ")+'"/></svg>')})();
+  var CSS=[
+  ":host{all:initial}*{box-sizing:border-box}",
+  ".v4{--s:1;--wv:50%;--blue:#5382ec;--blue2:#4474de;--ink:#20242f;--mut:#9a9da6;position:absolute;inset:0;overflow:hidden;color:#fff;font-family:'Google Sans','Product Sans','Plus Jakarta Sans',Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased;background:#05070d url(assets/wallpapers/lp_m3.svg) center/cover no-repeat}",
+  ".v4.mid{--wv:55%}.v4.col{--wv:53%}",
+  /* the white sheet with the wavy top edge */
+  ".sh{position:absolute;left:0;right:0;bottom:0;top:var(--wv);background:#fff}",
+  ".sh::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:130u;background:url(__WAVE__) repeat-x left bottom/285u 130u}",
+  ".c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}.c::-webkit-scrollbar{display:none}",
+  ".top{flex:0 0 var(--wv);width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34u;padding:20u 20u 40u}",
+  ".bot{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;gap:26u;width:100%;padding:34u 20u 60u}",
+  ".mid .c,.col .c{justify-content:center;gap:28u;padding:24u 20u 40u}.mid .c{padding-top:10u}",
+  /* round picture */
+  ".av{position:relative;flex:none;width:172u;height:172u;border-radius:50%;background:#fff;overflow:hidden;display:grid;place-items:center;box-shadow:0 10u 30u rgba(0,0,0,.28)}",
+  ".av.gr{background:#f1f1f1}.av.ph{background:#cfd2d8}",
+  ".av img{position:absolute;width:140%;max-width:none;left:50%;top:3%;transform:translateX(-36%);pointer-events:none;user-select:none}",
+  ".av svg{width:56%;height:56%}",
+  /* blue title */
+  ".pill{display:inline-block;max-width:92%;background:var(--blue);color:#fff;font-weight:500;font-size:46u;line-height:1.1;padding:20u 24u;border-radius:20u;text-align:center;overflow-wrap:anywhere;box-shadow:0 8u 24u rgba(30,60,140,.35)}",
+  ".pill.sm{font-size:34u;padding:16u 22u}",
+  ".gp{display:inline-block;max-width:92%;background:#eceef3;color:#4a4f5c;font-size:30u;font-weight:500;padding:14u 34u;border-radius:14u;text-align:center;overflow-wrap:anywhere}",
+  /* buttons */
+  ".btn{appearance:none;border:0;display:block;width:min(86vw,530u);height:84u;border-radius:18u;background:var(--blue);color:#fff;font-weight:400;font-size:34u;line-height:1;font-family:inherit;cursor:pointer;transition:background .15s,transform .12s,box-shadow .15s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;box-shadow:0 6u 18u rgba(60,100,200,.3)}",
+  ".btn:hover{background:var(--blue2)}.btn:active{transform:scale(.97)}",
+  ".btn.big{height:128u;font-size:54u;width:min(86vw,668u);border-radius:22u}",
+  ".btn.sec{background:#f1f1f1;color:#9a9a9a;box-shadow:none}.btn.sec:hover{background:#e6e6e8;color:#777}",
+  ".btn.sm{height:70u;font-size:30u;width:auto;min-width:min(40vw,264u);padding:0 30u;white-space:nowrap}",
+  ".btn[disabled]{opacity:.6;cursor:default}",
+  ".btn:focus-visible,.f:focus-visible,.lk:focus-visible{outline:3px solid #9bb8f7;outline-offset:3u}",
+  ".or{display:flex;align-items:center;gap:14u;width:min(86vw,530u);color:#9a9a9a;font-size:34u;justify-content:center}",
+  ".or i{flex:1;height:2px;background:repeating-linear-gradient(90deg,#aaa 0 8u,transparent 8u 13u);opacity:.8}",
+  ".cap{color:#9a9a9a;font-size:30u;text-align:center}",
+  ".lk{appearance:none;background:none;border:0;color:#7a7e89;font-weight:400;font-size:28u;line-height:1.2;font-family:inherit;cursor:pointer;padding:8u 14u;border-radius:10u;text-decoration:underline;text-underline-offset:4u}.lk:hover{color:var(--blue)}",
+  ".er{min-height:1.3em;color:#d93a3a;font-size:26u;text-align:center;max-width:min(86vw,668u);line-height:1.3}",
+  /* fields */
+  ".f{display:flex;align-items:center;width:min(86vw,668u);height:96u;border-radius:18u;background:#eef0f4;border:2px solid #dde1ea;padding:0 26u;gap:14u;transition:border-color .15s,box-shadow .15s}",
+  ".f:focus-within{border-color:var(--blue);box-shadow:0 0 0 4px rgba(83,130,236,.2)}",
+  ".f input{all:unset;flex:1;min-width:0;color:var(--ink);font-weight:400;font-size:34u;line-height:1.1;font-family:inherit;height:100%}",
+  ".f input::placeholder{color:#8b8f99}",
+  ".f svg{flex:none;width:30u;height:30u;color:#7b7f89}",
+  /* account card */
+  ".cd{display:flex;align-items:stretch;gap:0;background:#f4f6fa;border:1px solid #e1e5ee;border-radius:56u;padding:30u;box-shadow:0 24u 60u rgba(5,10,30,.38);color:var(--ink);max-width:94vw}",
+  ".cd .fm{display:flex;flex-direction:column;gap:24u;align-items:stretch;width:min(80vw,400u);padding:6u 30u 6u 6u}",
+  ".cd .fm .f{width:100%;height:84u;background:#fff;border-radius:16u;padding:0 22u}.cd .fm .f input{font-size:30u}",
+  ".cd .fm .btn{width:100%;height:80u;font-size:32u;margin-top:6u}",
+  ".cd .rq{width:min(40vw,330u);border-left:3px solid #d3d7e0;padding:6u 6u 6u 28u;display:flex;flex-direction:column}",
+  ".cd .rq h3{margin:0 0 18u;padding-bottom:16u;border-bottom:3px solid #d3d7e0;font-size:28u;font-weight:600;color:#555b69}",
+  ".cd .rq ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:22u}",
+  ".cd .rq li{display:flex;gap:14u;align-items:flex-start;font-size:25u;line-height:1.25;color:#6a6f7c}",
+  ".cd .rq li::before{content:'';flex:none;width:12u;height:12u;border-radius:50%;background:#8a8f9b;margin-top:.45em}",
+  ".cd .rq li.ok{color:#1b7f4b}.cd .rq li.ok::before{background:#1fa463}",
+  ".cd .rq li.bad{color:#c62f2f;font-weight:600}.cd .rq li.bad::before{background:#d93a3a}",
+  ".cd .er{min-height:1.2em;font-size:24u;max-width:none;text-align:left}",
+  ".cd.one .rq{display:none}.cd.one .fm{padding-right:6u}",
+  ".nr .cd{flex-direction:column;border-radius:36u;padding:24u}.nr .cd .fm{width:min(78vw,520u);padding:0}.nr .cd .rq{width:auto;border-left:0;border-top:3px solid #d3d7e0;margin-top:18u;padding:18u 0 0}.nr .cd .rq h3{display:none}.nr .cd .rq ul{gap:12u}",
+  ".ver{position:absolute;left:18px;bottom:12px;font-size:17px;color:#b9bcc5;pointer-events:none}",
+  /* loading */
+  ".msg{color:#4a4f5c;font-size:32u;text-align:center;max-width:92%}",
+  ".trk{width:min(90vw,903u);height:15u;border-radius:99px;background:#27407f;overflow:hidden}.trk i{display:block;height:100%;width:0;border-radius:99px;background:#92c5fb;transition:width .15s linear}",
+  ".two{display:flex;gap:60u;justify-content:center;align-items:flex-start;flex-wrap:wrap}.two>div{display:flex;flex-direction:column;align-items:center;gap:12u}.two .cap{font-size:28u}",
+  ".fade{animation:v4in .45s cubic-bezier(.2,.8,.2,1) both}.fade>*{animation:v4up .5s cubic-bezier(.2,.8,.2,1) both}.fade>*:nth-child(2){animation-delay:.04s}.fade>*:nth-child(3){animation-delay:.08s}.fade>*:nth-child(4){animation-delay:.12s}.fade>*:nth-child(n+5){animation-delay:.16s}",
+  "@keyframes v4in{from{opacity:0}to{opacity:1}}@keyframes v4up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}",
+  ".done .av{animation:v4pop .5s cubic-bezier(.3,1.5,.5,1) both}@keyframes v4pop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}",
+  ".pulse .av{animation:v4pulse 1.8s ease-in-out infinite}@keyframes v4pulse{0%,100%{box-shadow:0 10u 30u rgba(0,0,0,.28),0 0 0 0 rgba(120,160,255,.5)}50%{box-shadow:0 10u 30u rgba(0,0,0,.28),0 0 0 22u rgba(120,160,255,0)}}",
+  "@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}"
+  ].join("\n").replace(/(\d+(?:\.\d+)?)u\b/g,"calc($1px*var(--s))").replace("__WAVE__",WAVE);
+  var ICON={
+    key:'<svg viewBox="0 0 24 24" fill="#000"><path d="M14.5 3a6.5 6.5 0 0 0-6.2 8.4L2 17.7V22h4.3v-2.2h2.2v-2.2h2.2l2.2-2.2A6.5 6.5 0 1 0 14.5 3zm2.6 4.2a1.7 1.7 0 1 1 0 3.4 1.7 1.7 0 0 1 0-3.4z" transform="translate(1 0) rotate(0)"/></svg>',
+    user:'<svg viewBox="0 0 100 100" fill="#6b6f78"><circle cx="50" cy="30" r="19"/><path d="M16 96V74c0-14 11-24 25-24h18c14 0 25 10 25 24v22z"/></svg>',
+    hole:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a6 6 0 0 0-2.5 11.45L8 22h8l-1.5-8.55A6 6 0 0 0 12 2z"/></svg>'
+  };
+  function mascot(){return '<img src="assets/mascot_logo.png" alt="" draggable="false">'}
+  function avatar(kind,cls){return '<div class="av '+(cls||"")+'" aria-hidden="true">'+(kind==="key"?ICON.key:kind==="user"?ICON.user:mascot())+'</div>'}
+  /* keep --s (the scale) and the narrow-window flag in step with the window; stops by itself when the host is removed */
+  function fit(host,root){
+    function go(){
+      if(!host.isConnected||!root.isConnected){window.removeEventListener("resize",go);return}
+      var w=host.clientWidth||innerWidth,h=host.clientHeight||innerHeight;
+      var s=Math.max(.5,Math.min(1.12,h/918,w/760));
+      root.style.setProperty("--s",s.toFixed(3));
+      root.classList.toggle("nr",w<760);
+    }
+    window.addEventListener("resize",go);go();return go;
+  }
+  window.__pbLoginUI={css:CSS,icon:ICON,avatar:avatar,fit:fit,version:"Version 3.0"};
+})();
+</script>
+
 <script id="px-flow">
 (function(){
 var D=document,H=D.documentElement,G=function(i){return D.getElementById(i)};
@@ -11238,19 +11334,31 @@ function join(u,p){S.redo=false;
  G("g-go").click();
 }
 function loadScr(auto){
- app.innerHTML='<div class="screen ld"><div class="ldlg">LP</div><h1>Los Purebreds</h1><div class="ldsub">Room code remembered on this device</div><div class="ldcd"><div class="prog"><i id="fill"></i></div><p id="pc" class="dim">0%</p><p id="sub" class="dim">Connecting to the room…</p><div class="ldbtns"><button class="ldbtn skip" id="sk" title="Open the site now. The rest keeps loading in the background.">Skip loading</button><button class="ldbtn" id="b">Cancel</button></div></div></div>';
- $("#b").onclick=function(){clearInterval(tm);var sk=G("al-skip");if(auto&&H.classList.contains("autoload")&&sk)sk.click();else if(window.__leave&&window.__entering)window.__leave("");S.err="";login()};
- var p=0,t0=Date.now(),started=!auto,offAdded=false,skipped=false;
+ /* the loading and Done screens use the same look as the sign-in screens (script#lp-login-v4), drawn in their own shadow root inside this one */
+ var UI=window.__pbLoginUI;
+ app.innerHTML='<div id="v4h" style="position:absolute;inset:0"></div>';
+ var vh=$("#v4h"),vs=vh.attachShadow({mode:"open"});
+ vs.innerHTML='<style>'+UI.css+'</style><div class="v4 mid pulse" id="vr"><div class="sh"></div><div class="c fade"><div class="av gr" aria-hidden="true"><img src="assets/mascot_logo.png" alt="" draggable="false"></div><div class="pill">Loading\u2026</div><div class="msg" id="sub" role="status" aria-live="polite">Connecting to the room\u2026</div><div class="trk" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="fill"></i></div><div class="two"><div><div class="cap">Taking too long?</div><button class="btn sec sm" id="sk" type="button" title="Open the site now. The rest keeps loading in the background.">Skip loading</button></div><div><div class="cap">Don\u2019t have WiFi?</div><button class="btn sec sm" id="off" type="button" title="Look around without the chat room. Anything that needs the room stays locked.">Go to offline mode</button></div></div></div><div class="ver">'+UI.version+'</div></div>';
+ function Q(s){return vs.querySelector(s)}
+ UI.fit(vh,Q("#vr"));
+ var p=0,t0=Date.now(),started=!auto,skipped=false,finished=false;
  /* Skip loading: open the site now. The join keeps going in the background; if it fails, the login screen comes back with the reason. */
- $("#sk").onclick=function(){ if(skipped)return; skipped=true; if(!gateOpen())H.classList.add("pb-skip"); try{ if(window.__pbEndAutoload)window.__pbEndAutoload() }catch(e){} hideOv() };
- function paint(){if(skipped)return;var n=Math.round(p),f=$("#fill");if(!f)return;f.style.width=p+"%";$("#pc").textContent=n+"%";$("#sub").textContent=n>=100?"All done!":n<30?"Connecting to the room…":n<70?"Checking your name & password…":"Loading chat…"}
+ Q("#sk").onclick=function(){ if(skipped)return; skipped=true; if(!gateOpen())H.classList.add("pb-skip"); try{ if(window.__pbEndAutoload)window.__pbEndAutoload() }catch(e){} hideOv() };
+ /* offline mode: stop connecting and look around (the same view-only mode the error screens offer) */
+ Q("#off").onclick=function(){ clearInterval(tm); skipped=true; try{ if(window.__pbEndAutoload)window.__pbEndAutoload() }catch(e){} if(window.__enterOffline)window.__enterOffline(); hideOv() };
+ function paint(){if(skipped)return;var n=Math.round(p),f=Q("#fill");if(!f)return;f.style.width=p+"%";f.parentNode.setAttribute("aria-valuenow",String(n));Q("#sub").textContent=n>=100?"All done!":n<30?"Connecting to the room\u2026":n<70?"Checking your name & password\u2026":"Loading chat\u2026"}
+ function done(){
+  if(finished)return;finished=true;
+  var r=Q("#vr");r.classList.remove("pulse");r.classList.add("done");
+  Q(".c").innerHTML='<div class="av gr" aria-hidden="true"><img src="assets/mascot_logo.png" alt="" draggable="false"></div><div class="pill">Done!</div>';
+  setTimeout(hideOv,1100);
+ }
  clearInterval(tm);
  tm=setInterval(function(){
   if(window.__entering||window.__autoJoined)started=true;
-  if(!skipped&&!offAdded&&Date.now()-t0>10000&&!gateOpen()){offAdded=true;addOfflineBtn()}
-  if(gateOpen()){clearInterval(tm);H.classList.remove("pb-skip");if(!skipped){p=100;paint();setTimeout(hideOv,500)}return}
+  if(gateOpen()){clearInterval(tm);H.classList.remove("pb-skip");if(!skipped){p=100;paint();setTimeout(done,250)}return}
   var failed=(started&&!window.__entering)||(auto&&!started&&!H.classList.contains("autoload"))||(!skipped&&Date.now()-t0>45000);
-  if(failed){clearInterval(tm);H.classList.remove("pb-skip");if(skipped)showOv();var m=(G("gerr").textContent||"").trim();S.err=(m&&m!=="Connecting…")?m:(auto&&!started?"":"Couldn’t join the room. Try again.");if(!S.user)S.user=savedName();login();return}
+  if(failed){clearInterval(tm);H.classList.remove("pb-skip");if(skipped)showOv();var m=(G("gerr").textContent||"").trim();S.err=(m&&m!=="Connecting\u2026")?m:(auto&&!started?"":"Couldn\u2019t join the room. Try again.");if(!S.user)S.user=savedName();login();return}
   p+=(92-p)*.045+.12;if(p>93)p=93;paint();
  },100);
 }
@@ -26349,78 +26457,109 @@ html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margi
   window.__pbStartReady=true;
   if(H.classList.contains("autoload"))start(false);
   else start(pickMode(""),"");
+  /* The new start screens (v4 look, see script#lp-login-v4): Welcome back, Welcome, Room code, Create an account, Sign in, You're all set.
+     Loading and Done are drawn by script#px-flow (loadScr) in the same look. */
+  var creating=null;     /* {u,t}: the name a brand-new account was just made with, so a "Wrong password." that follows means "that username is taken" */
+  var MINU=3,MINP=5;     /* new accounts: username more than 2 letters, password longer than 4 (signing in to an older, shorter account still works) */
   function start(mode,err){
     if(!setDone){setDone=true;if(D.readyState==="loading")D.addEventListener("DOMContentLoaded",settings);else settings()}
     if(!mode)return;
     read();
+    var UI=window.__pbLoginUI,taken=false;
+    if(creating){
+      if(Date.now()-creating.t<120000&&/wrong password|already|protected|password/i.test(err||"")){taken=true;mode="wiz";err="That username is already taken. Pick another one.";
+        ["chat_usr","pb_pwh","chat_pwh"].forEach(function(k){st(k,"")});hasName=false}
+      else creating=null;
+    }
     var host=D.createElement("div");host.id="pbs-host";var sh=host.attachShadow({mode:"open"});
-    sh.innerHTML="<style>*{box-sizing:border-box}:host{all:initial}.r{position:absolute;inset:0;overflow:auto;color:#f2f2f4;font-family:Inter,-apple-system,'Segoe UI',Roboto,sans-serif;background:radial-gradient(120% 60% at 50% 0,#16213a,#0e0e10 60%) #0e0e10;display:flex;flex-direction:column;align-items:center;padding:clamp(24px,8vh,110px) 20px 28px}"+
-    ".lg{flex:none;width:128px;height:128px;border-radius:50%;background:#1f6feb;display:grid;place-items:center;font-size:48px;font-weight:700;margin-bottom:28px}h1{margin:0;font-size:clamp(34px,6vw,52px)}.sub{color:#9a9aa3;font-size:18px;margin:10px 0 40px;text-align:center}"+
-    ".cd{width:min(760px,100%);background:#1b1b1d;border:1px solid #2c2c30;border-radius:36px;padding:56px;display:flex;flex-direction:column;align-items:center;gap:18px}.av{flex:none;width:144px;height:144px;border-radius:50%;background:#38383c;display:grid;place-items:center;font-size:52px;font-weight:700}"+
-    "h2{margin:6px 0 0;font-size:clamp(24px,4.6vw,40px);text-align:center}.mu{color:#9a9aa3;font-size:18px;text-align:center}.btn{width:100%;border:0;border-radius:20px;background:#1f6feb;color:#fff;font:700 24px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:28px;cursor:pointer}.btn:hover{background:#3b82f6}"+
-    ".ck{display:flex;gap:16px;align-items:center;font-size:21px;color:#c9c9d0;cursor:pointer}.ck input{width:36px;height:36px;accent-color:#1f6feb}.lk{background:none;border:0;color:#8ab4ff;font:inherit;font-size:24px;text-decoration:underline;cursor:pointer;margin-top:14px}"+
-    ".ch{display:flex;gap:16px;margin-top:32px;flex-wrap:wrap;justify-content:center}.chip{border:2px solid #2e2e33;background:none;color:#d8d8de;font:inherit;font-size:20px;padding:18px 30px;border-radius:999px;cursor:pointer}.chip.on{border-color:#1f6feb;background:#16233f;color:#cfe0ff}.ver{color:#77777f;margin-top:22px;font-size:17px}"+
-    ".w{width:min(1100px,100%);align-self:flex-start;margin:0 auto}.st{display:flex;gap:16px;align-items:center;color:#9a9aa3;font-size:20px}.st i{width:56px;height:10px;border-radius:9px;background:#26262a}.st i.on{background:#1f6feb}"+
-    ".w h1{margin:34px 0 8px}.w .mu{text-align:left}.f{width:100%;max-width:560px;display:block;background:#151517;border:1px solid #34343a;border-radius:16px;color:#fff;font:inherit;font-size:22px;padding:20px;margin:12px 0}.er{color:#ff9a9a;min-height:26px;font-size:18px}"+
-    ".g{display:flex;gap:28px;flex-wrap:wrap;margin:36px 0}.th{width:300px;height:280px;border:3px solid #2c2c30;border-radius:28px;overflow:hidden;background:#1b1b1d;color:#f2f2f4;font:600 24px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left;padding:0;cursor:pointer;display:flex;flex-direction:column}.th.on{border-color:#1f6feb}"+
-    ".th div{flex:1;padding:24px;display:flex;flex-direction:column;gap:14px}.th b{display:block;height:24px;border-radius:12px;width:60%}.th b.m{background:#1f6feb;width:64%;align-self:flex-end}.th span{padding:20px 24px;background:#1b1b1d;color:#f2f2f4}"+
-    ".sg{display:flex;padding:8px;border:2px solid #2c2c30;border-radius:28px;background:#151517;width:min(1140px,100%)}.sg button{flex:1;border:0;background:none;color:#d8d8de;font:600 26px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:22px;border-radius:20px;cursor:pointer}.sg button.on{background:#1f6feb;color:#fff}"+
-    ".ft{display:flex;justify-content:space-between;margin-top:44px}.bk{border:2px solid #34343a;background:none;color:#fff;font:700 24px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:26px 36px;border-radius:20px;cursor:pointer}.ft .btn{width:360px}h3{font-size:22px;color:#c9c9d0;margin:0 0 14px}"+
-    "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg{flex-wrap:wrap;gap:4px;margin-top:14px;border-radius:20px}.sg button{flex:1 1 30%;min-width:0;font-size:16px;padding:14px 4px;border-radius:14px}}"+
-    ".lpk{position:relative;margin-top:32px;display:flex;justify-content:center}.lpb{display:flex;align-items:center;gap:12px;border:2px solid #2e2e33;background:none;color:#d8d8de;font:inherit;font-size:20px;padding:16px 28px;border-radius:999px;cursor:pointer;touch-action:manipulation}.lpb:hover,.lpb[aria-expanded=true]{border-color:#1f6feb;background:#16233f;color:#cfe0ff}.lpb span{color:#8d8d96}.lpb b{font-weight:600;color:#fff}.lpb i{font-style:normal;font-size:14px}.lpm{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;min-width:260px;padding:8px;border-radius:22px;background:#1c1c20;border:1px solid #2e2e33;box-shadow:0 16px 40px #000a;display:flex;flex-direction:column;gap:2px}.lpm[hidden]{display:none}.lpm button{display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#d8d8de;font:inherit;font-size:19px;text-align:left;padding:14px 18px;border-radius:14px;cursor:pointer}.lpm button:hover{background:#26262c}.lpm button.on{color:#cfe0ff;background:#16233f}.lpm button.on::after{content:\"\\2713\"}"+
-    "@media(min-width:701px) and (max-height:820px){.r{padding-top:18px}.lg{width:84px;height:84px;font-size:32px;margin-bottom:14px}.sub{margin:6px 0 20px}.cd{padding:34px;gap:14px}.av{width:96px;height:96px;font-size:36px}.w h1{margin:18px 0 6px}.g{margin:20px 0}.ft{margin-top:22px}.btn{padding:22px}.bk{padding:20px 30px}.th{height:220px}}.btn,.chip,.bk,.lk,.sg button,.th{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style><div class=\"r\" id=\"r\"></div>";
+    sh.innerHTML="<style>"+UI.css+"</style><div class=\"v4\" id=\"r\"></div>";
     var r=sh.getElementById("r");D.body.appendChild(host);
+    UI.fit(host,r);
     function $(s){return sh.querySelector(s)}
     function close(){host.remove()}
-    function lname(l){return l[0]==="lp"?"Purebred":l[1]}
-    function picker(cur){var c=LAYS.filter(function(l){return l[0]===cur})[0]||LAYS[1];return "<div class=\"lpk\" id=\"ch\"><button type=\"button\" class=\"lpb\" id=\"lpb\" aria-haspopup=\"listbox\" aria-expanded=\"false\"><span>Layout</span><b id=\"lpn\">"+lname(c)+"</b><i>&#9662;</i></button><div class=\"lpm\" id=\"lpm\" role=\"listbox\" hidden>"+LAYS.map(function(l){return "<button type=\"button\" role=\"option\" class=\""+(cur===l[0]?"on":"")+"\" data-v=\""+l[0]+"\" data-n=\""+lname(l)+"\">"+lname(l)+"</button>"}).join("")+"</div></div>"}
-    if(mode==="back"){
-      var lay=curLayout(),on=ls("pb_last_online");
-      r.innerHTML="<div class=\"lg\">LP</div><h1>Los Purebreds</h1><div class=\"sub\">Room code remembered on this device</div><div class=\"cd\"><div class=\"av\"></div><h2></h2><div class=\"mu\">"+(on?on+" online last time":"Ready when you are")+"</div>"+(err?"<div class=\"er\" id=\"er\"></div>":"")+"<button class=\"btn\" id=\"go\">Continue</button><label class=\"ck\"><input type=\"checkbox\" id=\"au\">Sign me in automatically</label><button class=\"lk\" id=\"sw\">Not you? Switch account</button>"+(err&&CONN.test(err)?"<button class=\"lk\" id=\"of\" style=\"font-size:18px;margin:0\">Continue without chat (view only)</button>":"")+"</div>"+picker(lay)+"<div class=\"ver\">Version 3.0</div>";
-      $(".av").textContent=name.charAt(0).toUpperCase();$("h2").textContent="Welcome back, "+name;$("#au").checked=ls("pb_autologin")==="1";
-      $("#au").onchange=function(){st("pb_autologin",this.checked?"1":"0")};
-      var pm=$("#lpm"),pb=$("#lpb");function tog(o){pm.hidden=!o;pb.setAttribute("aria-expanded",o?"true":"false")}
-      pb.onclick=function(){tog(pm.hidden)};
-      pm.onclick=function(e){var b=e.target.closest("[data-v]");if(!b)return;applyLayout(b.dataset.v);[].forEach.call(pm.children,function(c){c.classList.toggle("on",c===b)});$("#lpn").textContent=b.dataset.n;tog(false)};
-      r.addEventListener("click",function(e){if(!e.target.closest("#ch"))tog(false)});
-      r.addEventListener("keydown",function(e){if(e.key==="Escape"&&!pm.hidden){e.stopPropagation();tog(false);pb.focus()}});
+    function frame(layout,html){r.classList.remove("mid","col");if(layout)r.classList.add(layout);r.innerHTML="<div class=\"sh\"></div><div class=\"c fade\">"+html+"</div><div class=\"ver\">"+UI.version+"</div>";r.scrollTop=0}
+    function focus(sel){setTimeout(function(){var e=$(sel);if(e)e.focus()},60)}
+    function field(id,ph,type,extra){return "<label class=\"f\"><input id=\""+id+"\" type=\""+(type||"text")+"\" placeholder=\""+ph+"\" "+(extra||"")+"></label>"}
+    /* shows S.err once, and offers view-only when the room can't be reached */
+    function showErr(){
+      var e=$("#e");if(!e||!S.err)return;e.textContent=S.err;
+      if(CONN.test(S.err)){var b=D.createElement("button");b.className="lk";b.type="button";b.textContent="Continue without chat (view only)";
+        b.onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};e.after(b)}
+      S.err="";
+    }
+    function forget(){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload()}
+    var S={user:hasName?name:"",pass:"",intent:"",err:err||""};
+
+    /* 1. Welcome back */
+    function sBack(){
+      frame("","<div class=\"top\">"+UI.avatar("mascot")+"<div class=\"pill\">Los Purebreds</div></div><div class=\"bot\"><div class=\"gp\" id=\"wb\"></div><button class=\"btn\" id=\"go\" type=\"button\">Sign in</button><div class=\"or\"><i></i>or<i></i></div><button class=\"btn sec\" id=\"sw\" type=\"button\">Change accounts</button><div class=\"er\" id=\"e\" role=\"alert\"></div></div>");
+      $("#wb").textContent="Welcome back, "+name;
+      showErr();
       $("#go").onclick=function(){close();if(window.__pbSignIn)window.__pbSignIn()};
-      if(!err&&window.top!==window.self&&window.name==="pb-split"){var n0=0,iv0=setInterval(function(){if(!host.isConnected||++n0>50)return clearInterval(iv0);if(window.__pbSignIn){clearInterval(iv0);window.__autoJoined=true;close();if(!window.__entering)window.__pbSignIn()}},100)}
-      if(err)$("#er").textContent=err;
-      if($("#of"))$("#of").onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};
-      $("#sw").onclick=function(){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload()};
-      return;
+      $("#sw").onclick=forget;
+      if(!S.err&&window.top!==window.self&&window.name==="pb-split"){var n0=0,iv0=setInterval(function(){if(!host.isConnected||++n0>50)return clearInterval(iv0);if(window.__pbSignIn){clearInterval(iv0);window.__autoJoined=true;close();if(!window.__entering)window.__pbSignIn()}},100)}
     }
-    /* first run: 1 room code, 2 account, 3 pick a look */
-    var S={step:hasCode?2:1,user:hasName?name:"",pass:"",have:mode==="in",signin:mode==="in",err:err||"",theme:"imessage",lay:curLayout()};
-    function bar(n){return "<div class=\"st\"><i class=\""+(n>=1?"on":"")+"\"></i><i class=\""+(n>=2?"on":"")+"\"></i><i class=\""+(n>=3?"on":"")+"\"></i>Step "+n+" of 3</div>"}
-    function show(){
-      var n=S.step;
-      if(n===1){
-        r.innerHTML="<div class=\"w\">"+bar(1)+"<h1>Enter room code</h1><div class=\"mu\">Ask a Los Purebreds member for the room code.</div><input class=\"f\" id=\"a\" type=\"password\" placeholder=\"Room code\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\"><div class=\"er\" id=\"e\"></div><div class=\"ft\"><span></span><button class=\"btn\" id=\"n\">Continue</button></div></div>";
-        var go=function(){if($("#a").value.trim().toLowerCase()!==RC.toLowerCase()){$("#e").textContent="That room code isn\u2019t right. Check it and try again.";return}st("pb_code",RC);S.step=2;show()};
-        $("#n").onclick=go;$("#a").onkeydown=function(e){if(e.key==="Enter")go()};setTimeout(function(){$("#a").focus()},50);
-      }else if(n===2){
-        r.innerHTML="<div class=\"w\">"+(S.signin?"":bar(2))+"<h1>"+(S.have?"Sign in":"Create your account")+"</h1><div class=\"mu\">"+(S.have?"Use the name and password you already have.":"Others will see this name in the chat. The password protects it.")+"</div><input class=\"f\" id=\"u\" maxlength=\"12\" placeholder=\"Username\" autocomplete=\"username\"><input class=\"f\" id=\"p\" type=\"password\" placeholder=\"Password\" autocomplete=\""+(S.have?"current":"new")+"-password\">"+(S.have?"":"<input class=\"f\" id=\"p2\" type=\"password\" placeholder=\"Confirm password\" autocomplete=\"new-password\">")+"<div class=\"er\" id=\"e\"></div><button class=\"lk\" id=\"h\" style=\"font-size:18px;margin:0\">"+(S.have?"I need a new account":"I already have an account")+"</button><div class=\"ft\"><button class=\"bk\" id=\"b\">"+(S.signin?"Switch account":"Back")+"</button><button class=\"btn\" id=\"n\">"+(S.signin?"Sign in":"Continue")+"</button></div></div>";
-        $("#u").value=S.user;var save2=function(){S.user=$("#u").value.trim();S.pass=$("#p").value};
-        $("#h").onclick=function(){save2();S.have=!S.have;S.signin=false;show()};
-        $("#b").onclick=function(){save2();if(S.signin){["pb_pwh","chat_pwh","chat_usr","pb_autologin","pb_admin"].forEach(function(k){st(k,"")});st("pb_wizard","1");location.reload();return}S.step=1;show()};
-        if(S.err){$("#e").textContent=S.err;if(CONN.test(S.err)){var ob=D.createElement("button");ob.className="lk";ob.style.cssText="font-size:18px;margin:0";ob.textContent="Continue without chat (view only)";ob.onclick=function(){close();if(window.__enterOffline)window.__enterOffline();if(window.__pbHideOv)window.__pbHideOv()};$("#e").after(ob)}S.err=""}
-        var go2=function(){save2();var e=$("#e");if(S.user.length<2)return e.textContent="Use at least 2 characters for the username.";if(S.pass.length<4)return e.textContent="Use at least 4 characters for the password.";if(!S.have&&S.pass!==$("#p2").value)return e.textContent="Passwords don\u2019t match. Try again.";if(S.signin){S.signin=false;close();if(window.__pbJoin)window.__pbJoin(S.user,S.pass);return}S.step=3;show()};
-        $("#n").onclick=go2;r.onkeydown=function(e){if(e.key==="Enter")go2()};setTimeout(function(){$(S.user?"#p":"#u").focus()},50);
-      }else{
-        r.onkeydown=null;
-        r.innerHTML="<div class=\"w\">"+bar(3)+"<h1>Pick a layout</h1><div class=\"mu\">You can change this any time in Settings.</div><div class=\"sg\" id=\"sg\">"+LAYS.map(function(l){return "<button data-l=\""+l[0]+"\" class=\""+(S.lay===l[0]?"on":"")+"\">"+l[1]+"</button>"}).join("")+"</div><div class=\"ft\"><button class=\"bk\" id=\"b\">Back</button><button class=\"btn\" id=\"n\">Finish</button></div></div>";
-        $("#sg").onclick=function(e){var b=e.target.closest("[data-l]");if(b){S.lay=b.dataset.l;show()}};
-        $("#b").onclick=function(){S.step=2;show()};
-        $("#n").onclick=function(){
-          applyLayout(S.lay);
-          st("pb_wizard","0");close();
-          if(window.__pbJoin)window.__pbJoin(S.user,S.pass);
-        };
+    /* 2. Welcome */
+    function sStart(){
+      frame("","<div class=\"top\">"+UI.avatar("mascot")+"<div class=\"pill\">Welcome to Los Purebreds</div></div><div class=\"bot\"><button class=\"btn big\" id=\"mk\" type=\"button\">Create an account</button><button class=\"btn sec sm\" id=\"si\" type=\"button\">Sign in</button><div class=\"cap\">Already have an account?</div><div class=\"er\" id=\"e\" role=\"alert\"></div></div>");
+      showErr();
+      $("#mk").onclick=function(){go("create")};$("#si").onclick=function(){go("signin")};
+    }
+    /* 3. Room code */
+    function sCode(){
+      frame("","<div class=\"top\">"+UI.avatar("key")+"<div class=\"pill\">Enter the room code</div></div><div class=\"bot\"><label class=\"f\"><input id=\"a\" type=\"password\" placeholder=\"Room code\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">"+UI.icon.hole+"</label><div class=\"er\" id=\"e\" role=\"alert\"></div><button class=\"btn\" id=\"n\" type=\"button\">Continue</button><button class=\"lk\" id=\"b\" type=\"button\">Back</button></div>");
+      var ok=function(){if($("#a").value.trim().toLowerCase()!==RC.toLowerCase()){$("#e").textContent="That room code isn\u2019t right. Check it and try again.";return}st("pb_code",RC);hasCode=true;go(S.intent)};
+      $("#n").onclick=ok;$("#a").onkeydown=function(e){if(e.key==="Enter")ok()};$("#b").onclick=sStart;focus("#a");
+    }
+    function go(which){S.intent=which;if(!hasCode)return sCode();(which==="create"?sCreate:sSignin)()}
+    /* 4. Create an account */
+    function sCreate(){
+      frame("col","<div class=\"xavw\"></div><div class=\"pill\">Create an Account</div><div class=\"cd\"><div class=\"fm\">"+field("u","Username","text","maxlength=\"12\" autocomplete=\"username\" autocapitalize=\"off\" spellcheck=\"false\"")+field("p","Password","password","autocomplete=\"new-password\"")+field("p2","Confirm Password","password","autocomplete=\"new-password\"")+"<div class=\"er\" id=\"e\" role=\"alert\"></div><button class=\"btn\" id=\"n\" type=\"button\">Get started!</button></div><div class=\"rq\"><h3>Account requirements</h3><ul><li id=\"q1\">Username must be more than 2 letters long.</li><li id=\"q2\">Password must be longer than 4 characters.</li><li id=\"q3\">Duplicate usernames are not allowed</li></ul></div></div>");
+      var av=$(".xavw");av.outerHTML=UI.avatar("user","ph");
+      $("#u").value=S.user;
+      function live(){
+        var u=$("#u").value.trim(),p=$("#p").value;
+        $("#q1").className=u.length>=MINU?"ok":"";$("#q2").className=p.length>=MINP?"ok":"";
+        if(taken&&u.toLowerCase()===S.takenName)$("#q3").className="bad";else $("#q3").className="";
+        var a=$(".av");a.innerHTML=u?"<b style=\"font-size:calc(84px*var(--s));font-weight:500;color:#4a4f5c\"></b>":UI.icon.user;if(u)a.firstChild.textContent=u.charAt(0).toUpperCase();
       }
+      ["u","p","p2"].forEach(function(i){$("#"+i).addEventListener("input",function(){S.err="";if(i==="u"){taken=false}live()})});
+      if(taken){S.takenName=S.user.toLowerCase()}
+      live();showErr();
+      var submit=function(){
+        var u=$("#u").value.trim(),p=$("#p").value,e=$("#e");S.user=u;S.pass=p;
+        if(u.length<MINU)return e.textContent="Username must be more than 2 letters long.",$("#u").focus();
+        if(p.length<MINP)return e.textContent="Password must be longer than 4 characters.",$("#p").focus();
+        if(p!==$("#p2").value)return e.textContent="Passwords don\u2019t match. Try again.",$("#p2").focus();
+        sAllSet();
+      };
+      $("#n").onclick=submit;r.onkeydown=function(e){if(e.key==="Enter")submit()};
+      focus(S.user?"#p":"#u");
     }
-    show();
+    /* 5. You're all set */
+    function sAllSet(){
+      r.onkeydown=null;
+      frame("mid","<div class=\"pill\">You\u2019re all set!</div>"+UI.avatar("mascot","gr")+"<div class=\"pill\">Welcome to Los Purebreds</div><button class=\"btn\" id=\"n\" type=\"button\" style=\"margin-top:calc(24px*var(--s))\">Continue</button>");
+      $("#n").onclick=function(){st("pb_wizard","0");creating={u:S.user,t:Date.now()};close();if(window.__pbJoin)window.__pbJoin(S.user,S.pass)};
+    }
+    /* Sign in (an account that already exists) */
+    function sSignin(){
+      frame("col",UI.avatar("mascot")+"<div class=\"pill\">Sign in</div><div class=\"cd one\"><div class=\"fm\">"+field("u","Username","text","maxlength=\"12\" autocomplete=\"username\" autocapitalize=\"off\" spellcheck=\"false\"")+field("p","Password","password","autocomplete=\"current-password\"")+"<div class=\"er\" id=\"e\" role=\"alert\"></div><button class=\"btn\" id=\"n\" type=\"button\">Sign in</button><button class=\"lk\" id=\"b\" type=\"button\">"+(mode==="in"?"Change accounts":"Back")+"</button></div></div>");
+      $("#u").value=S.user;showErr();
+      var submit=function(){
+        var u=$("#u").value.trim(),p=$("#p").value,e=$("#e");S.user=u;S.pass=p;
+        if(u.length<2)return e.textContent="Enter your username.",$("#u").focus();
+        if(p.length<4)return e.textContent="Enter your password (at least 4 characters).",$("#p").focus();
+        st("pb_wizard","0");creating=null;close();if(window.__pbJoin)window.__pbJoin(u,p);
+      };
+      $("#n").onclick=submit;r.onkeydown=function(e){if(e.key==="Enter")submit()};
+      $("#b").onclick=mode==="in"?forget:function(){r.onkeydown=null;S.err="";sStart()};
+      focus(S.user?"#p":"#u");
+    }
+    if(taken)sCreate();
+    else if(mode==="back")sBack();
+    else if(mode==="in")sSignin();
+    else sStart();
   }
   /* remember how many people were online, for the Welcome back card */
   setInterval(function(){try{if(typeof lastRoster!=="undefined"&&lastRoster&&lastRoster.length)st("pb_last_online",String(lastRoster.length))}catch(e){}},5000);
@@ -29804,7 +29943,7 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
     if(menu){
       miS = el("button", "tb7-mi"); miS.type = "button"; miS.innerHTML = IC.search + "<span>Search</span>"; miS.addEventListener("click", openSearch);
       miP = el("button", "tb7-mi"); miP.type = "button"; miP.innerHTML = IC.plus + "<span>New tab</span>"; miP.addEventListener("click", newTab);
-      miH = el("button", "tb7-mi"); miH.type = "button"; miH.innerHTML = IC.chevU + "<span>Hide top bar</span>"; miH.addEventListener("click", hideBar);
+      miH = el("button", "tb7-mi tb7-mi-hide"); miH.type = "button"; miH.innerHTML = IC.chevU + "<span>Hide top bar</span>"; miH.addEventListener("click", hideBar);
       menu.insertBefore(miH, menu.firstChild); menu.insertBefore(miP, menu.firstChild); menu.insertBefore(miS, menu.firstChild);
     }
     try{ moT = new MutationObserver(function(){ decorate(); sync(); }); moT.observe(tabs, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] }); }catch(e){}
@@ -30811,6 +30950,64 @@ html.cb.pb-hid *,html.cb.pb-hid *::before,html.cb.pb-hid *::after{animation-play
   var H = document.documentElement;
   function vis(){ H.classList.toggle("pb-hid", document.hidden); }
   document.addEventListener("visibilitychange", vis); vis();
+})();
+</script>
+<style id="lp-ui-v4-css">
+/* ===== Los Purebreds 3.0 new look (v4): liquid-glass top bar, round icon tabs, glass title pill, round Home icons =====
+   Los Purebreds layout only. html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) below stands for a long selector prefix (html[data-lay="lp"] body + 14 throw-away :not(#_x) ids) that
+   beats the older rules above, exactly like the topbar block does. */
+html[data-lay="lp"]{--g4-fill:linear-gradient(140deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.06) 42%,rgba(255,255,255,.14) 100%),rgba(34,58,120,.30);
+  --g4-rim:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(160,200,255,.25),inset 0 0 22px rgba(255,255,255,.07);
+  --g4-drop:0 14px 36px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25);--g4-blur:blur(22px) saturate(1.7);--g4-ring:#a9ccff}
+@media(prefers-reduced-transparency:reduce){html[data-lay="lp"]{--g4-fill:#1b2c56;--g4-blur:none}}
+/* ---- top bar: [Users Online] | round icons ... search + more ---- */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #hdr{background:var(--g4-fill) !important;border:1px solid rgba(255,255,255,.24) !important;box-shadow:var(--g4-rim),var(--g4-drop) !important;-webkit-backdrop-filter:var(--g4-blur) !important;backdrop-filter:var(--g4-blur) !important;padding:7px 14px 7px 10px !important;gap:12px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online{height:42px;padding:0 4px 0 0 !important;gap:0}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online::before{content:"Users Online" !important;width:auto !important;height:34px !important;padding:0 16px;border-radius:999px !important;background:transparent !important;color:#fff !important;border:1.5px solid rgba(255,255,255,.75);font:500 13px/1 Inter,system-ui,sans-serif !important;letter-spacing:.2px;white-space:nowrap}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .oav{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .ocount{margin:0 0 0 8px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online .ocount::after{font:600 12px/1 Inter,system-ui,sans-serif;color:#fff;opacity:.85}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online::after{margin-left:14px !important;background:rgba(255,255,255,.35) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs{gap:6px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]{height:42px !important;min-width:42px !important;padding:0 4px !important;gap:0 !important;background:transparent !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] .tl,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on .tl{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch] :is(.tabimg,.ti){width:32px !important;height:32px !important;opacity:.95 !important;transition:transform .18s var(--tb7-ez),box-shadow .18s var(--tb7-ez)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:hover{background:transparent !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch]:hover :is(.tabimg,.ti){transform:scale(1.12)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on{background:transparent !important;padding-right:4px !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on :is(.tabimg,.ti){opacity:1 !important;box-shadow:0 0 0 2px rgba(10,20,50,.65),0 0 0 4.5px var(--g4-ring) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) .tb7-b,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn{color:#fff !important;width:40px;height:40px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{background:rgba(255,255,255,.08) !important;border-color:rgba(255,255,255,.4) !important;color:#fff !important}
+/* tabs are always shown on bigger screens, so the round arrow and the hide button are not needed there (Hide top bar is in More) */
+@media(min-width:601px){
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-back,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) .tb7-hide{display:none !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]).tb7-c #hdr #chtabs{display:flex !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #hmore-menu .tb7-mi-hide:not([hidden]){display:flex !important}
+}
+/* ---- Home: mascot, glass title pill, round glass icons ---- */
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-top{display:none !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-wrap{padding-top:calc(var(--tb7-top,84px) + 6px)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-mascot{order:1;width:clamp(120px,19vw,190px);margin:8px 0 12px;filter:drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 10px 14px rgba(0,0,0,.4))}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-banner{order:2;position:relative;font-size:0 !important;padding:0 !important;margin:6px 0 44px !important;background:var(--g4-fill) !important;border:1px solid rgba(255,255,255,.3);border-radius:999px;box-shadow:var(--g4-rim),var(--g4-drop) !important;-webkit-backdrop-filter:var(--g4-blur);backdrop-filter:var(--g4-blur);color:#fff !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-banner::before{content:"Los Purebreds 3.0";display:block;padding:12px 44px 14px;font:700 clamp(28px,5.2vw,46px)/1.1 Inter,system-ui,sans-serif;letter-spacing:-.4px;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.3)}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-hint{order:3}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-grid{order:4;max-width:600px;gap:26px 26px;justify-content:center}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-cell{width:112px}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it{width:112px !important;height:112px;position:relative;display:grid !important;place-items:center;border-radius:50% !important;padding:0 !important;gap:0;background:var(--g4-fill) !important;border:1px solid rgba(255,255,255,.3) !important;box-shadow:var(--g4-rim),var(--g4-drop) !important;-webkit-backdrop-filter:var(--g4-blur);backdrop-filter:var(--g4-blur);font-size:0 !important;color:#fff}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it .hm-ic{width:70px !important;height:70px !important;border-radius:50% !important;background:transparent !important;border:0 !important;box-shadow:0 5px 12px rgba(0,0,0,.35) !important;overflow:hidden}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it .hm-ic img{width:100%;height:100%;object-fit:cover;border-radius:50% !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it .hm-ic.emo{font-size:36px !important;display:flex}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it:hover,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it:focus-visible{transform:translateY(-4px) scale(1.07) !important;box-shadow:var(--g4-rim),0 0 0 3px var(--g4-ring),var(--g4-drop) !important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it > span:last-child:not(.hm-ic){position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;font:600 13px/1 Inter,system-ui,sans-serif;padding:6px 12px;border-radius:999px;background:rgba(8,14,34,.82);color:#fff;opacity:0;pointer-events:none;transition:opacity .15s;z-index:3}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it:hover > span:last-child:not(.hm-ic),html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it:focus-visible > span:last-child:not(.hm-ic),html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home.editing .hm-it > span:last-child:not(.hm-ic){opacity:1}
+@media(max-width:600px){html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-grid{gap:20px 18px;max-width:340px}html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-cell,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it{width:88px !important}html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it{height:88px}html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #home .hm-it .hm-ic{width:56px !important;height:56px !important}}
+</style>
+<script id="lp-ui-v4-js">
+/* Home icons get a tooltip (their name is only drawn on hover, focus and in edit mode) */
+(function(){
+  function tip(){var g=document.querySelector("#home .hm-grid");if(!g)return;g.querySelectorAll(".hm-it").forEach(function(b){var l=b.querySelector(":scope > span:last-child:not(.hm-ic)");if(l&&!b.title)b.title=l.textContent})}
+  function boot(){var g=document.querySelector("#home .hm-grid");if(!g)return setTimeout(boot,500);tip();new MutationObserver(tip).observe(g,{childList:true})}
+  boot();
 })();
 </script>
 </body>

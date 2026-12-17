@@ -19,6 +19,13 @@ wrangler.jsonc        Cloudflare Workers configuration
 README.md             This file
 ```
 
+## New sign-in screens and Home look (v4)
+
+- **Sign-in screens** (`script#lp-login-v4` has the shared look; `script#v3-js` `start()` draws Welcome back, Welcome, Room code, Create an Account, Sign in and You're all set; `script#px-flow` `loadScr()` draws Loading and Done). Dark wallpaper on top, white wavy sheet below. Sizes are written in `u` (1u = 1px of the 1534x918 mock-up) and scaled by `--s`.
+- **Create an Account** needs a username of 3+ characters and a password of 5+ (`MINU` / `MINP` in `start()`); older shorter accounts can still sign in. If the name already has a password the screen comes back with "That username is already taken".
+- **Loading** has Skip loading and Go to offline mode (view-only); the old Cancel button and the layout picker step are gone (Settings -> Appearance still sets the layout; Settings -> Account has Sign me in automatically).
+- **Top bar and Home** (`style#lp-ui-v4-css`, end of the file): liquid-glass bar with a Users Online pill, round icon tabs (open tab = ring, names are tooltips), Search, + and More. Home shows the mascot, a glass "Los Purebreds 3.0" pill and round glass icons (names show on hover and in edit mode). Hide top bar lives in More on every screen size. Tune the glass with `--g4-fill`, `--g4-rim`, `--g4-blur`, `--g4-ring`.
+
 ## Layouts
 
 Settings → Layout picks how the site is arranged: **Los Purebreds** (the default), **Google Docs**, or **Canvas**.
