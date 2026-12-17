@@ -3847,7 +3847,7 @@ label.plus.open{transform:rotate(45deg)}
   const areg=()=>({t:"A",i:newId(),acc:reg.acc,aid:reg.aid,bans:reg.bans,mutes:reg.mutes,mods:reg.mods,tst:reg.tst,adms:adminNames(),hid:reg.hid,tg:reg.tg,mto:reg.mto,mao:reg.mao,tn:reg.tn,hm:reg.hm,tt:reg.tt,ce:reg.ce,rm:reg.rm,cls:reg.cls,clr:reg.clr,clg:reg.clg,clp:reg.clp,muteAll:reg.muteAll,v:reg.v});
   function adminNames(){ const a=conns.filter(c=>c.ok2&&c.admin&&c.userName).map(c=>low(c.userName)); if(adminMode&&usr) a.push(low(usr)); return [...new Set(a)]; }
   reg.muteAll=false;
-  let myPwH="", adminMode=false, pendW=null;
+  let myPwH="", adminMode=false, pendW=null, pendDel=false;
   const low=n=>String(n||"").trim().slice(0,12).toLowerCase();
   const amMod=()=>!adminMode&&reg.mods.includes(low(usr));        // approved by an owner as a moderator
   /* =============== Account ID: every account gets its own random ID. Logging in takes ONLY the name + password =============== */
@@ -3883,72 +3883,12 @@ label.plus.open{transform:rotate(45deg)}
   const accOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&(+e.ts>0||!!e.o);
   let accLog=[]; try{ const a=JSON.parse(load("pb_acclog","[]")); if(Array.isArray(a)) accLog=a.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); }catch(e){}
   const saveAcc=()=>save("pb_acclog",JSON.stringify(accLog));
-  /* =============== pending accounts: a NEW account (a name with no password yet) must be approved by an owner, even for people who know the room code =============== */
-  // Existing accounts log in exactly as before. Only creating one is held back: the host keeps the request (name + the hash of the password they chose),
-  // owners and mods get the list (never regular members) and press Approve or Deny in the Owner panel. Approving creates the account with the password
-  // the person picked, so they just join again with the same name + password. Requests expire after 14 days. Owners and mods keep a copy (pb_pend) so a new host can carry on.
-  const PEND_MAX=50, PEND_TTL=14*86400000;
-  const pendOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&typeof e.v==="string"&&HEX.test(e.v)&&+e.ts>0&&Date.now()-e.ts<PEND_TTL;
-  const pendClean=a=>(Array.isArray(a)?a:[]).filter(pendOk).map(e=>({n:String(e.n),d:String(e.d||e.n).slice(0,12),v:e.v,ts:+e.ts,m:String(e.m||"").replace(/[\u0000-\u001f<>]/g," ").slice(0,140)})).slice(0,PEND_MAX);
-  let pend=[]; try{ pend=pendClean(JSON.parse(load("pb_pend","[]"))); }catch(e){ pend=[]; }
-  const savePend=()=>save("pb_pend",JSON.stringify(pend));
-  const pendFor=l=>pend.find(e=>e.n===l);
-  /* invites (like adding someone in Google Docs' Share box): an invited name needs no approval, the first time it joins it creates its account. Kept by the host and by owners/mods. */
-  const INV_MAX=100, INV_TTL=14*86400000, DEN_TTL=86400000;
-  const invOk=e=>!!e&&typeof e==="object"&&typeof e.n==="string"&&e.n.length>0&&e.n.length<=12&&+e.ts>0&&Date.now()-e.ts<INV_TTL;
-  const invClean=a=>(Array.isArray(a)?a:[]).filter(invOk).map(e=>({n:String(e.n).toLowerCase(),d:String(e.d||e.n).slice(0,12),ts:+e.ts})).slice(0,INV_MAX);
-  let inv=[]; try{ inv=invClean(JSON.parse(load("pb_inv","[]"))); }catch(e){ inv=[]; }
-  const saveInv=()=>save("pb_inv",JSON.stringify(inv));
-  const invFor=l=>inv.find(e=>e.n===l);
-  /* declined requests: the same name + password is told "declined" (not asked again every few seconds) for a day */
-  let den=[]; try{ den=(JSON.parse(load("pb_den","[]"))||[]).filter(e=>e&&typeof e.n==="string"&&typeof e.v==="string"&&Date.now()-(+e.ts||0)<DEN_TTL).slice(0,200); }catch(e){ den=[]; }
-  const saveDen=()=>save("pb_den",JSON.stringify(den));
-  const denFor=(l,v)=>den.find(e=>e.n===l&&e.v===v&&Date.now()-e.ts<DEN_TTL);
-  function pushPend(only){ if(!isHost) return; pend=pendClean(pend); inv=invClean(inv); const m={t:"PN",i:newId(),list:pend,inv}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); try{ if(window.__pbPendRefresh) window.__pbPendRefresh(); }catch(e){} }   // owners + mods only, never broadcast
-  function dropPend(l){ const n=pend.length; pend=pend.filter(e=>e.n!==l); if(pend.length!==n){ savePend(); return true; } return false; }
-  function addPend(l,shown,v,note){
-    const nt=String(note||"").replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,140);
-    pend=pendClean(pend); pend.push({n:l,d:String(shown||l).trim().slice(0,12),v,ts:Date.now(),m:nt}); savePend(); pushPend();
-    const t="🔑 "+String(shown||l).trim().slice(0,12)+" is requesting access"+(nt?': "'+nt+'"':"")+". Open the Owner panel to approve or deny.";
-    conns.forEach(c=>{ if(isStaffConn(c)){ try{ c.send({t:"E",i:newId(),msg:t}); }catch(e){} } });
-    if(staffNow()){ try{ sys(t); }catch(e){} }
-  }
-  function pendApprove(l,say){
-    const e=pendFor(l); if(!e) return say("That request is already gone.");
-    if(own(reg.acc,l)){ dropPend(l); pushPend(); return say('"'+e.d+'" already has an account.'); }
-    if(reg.bans.includes(l)){ dropPend(l); pushPend(); return say('"'+e.d+'" is banned, so the request was removed.'); }
-    reg.acc[l]=e.v; if(accLog.some(x=>x&&x.n===l)){ dropPend(l); pushPend(); } else logAcc(l,e.d); commit(); say('✅ Approved "'+e.d+'". They can now join with that name and the password they chose.');
-  }
-  // A person who ALREADY had an account can end up in the pending list when the host's registry is missing it (new host, cleared browser data, older copy).
-  // Owners and mods keep their own synced copy of the registry (reg.acc), so when a request's name AND password verifier are exactly what that copy holds,
-  // it is a returning member, not a stranger: approve it automatically. Nothing the joiner sends is trusted for this; only the staff member's own copy counts.
-  const autoDone=new Set();
-  function autoReturning(){
-    if(isHost&&!staffNow()) return;
-    pend.forEach(e=>{
-      const k=e.n+":"+e.v; if(autoDone.has(k)) return;
-      if(own(reg.acc,e.n)===e.v&&!reg.bans.includes(e.n)){ autoDone.add(k); if(autoDone.size>200) autoDone.clear(); try{ if(adminMode) adminDo({a:"pendok",name:e.n}); else modDo({a:"pendok",name:e.n}); }catch(x){} }
-    });
-  }
-  function pendDeny(l,say){ const e=pendFor(l); if(!e) return say("That request is already gone."); den=den.filter(x=>x.n!==l); den.push({n:l,v:e.v,ts:Date.now()}); if(den.length>200) den=den.slice(-200); saveDen(); dropPend(l); pushPend(); say('Declined "'+e.d+'". They are told their request was declined.'); }
-  function invAdd(names,say){
-    if(!isHost) return;
-    const list=(Array.isArray(names)?names:String(names||"").split(/[,\n]+/)).map(x=>String(x).trim().slice(0,12)).filter(Boolean).slice(0,20);
-    if(!list.length) return say("Type at least one name to invite.");
-    const done=[], skip=[];
-    list.forEach(nm=>{
-      const l=low(nm);
-      if(own(reg.acc,l)){ skip.push(nm+" (already has an account)"); return; }
-      if(reg.bans.includes(l)){ skip.push(nm+" (banned)"); return; }
-      if(pendFor(l)){ pendApprove(l,()=>{}); done.push(nm+" (their request was approved)"); return; }
-      den=den.filter(e=>e.n!==l); saveDen();
-      if(!invFor(l)){ if(inv.length>=INV_MAX){ skip.push(nm+" (invite list is full)"); return; } inv.push({n:l,d:nm,ts:Date.now()}); }
-      done.push(nm);
-    });
-    saveInv(); pushPend();
-    say((done.length?"✉️ Invited: "+done.join(", ")+". They can join with a new password and need no approval. ":"")+(skip.length?"Skipped: "+skip.join(", ")+".":""));
-  }
-  function invRemove(l,say){ const n=inv.length; inv=inv.filter(e=>e.n!==l); if(inv.length!==n){ saveInv(); pushPend(); say("Invite removed."); } }
+  /* =============== new accounts: anyone who knows the room code can make one, no approval =============== */
+  // The host creates it the first time a new name joins with a password. fresh remembers the ones made this session, and newAccCommit() only
+  // steps the registry version by one: a host with an out-of-date copy must never look newer than the rest of the room (see procRG).
+  const fresh=new Map();
+  function newAccount(l,shown,v){ reg.acc[l]=v; const id=newAid(); reg.aid[l]=aidHash(id); fresh.set(l,{v,a:reg.aid[l]}); logAcc(l,shown); newAccCommit(); return id; }
+  function newAccCommit(){ reg.v+=1; saveReg(); if(isHost) send(areg()); refreshUI(); }
   const isStaffConn=c=>!!(c&&c.ok2&&(c.admin||reg.mods.includes(low(c.userName))));
   const staffNow=()=>adminMode||amMod();
   // Accounts that existed before the tracker (no creation date known) get an entry too, so every account can be tracked, not just new ones.
@@ -3957,7 +3897,7 @@ label.plus.open{transform:rotate(45deg)}
     if(ch){ if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); } }
   function seenAcc(name,shown){ if(!isHost) return; const n=low(name); const e=n&&accLog.find(x=>x.n===n); if(!e) return; e.ls=Date.now(); e.d=String(shown||name).trim().slice(0,12); saveAcc(); }
   function pushAccLog(only){ if(!isHost) return; backfillAcc(); const m={t:"AL",i:newId(),log:accLog}; (only?[only]:conns.filter(isStaffConn)).forEach(c=>{ try{ c.send(m); }catch(e){} }); }   // never broadcast: staff connections only
-  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; if(dropPend(n)) pushPend(); accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now(),o:0,ls:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
+  function logAcc(name,shown){ if(!isHost) return; const n=low(name); if(!n) return; accLog.push({n,d:String(shown||name||"").trim().slice(0,12),ts:Date.now(),o:0,ls:Date.now()}); if(accLog.length>2000) accLog=accLog.slice(-2000); saveAcc(); pushAccLog(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){} }
   window.__pbMuted=(n,conn)=>{ if(conn?conn.admin:adminMode) return false; return reg.muteAll||reg.mutes.includes(low(n)); };   // lets the drawing board respect owner mutes
 
   const clT=l=>isRoomCh(l.ch)?0:l.ch==="gal"?reg.clg:l.ch==="shame"?reg.cls:l.ch==="polls"?reg.clp:reg.clr, clMin=()=>Math.min(reg.clr,reg.clg,reg.cls,reg.clp);
@@ -3975,7 +3915,7 @@ label.plus.open{transform:rotate(45deg)}
   const _addConn=addConn;
   addConn=function(c){
     const os=c.send.bind(c);
-    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); d.s=myPwSaved?1:0; try{ d.m=String(($("g-msg")||{}).value||"").trim().slice(0,140); }catch(e){} if(adminMode) d.k=ADMIN_KEY; } return os(d); };
+    c.send=function(d){ if(d&&d.t==="P"){ d.h=myPwH; d.x=aidNow(); d.s=myPwSaved?1:0; if(adminMode) d.k=ADMIN_KEY; } return os(d); };
     _addConn(c);
   };
 
@@ -3989,12 +3929,15 @@ label.plus.open{transform:rotate(45deg)}
   function procRG(d,from){
     if(!isHost||!d||typeof d!=="object") return;
     const n=cleanReg(d); if(!(n.v>reg.v)) return;
-    const empty=!Object.keys(reg.acc).length&&!reg.mods.length&&!reg.bans.length;
+    const empty=Object.keys(reg.acc).every(k=>fresh.has(k))&&!reg.mods.length&&!reg.bans.length;
     let ok=!!from.admin||empty||conns.filter(c=>c.ok2).length<=1;
     if(!ok){ const k=String(n.v), s=rgSeen[k]||(rgSeen[k]=new Set()); s.add(from.uid||from.userName||"?"); ok=s.size>=2; if(Object.keys(rgSeen).length>20) rgSeen={}; }
     if(!ok) return;
     if(d.ce===undefined&&reg.ce) n.ce=reg.ce; if(d.hm===undefined&&reg.hm) n.hm=reg.hm; if(d.tt===undefined&&reg.tt) n.tt=reg.tt; if(d.rm===undefined&&reg.rm) n.rm=reg.rm; if(d.tst===undefined&&reg.tst) n.tst=reg.tst;
+    const clash=[];
+    fresh.forEach((e,l)=>{ if(own(reg.acc,l)!==e.v) return; if(!own(n.acc,l)){ n.acc[l]=e.v; n.aid[l]=reg.aid[l]||e.a; } else if(n.acc[l]!==e.v) clash.push(l); });
     n.muteAll=reg.muteAll; reg=n; rgSeen={}; commit(); applyClear();
+    clash.forEach(l=>{ fresh.delete(l); conns.filter(c=>c.ok2&&!c.admin&&low(c.userName)===l).forEach(c=>deny(c,"password")); });   // that name was already somebody's
   }
 
   /* =============== host-side rules =============== */
@@ -4011,14 +3954,9 @@ label.plus.open{transform:rotate(45deg)}
     const v=own(reg.acc,l); if(v&&hVer(String(hh||""))!==v) return "password";
     if(!v){                                     // no password on this name yet: they must create one now
       if(!HEX.test(String(hh||""))) return "setpw";
-      const pv=hVer(String(hh)), pe=pendFor(l);        // a new account is only created here for an invited name: otherwise an owner has to approve the request
-      if(pe) return pe.v===pv?"pending":"pendtaken";
-      if(denFor(l,pv)) return "denied";
-      if(invFor(l)){ inv=inv.filter(e=>e.n!==l); saveInv(); reg.acc[l]=pv; logAcc(l,nm); commit(); pushPend(); }     // invited: no approval needed, carry on to the ID step below
-      else{
-        if(pend.length>=PEND_MAX) return "pendfull";
-        addPend(l,nm,pv,conn.note); return "pending";
-      }
+      if(Object.keys(reg.acc).length>=500) return "accfull";     // cleanReg keeps 500: more would be silently dropped
+      conn.newAid=newAccount(l,nm,hVer(String(hh)));
+      return "";
     }
     const av=own(reg.aid,l);
     if(!av || aidHash(normAid(conn.xid))!==av){
@@ -4029,9 +3967,24 @@ label.plus.open{transform:rotate(45deg)}
   }
   function kickConn(conn,why){ deny(conn,why); }
 
+  function dropAccount(l){                      // delete an account: everything the room keeps under that name. Bans and mutes stay (moderation outlives the account).
+    delete reg.acc[l]; delete reg.aid[l]; if(reg.tg) delete reg.tg[l];
+    ["mods","tst","hid","adms"].forEach(k=>{ if(Array.isArray(reg[k])) reg[k]=reg[k].filter(x=>x!==l); });
+    accLog=accLog.filter(e=>e.n!==l); saveAcc(); try{ pushAccLog(); }catch(e){}
+    if(prefsDB[l]){ delete prefsDB[l]; try{ persistPrefs(); }catch(e){} }
+    if(uidMap[l]){ delete uidMap[l]; saveUidMap(); }
+    conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>kickConn(c,"deleted"));
+    commit(); try{ if(window.__pbAccRefresh) window.__pbAccRefresh(); }catch(e){}
+  }
   function procW(m,f){                          // change / remove / move a password
     const reply=(ok,msg)=>f.reply&&f.reply({t:"WA",i:newId(),ok,msg:msg||""});
     const l=low(m.n); if(!l) return reply(false,"Missing name.");
+    if(m.del){                                  // delete my own account: always needs the password, even for owners
+      if(l!==low(f.name)) return reply(false,"You can only delete your own account.");
+      const cur=own(reg.acc,l); if(!cur) return reply(false,"This name has no account to delete.");
+      if(hVer(String(m.a||""))!==cur) return reply(false,"Wrong password.");
+      reply(true,"Your account was deleted."); dropAccount(l); return;
+    }
     if(!f.admin && l!==low(f.name)) return reply(false,"You can only change your own password.");
     if(m.mv){                                   // account follows a rename
       const from=low(m.mv), c0=own(reg.acc,from);
@@ -4043,7 +3996,6 @@ label.plus.open{transform:rotate(45deg)}
     const cur=own(reg.acc,l);
     if(cur && !f.admin && hVer(String(m.a||""))!==cur) return reply(false,"Wrong current password.");
     if(!f.admin && reg.bans.includes(l)) return reply(false,"That name is banned.");
-    if(!cur && !f.admin) return reply(false,"New accounts have to be approved by an owner.");
     if(m.v===""){ return reply(false,"Every name needs a password — set a new one instead of removing it."); }
     else if(HEX.test(String(m.v||""))){ if(!cur) logAcc(l,m.n); reg.acc[l]=m.v; }
     else return reply(false,"Invalid password.");
@@ -4074,6 +4026,12 @@ label.plus.open{transform:rotate(45deg)}
     else if(m.a==="unmute"){ const l=low(m.name); reg.mutes=reg.mutes.filter(x=>x!==l); commit(); say('Unmuted "'+l+'".');
       conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ try{ c.send({t:"E",i:newId(),msg:"You were unmuted."}); }catch(e){} }); }
     else if(m.a==="unban"){ const l=low(m.name); reg.bans=reg.bans.filter(x=>x!==l); commit(); say('Unbanned "'+l+'".'); }
+    else if(m.a==="delacc"){
+      const l=low(m.name); if(!l) return;
+      if(!own(reg.acc,l)) return say('There is no account named "'+l+'".');
+      if(low(usr)===l) return say("That's the host's own account (this browser runs the room). Delete it from Settings > Account on that device.");
+      dropAccount(l); say('Deleted the account "'+l+'". They can ask for a new one later.');
+    }
     else if(m.a==="clear"){
       if(m.ch==="tier"){ if(window.__pbTierClear) window.__pbTierClear(); say("All tier lists cleared for everyone."); return; }
       if(m.ch==="gal") reg.clg=Date.now(); else if(m.ch==="shame") reg.cls=Date.now(); else if(m.ch==="polls") reg.clp=Date.now(); else reg.clr=Date.now();
@@ -4095,10 +4053,6 @@ label.plus.open{transform:rotate(45deg)}
       if(m.u===uid) applyRename(nn); else { const c=conn(m.u); c.allow=nl; c.send({t:"Z",i:newId(),n:nn}); }
       say(old+" is now "+nn+".");
     }
-    else if(m.a==="invite") invAdd(m.names,say);
-    else if(m.a==="uninvite") invRemove(low(m.name),say);
-    else if(m.a==="pendok") pendApprove(low(m.name),say);
-    else if(m.a==="penddeny") pendDeny(low(m.name),say);
     else if(m.a==="resetaid"){
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!own(reg.aid,l)) return say('"'+l+'" has no Account ID yet. They get one the next time they log in.');
@@ -4115,7 +4069,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(m.name); if(!l) return say("Type a name first.");
       if(!reg.mods.includes(l)){ if(reg.mods.length>=50) return say("That's the maximum number of mods (50)."); reg.mods.push(l); }
       commit();
-      conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ pushAccLog(c); pushPend(c); });
+      conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ pushAccLog(c); });
       conns.filter(c=>c.ok2&&low(c.userName)===l).forEach(c=>{ try{ c.send({t:"E",i:newId(),msg:"You're now a moderator. Open ⚙ settings → 🛡 Mod panel."}); }catch(e){} });
       if(!adminMode&&low(usr)===l) sys("You're now a moderator. Open ⚙ settings → 🛡 Mod panel.");
       say('"'+l+'" is now a mod'+(own(reg.acc,l)?".":" (nobody has registered that name yet — whoever registers it first becomes the mod)."));
@@ -4206,10 +4160,6 @@ label.plus.open{transform:rotate(45deg)}
     const name=f.conn?f.conn.userName:usr;
     if(f.conn&&(!f.conn.ok2||f.conn.denied)) return;
     if(!reg.mods.includes(low(name))){ if(m.a==="ce"&&m.op==="del") return ceOp(m,f,false,say,name); return say("You're not a moderator."); }   // ex-mods can still remove stickers they made
-    if(m.a==="invite") return invAdd(m.names,say);
-    if(m.a==="uninvite") return invRemove(low(m.name),say);
-    if(m.a==="pendok") return pendApprove(low(m.name),say);
-    if(m.a==="penddeny") return pendDeny(low(m.name),say);
     if(m.a==="announce"){
       if(reg.mao) return say("Owners have turned mod announcements off");
       const text=String(m.text||"").trim().slice(0,300), dur=annDur(m.dur), col=annCol(m.col); if(!text) return say("Type an announcement first.");
@@ -4387,6 +4337,11 @@ label.plus.open{transform:rotate(45deg)}
   }
 
   function onWA(d){
+    if(pendDel){                                 // reply to "delete my account"
+      pendDel=false;
+      if(d.ok){ ["pb_pwh","chat_pwh","pb_admin","pb_aids"].forEach(k=>{ try{ save(k,""); }catch(e){} }); try{ window.__entering=false; }catch(e){} location.reload(); return; }
+      const s=$("delst"); if(s) s.textContent=d.msg||"Couldn't delete the account."; return;
+    }
     if(d.ok&&pendW!==null){ myPwH=pendW; save("chat_pwh",myPwH); }
     const had=pendW!==null; pendW=null;
     if(!had&&d.ok) return;                       // silent: account followed a rename
@@ -4457,7 +4412,7 @@ label.plus.open{transform:rotate(45deg)}
       const l=low(usr), v=own(reg.acc,l);
       if(v){ if(hVer(myPwH)!==v){ leaveRoom("That name is protected — enter its password."); return; } }
       else if(!myPwH){ leaveRoom("Every name needs a password. Type one in the password box (at least 4 characters) to create it."); return; }
-      else { leaveRoom("New accounts have to be approved by an owner, and nobody who can approve it is connected yet. Ask an owner to join the room first, then try again."); return; }
+      else { const id=newAccount(l,usr,hVer(myPwH)); aidKeep(id); setTimeout(()=>gotAid(id),400); }
       const av=own(reg.aid,l);
       if(!av || aidHash(normAid(aidNow()))!==av){
         if(av && myPwSaved){ myPwH=""; save("pb_pwh",""); save("chat_pwh",""); leaveRoom("That name is protected — enter its password."); return; }   // saved / auto login without this account's ID
@@ -4503,10 +4458,9 @@ label.plus.open{transform:rotate(45deg)}
         const nm=String(d.u||"").slice(0,12), first=!from.ok2;
         const changed=first||(from.userName&&low(nm)!==low(from.userName));
         if(d.k===ADMIN_KEY) from.admin=true;
-        if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s; if(typeof d.m==="string") from.note=d.m.slice(0,140);
+        if(d.x!==undefined) from.xid=normAid(d.x); from.saved=!!d.s;
         if(changed){ const why=nameBlocked(nm,from,d.h); if(why) return deny(from,why); }
-        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); pushPend(from); }
-        else if(reg.mods.includes(low(nm))) pushPend(from); }
+        if(first){ from.ok2=true; from.joinAt=Date.now(); try{ seenAcc(nm); }catch(e){} from.pwh=String(d.h||""); from.send(areg()); if(from.newAid){ try{ from.send({t:"AID",i:newId(),id:from.newAid}); }catch(e){} from.newAid=""; } if(from.admin||reg.mods.includes(low(nm))) pushAccLog(from); { const tl=trLeft(nm); if(tl>0) from.send({t:"TC",i:newId(),s:tl}); const pr=prefsDB[low(nm)]; if(pr) from.send({t:"PV",i:newId(),p:pr}); } if(from.admin){ from.send({t:"AR",i:newId(),list:[...archive.values()]}); from.send({t:"BL",i:newId(),w:blw}); } }
       }
       else if(!from.ok2) return;
       else if(!window.__pbSandbox&&!from.admin&&from.userName&&!own(reg.acc,low(from.userName))) return deny(from,"setpw");
@@ -4545,12 +4499,10 @@ label.plus.open{transform:rotate(45deg)}
         const grew=n.clr>reg.clr||n.clg>reg.clg||n.cls>reg.cls||n.clp>reg.clp; reg=n; saveReg(); if(grew) applyClear(); refreshUI(); return;
       }
       if(d.t==="AID"){ if(typeof d.id==="string") gotAid(d.id); return; }
-      if(d.t==="PN"){ if(staffNow()&&Array.isArray(d.list)){ pend=pendClean(d.list); savePend(); if(Array.isArray(d.inv)){ inv=invClean(d.inv); saveInv(); } try{ window.__pbPendRefresh(); }catch(e){} autoReturning(); } return; }
       if(d.t==="AL"){ if(Array.isArray(d.log)&&staffNow()){ accLog=d.log.filter(accOk).map(e=>({n:String(e.n),d:String(e.d||"").slice(0,12),ts:+e.ts||0,o:e.o?1:0,ls:+e.ls||0})).slice(-2000); saveAcc(); try{ window.__pbAccRefresh(); }catch(e){} } return; }
       if(d.t==="X"){
         const why=d.why; if(why==="aid"){ myAidTyped=""; const m=aidMap(); delete m[low(usr)]; delete m["*"]; save("pb_aids",JSON.stringify(m)); } if(why==="password"){ myPwH=""; save("chat_pwh",""); save("pb_pwh",""); $("g-pw").placeholder="At least 4 characters"; }
-        if(why==="pending") waitStart(); else waitStop(true);
-        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":why==="pending"?"":why==="denied"?"An owner declined your request. Pick a different name, or ask them directly.":why==="pendtaken"?"Someone already asked for an account with that name and it is waiting for an owner. Pick a different name.":why==="pendfull"?"Too many account requests are waiting right now. Ask an owner to clear them, then try again.":"That name is protected — enter its password."); return;
+        leaveRoom(why==="full"?"The room is full (11 people max).":why==="banned"?"That name is banned.":why==="kicked"?"You were removed by an owner.":why==="deleted"?"Your account was deleted.":why==="crashed"?"You were removed by an owner.":why==="aid"?"This account needs its Account ID. Type it in the Account ID box and join again.":why==="accfull"?"This room has reached its account limit. Ask an owner to delete old accounts.":why==="setpw"?"Every name needs a password. Type one in the password box (at least 4 characters) to create it.":"That name is protected — enter its password."); return;
       }
       if(d.t==="Z"){ if(typeof d.n==="string") applyRename(d.n); return; }
       if(d.t==="E"){ note(String(d.msg||"").slice(0,200)); sys(String(d.msg||"").slice(0,200)); return; }
@@ -4644,33 +4596,6 @@ label.plus.open{transform:rotate(45deg)}
   const lab=document.createElement("label"); lab.className="fld";
   lab.innerHTML='<span>Password <i style="text-transform:none;font-weight:400;opacity:.7">(required — a new name uses it to create its password)</i></span><input id="g-pw" type="password" autocomplete="current-password" placeholder="At least 4 characters">';
   $("gerr").before(lab);
-  { const ml=document.createElement("label"); ml.className="fld";
-    ml.innerHTML='<span>Message to the owner <i style="text-transform:none;font-weight:400;opacity:.7">(optional, only for a new name)</i></span><input id="g-msg" type="text" maxlength="140" autocomplete="off" placeholder="Who are you? (like asking for access)">';
-    $("gerr").before(ml); $("g-msg").addEventListener("keydown",e=>{ if(e.key==="Enter") $("g-go").click(); }); }
-  /* "You need access" screen: the request is sent once; this page checks again every few seconds and lets the person in as soon as an owner approves */
-  const wcard=document.createElement("div"); wcard.id="g-wait"; wcard.hidden=true;
-  wcard.innerHTML='<b>🔒 Request sent</b><span id="gw-t"></span><button type="button" id="gw-x">Cancel request</button>';
-  $("gerr").after(wcard);
-  { const wc=document.createElement("style");
-    wc.textContent="#g-wait{margin:10px 0 2px;padding:12px 14px;border:1px solid var(--line,#444);border-radius:12px;background:var(--row,#2a2a2a);color:var(--text,#fff);display:flex;flex-direction:column;gap:6px;font-size:13px}#g-wait[hidden]{display:none}#g-wait b{font-size:14px}#g-wait span{color:var(--muted,#aaa);line-height:1.35}#g-wait button{align-self:flex-start;border:0;background:none;color:var(--accent,#0a84ff);font-weight:700;cursor:pointer;padding:2px 0;font-size:13px}";
-    document.head.appendChild(wc); }
-  const wait={on:false,n:0,t:0};
-  function waitStop(clearPw){ const was=wait.on; wait.on=false; wait.n=0; clearTimeout(wait.t); wcard.hidden=true; if(clearPw&&was){ try{ save("pb_pwh",""); }catch(e){} } }   // only forget the password if we were the ones who saved it for the retries
-  function waitStart(){
-    wait.on=true; wcard.hidden=false; try{ save("pb_pwh",myPwH||""); }catch(e){}       // so the automatic retries use the password that was typed
-    const tx=$("gw-t");
-    if(++wait.n>150){ wait.on=false; tx.textContent="Still no answer. Press Continue to check again."; return; }
-    tx.textContent="Waiting for an owner to approve “"+usr+"”. You will be let in automatically, so keep this page open.";
-    clearTimeout(wait.t);
-    const tick=()=>{
-      if(!wait.on) return;
-      if($("gate").style.display==="none"){ waitStop(false); return; }                // we got in
-      if(window.__entering||document.hidden){ wait.t=setTimeout(tick,4000); return; }
-      $("g-go").click();
-    };
-    wait.t=setTimeout(tick,8000);
-  }
-  $("gw-x").onclick=()=>waitStop(true);
   /* email accounts: logging in fills the name and a password made from the account, so nothing has to be typed or remembered */
   { const eb=document.createElement("button"); eb.type="button"; eb.id="g-email"; eb.textContent="Log in or sign up with email"; eb.title="Optional. An email account is more secure than a plain name and password."; eb.style.cssText="margin-top:10px;background:transparent;border:1px solid var(--line,#555);color:inherit"; $("g-go").after(eb);
     eb.onclick=()=>window.__acct.open({ title:"Email account", done: async (c,name)=>{
@@ -4815,6 +4740,22 @@ label.plus.open{transform:rotate(45deg)}
   };
   $("pwrm").onclick=()=>{ pendW=""; $("pwst").textContent="Removing…"; sendW({v:""}); };
 
+  /* =============== settings: delete my account (password required) =============== */
+  { const dc=document.createElement("div"); dc.className="stg-card"; dc.id="delcard"; dc.dataset.pbcat="profile";
+    dc.innerHTML='<h3>🗑 Delete account</h3><div class="stg-note">Permanently deletes your account: your password, Account ID, tag and saved settings. Messages you already sent may stay in the chat. This can\'t be undone. Afterwards the name has no password, so anyone (including you) has to ask an owner for a new account.</div><label for="delpw">Type your password to confirm</label><input type="password" id="delpw" autocomplete="current-password"><div class="stg-note" id="delst" role="status"></div><div class="stg-row"><button id="delbtn" type="button" class="btn" style="background:#ff453a;color:#fff">Delete my account</button></div>';
+    document.querySelector(".stg-scroll").appendChild(dc);
+    $("delpw").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); $("delbtn").click(); } });
+    $("delbtn").onclick=()=>{
+      const p=$("delpw").value, s=$("delst");
+      if(!own(reg.acc,low(usr))){ s.textContent="You don't have an account to delete yet."; return; }
+      if(!p){ s.textContent="Type your password to confirm."; return; }
+      if(!confirm("Delete the account \""+usr+"\" forever? This can't be undone.")) return;
+      pendDel=true; s.textContent="Deleting…"; $("delpw").value="";
+      const m={t:"W",i:newId(),n:usr,del:1,a:hCred(p)};
+      if(isHost) procW(m,{admin:adminMode,name:usr,reply:onWA}); else send(m);
+    };
+  }
+
   // renaming: keep the password with the new name, and don't take a protected / banned name
   const origSave=$("save").onclick;
   $("save").onclick=()=>{
@@ -4922,7 +4863,7 @@ label.plus.open{transform:rotate(45deg)}
   function mk(tag,cls,txt){ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; }
   function renderAdminLists(){
     if(!$("amod")||!$("amod").classList.contains("open")) return;
-    renderMods(); try{ renderBL(); }catch(e){} try{ window.__pbPendRefresh&&window.__pbPendRefresh(); }catch(e){}
+    renderMods(); try{ renderBL(); }catch(e){}
     $("ammall").textContent=reg.muteAll?"🔊 Unmute everyone":"🔇 Mute everyone (except owners)";
     const on=$("amon"); on.replaceChildren();
     (lastRoster||[]).forEach(e=>{
@@ -4937,6 +4878,7 @@ label.plus.open{transform:rotate(45deg)}
         const bs=mk("button","scare","👻 Scare"); bs.title="Jumpscare "+e.n+" (5 seconds)"; bs.onclick=()=>adminDo({a:"scare",u:e.c,img:jsCustom(),snd:jsCustomS()});
         const bx=mk("button","red","💥 Crash"); bx.title="Show "+e.n+" a fake crash screen and close the site for them"; bx.onclick=()=>{ if(confirm("Crash "+e.n+"'s screen and close the site for them? They can rejoin afterwards.")) adminDo({a:"crash",u:e.c}); };
         r.append(bs,b1,b2,bm,b3,b4,bx);
+        if(own(reg.acc,low(e.n))){ const bd=mk("button","red","Delete account"); bd.title="Delete "+e.n+"'s account (password, ID, tag, settings)"; bd.onclick=()=>{ if(confirm('Delete the account "'+e.n+'"? They lose their password, Account ID, tag and settings. This can\'t be undone.')) adminDo({a:"delacc",name:e.n}); }; r.append(bd); }
       }
       on.appendChild(r);
     });
@@ -5193,9 +5135,10 @@ label.plus.open{transform:rotate(45deg)}
       const kids=[g,mk("h5","","New accounts, last 14 days"),plot,xs,
         mk("div","aln",log.length?("Dated logging began "+fmt(log[log.length-1].ts)+(before?". The "+before+" older account"+(before===1?"":"s")+" are listed below (no creation date).":"."))   :(before?"No new accounts since tracking began. Existing accounts are listed below.":"Nothing logged yet.")),
         mk("h5","","Account name and date created")];
-      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); const nm=mk("span","",e.d||e.n); if(!own(reg.acc,e.n)) nm.appendChild(mk("small","","  (account gone)")); r.append(nm,mk("span","","Created "+fmt(e.ts))); if(e.ls) r.appendChild(mk("span","",lastSeen(e))); kids.push(r); });
+      const delBtn=e=>{ if(!adminMode||!own(reg.acc,e.n)||low(usr)===e.n) return null; const b=mk("button","","Delete account"); b.type="button"; b.style.cssText="align-self:flex-start;margin-top:4px;padding:5px 12px;border-radius:9px;border:1px solid #ff453a;background:transparent;color:#ff453a;font-size:12.5px;font-weight:600;cursor:pointer"; b.onclick=()=>{ if(confirm('Delete the account "'+(e.d||e.n)+'"? They lose their password, Account ID, tag and settings. This can\'t be undone.')) adminDo({a:"delacc",name:e.n}); }; return b; };
+      log.slice(0,200).forEach(e=>{ const r=mk("div","alr"); const nm=mk("span","",e.d||e.n); if(!own(reg.acc,e.n)) nm.appendChild(mk("small","","  (account gone)")); r.append(nm,mk("span","","Created "+fmt(e.ts))); if(e.ls) r.appendChild(mk("span","",lastSeen(e))); const bd=delBtn(e); if(bd) r.appendChild(bd); kids.push(r); });
       if(!log.length) kids.push(mk("div","aln","—"));
-      if(older.length){ kids.push(mk("h5","","Existing accounts (made before tracking, date unknown)")); older.slice(0,500).forEach(e=>{ const r=mk("div","alr"); r.append(mk("span","",e.d||e.n),mk("span","",lastSeen(e))); kids.push(r); }); }
+      if(older.length){ kids.push(mk("h5","","Existing accounts (made before tracking, date unknown)")); older.slice(0,500).forEach(e=>{ const r=mk("div","alr"); r.append(mk("span","",e.d||e.n),mk("span","",lastSeen(e))); const bd=delBtn(e); if(bd) r.appendChild(bd); kids.push(r); }); }
       b.replaceChildren(...kids);
     }
     window.__pbAccRefresh=paint;
@@ -5209,61 +5152,6 @@ label.plus.open{transform:rotate(45deg)}
   })();
 
   /* ---- Owner + Mod panels: access requests + invites (works like Google Docs' "request access" and Share box) ---- */
-  (function(){
-    const css=document.createElement("style");
-    css.textContent=".acc-box{margin-bottom:12px}.acc-box h4{margin:0 0 6px}.acc-note{font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.35}"
-      +".acc-inv{display:flex;gap:6px;margin:0 0 10px}.acc-inv input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--input,var(--row));color:var(--text);font-size:13px;outline:none}.acc-inv input:focus{border-color:var(--accent)}"
-      +".acc-inv button,.acc-req button,.acc-bulk button,.acc-chip button{padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--row);color:var(--text);font-weight:700;font-size:12px;cursor:pointer}"
-      +".acc-inv button,.acc-req button.ok{background:var(--accent);color:var(--on-accent,#fff);border-color:transparent}"
-      +".acc-req{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--row)}"
-      +".acc-av{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:15px}"
-      +".acc-tx{flex:1;min-width:0}.acc-tx b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acc-tx small{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}.acc-tx q{display:block;font-size:12.5px;margin-top:5px;line-height:1.35;word-break:break-word;quotes:\"“\" \"”\"}"
-      +".acc-act{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.acc-bulk{display:flex;gap:6px;margin:4px 0 8px;flex-wrap:wrap}"
-      +".acc-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acc-chip{display:flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;background:var(--row)}.acc-chip button{padding:2px 8px;border:0;background:none;font-size:13px}";
-    document.head.appendChild(css);
-    const ago=ts=>{ const x=Math.max(1,Math.round((Date.now()-ts)/1000)); return x<60?"just now":x<3600?Math.floor(x/60)+" min ago":x<86400?Math.floor(x/3600)+" h ago":Math.floor(x/86400)+" d ago"; };
-    const hue=n=>{ let h=0; for(const c of n) h=(h*31+c.charCodeAt(0))%360; return "hsl("+h+" 55% 45%)"; };
-    const act=m=>{ if(adminMode) adminDo(m); else modDo(m); };
-    const secs=[$("amb"),$("mmb")].filter(Boolean).map(box=>{
-      const w=mk("div","acc-box"), h=mk("h4","","🔑 Access requests"), nt=mk("div","acc-note","New members ask for access and you approve or decline, like requests in Google Docs. Invite a name first and it can join without asking."),
-        row=mk("div","acc-inv"), inp=mk("input"), go=mk("button","","Invite"), bulk=mk("div","acc-bulk"), list=mk("div"), chips=mk("div","acc-chips");
-      inp.type="text"; inp.placeholder="Invite names, separated by commas"; inp.maxLength=200; inp.autocomplete="off"; go.type="button";
-      const send=()=>{ const v=inp.value.trim(); if(!v) return; act({a:"invite",names:v.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean)}); inp.value=""; };
-      go.onclick=send; inp.onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); send(); } };
-      row.append(inp,go); w.append(h,nt,row,bulk,list,chips); box.insertBefore(w,box.firstChild); return {h,list,bulk,chips};
-    });
-    let sure=0;
-    window.__pbPendRefresh=function(){
-      if(!staffNow()&&!isHost) return;
-      pend=pendClean(pend); inv=invClean(inv);
-      secs.forEach(({h,list,bulk,chips})=>{
-        h.textContent="🔑 Access requests"+(pend.length?" ("+pend.length+")":"");
-        bulk.replaceChildren();
-        if(pend.length>1){
-          const a=mk("button","","Approve all"), d=mk("button","",sure?"Sure? Decline all":"Decline all"); a.type=d.type="button";
-          a.onclick=()=>pend.slice().forEach(e=>act({a:"pendok",name:e.n}));
-          d.onclick=()=>{ if(!sure){ sure=1; setTimeout(()=>{ sure=0; window.__pbPendRefresh(); },3000); window.__pbPendRefresh(); return; } sure=0; pend.slice().forEach(e=>act({a:"penddeny",name:e.n})); };
-          bulk.append(a,d);
-        }
-        if(!pend.length) list.replaceChildren(mk("div","none","No one is waiting for access."));
-        else list.replaceChildren(...pend.slice().sort((a,b)=>a.ts-b.ts).map(e=>{
-          const r=mk("div","acc-req"), av=mk("div","acc-av",(e.d||"?").charAt(0).toUpperCase()), tx=mk("div","acc-tx");
-          av.style.background=hue(e.n);
-          tx.append(mk("b","",e.d),mk("small","","Requested access · "+ago(e.ts)));
-          if(e.m) tx.append(mk("q","",e.m));
-          const ok=mk("button","ok","Approve"), no=mk("button","","Decline"), ac=mk("div","acc-act"); ok.type=no.type="button";
-          ok.onclick=()=>act({a:"pendok",name:e.n}); no.onclick=()=>act({a:"penddeny",name:e.n});
-          ac.append(ok,no); tx.append(ac); r.append(av,tx); return r;
-        }));
-        chips.replaceChildren(...(inv.length?[mk("div","acc-note","Invited, not joined yet:")]:[]),...inv.map(e=>{
-          const c=mk("span","acc-chip",e.d), x=mk("button","","✕"); x.type="button"; x.title="Remove invite"; x.onclick=()=>act({a:"uninvite",name:e.n}); c.append(x); return c;
-        }));
-      });
-    };
-    window.__pbPendRefresh();
-    const mb=$("modbtn"); if(mb) mb.addEventListener("click",()=>window.__pbPendRefresh());
-  })();
-
   /* =============== OWNER / MOD tags (+ hide in settings) =============== */
   (function(){
     const css=document.createElement("style");
@@ -9429,7 +9317,6 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
       row.append(sv,cn); body.appendChild(row);
     }
     card.append(ban,body);
-    try{ if(window.__frProf) window.__frProf(body,id,name,mine); }catch(e){}
   }
   function open(id,name){ if(!id) return; shown=id; editing=false; card.dataset.nm=name||""; $p("profmod").classList.add("on"); paint(); ask(id); }
   function close(){ $p("profmod").classList.remove("on"); editing=false; }
@@ -9672,284 +9559,6 @@ body .msg.sys,body .tsep,body .edited,body #typing:not(:empty),body .msg.lastmin
   tick(update, 900);
   btn.addEventListener("click", () => { if(window.__pbTop) window.__pbTop(); soon(); });
   update();
-})();
-</script>
-<style id="fr-css">
-#sbfr{padding:6px 8px 0}
-#sbfr .sbh{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--bar-text,var(--muted));opacity:.8;padding:6px 10px}
-#sbfr .sbh button{border:none;background:var(--row);color:var(--bar-text,var(--text));border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;cursor:pointer;text-transform:none;letter-spacing:0}
-#sbfr .sbh .bd{display:inline-block;min-width:16px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--accent);color:var(--on-accent,#fff);font-size:10px;line-height:16px;text-align:center;letter-spacing:0}
-#sbfr .hint{font-size:12px;color:var(--bar-text,var(--muted));opacity:.7;padding:0 10px 6px}
-#sbfr .sub{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;opacity:.6;padding:4px 10px 2px;color:var(--bar-text,var(--muted))}
-#sbfr .fr{display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:8px;font-size:13px;color:var(--bar-text,var(--text))}
-#sbfr .fr.go{cursor:pointer}
-#sbfr .fr:hover{background:var(--row)}
-#sbfr .pav,#frmod .pav{width:26px;height:26px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff;background-size:cover;background-position:center;position:relative}
-#sbfr .pav .dot{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;border:2px solid var(--side,#222);background:#6b7280}
-#sbfr .pav .dot.on{background:#30d158}
-#sbfr .mid{flex:1;min-width:0}
-#sbfr .mid div,#sbfr .mid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#sbfr .mid span{display:block;font-size:11px;opacity:.7}
-#sbfr .fr button{border:none;background:var(--row);color:inherit;width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:12px;padding:0;flex-shrink:0}
-#sbfr .fr button.ok{background:var(--accent);color:var(--on-accent,#fff)}
-#frmod{display:none;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.6);align-items:center;justify-content:center;padding:16px}
-#frmod.on{display:flex}
-#frmod .frcard{background:var(--side);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:18px;width:min(380px,100%);max-height:85vh;display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 50px rgba(0,0,0,.55)}
-#frmod h3{margin:0;font-size:18px}
-#frmod .frsub{font-size:12px;color:var(--muted);line-height:1.4}
-#frmod input[type=text]{padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--input);color:var(--text);font:inherit;font-size:14px;outline:none}
-#frlist{overflow-y:auto;min-height:60px;max-height:46vh;display:flex;flex-direction:column;gap:2px}
-#frlist .row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px}
-#frlist .row:hover{background:var(--row)}
-#frlist .row .nm{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#frlist .row .nm small{display:block;font-size:11px;color:var(--muted)}
-#frlist .row .st{font-size:11px;color:var(--muted)}
-#frlist .row .st.on{color:#30d158}
-#frmod button.b,#frlist button,.frprof button{border:none;background:var(--row);color:var(--text);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}
-#frmod button.b.pri,#frlist button.pri,.frprof button.pri{background:var(--accent);color:var(--on-accent,#fff)}
-#frmod button:disabled{opacity:.55;cursor:default}
-#frmod .empty{padding:14px 6px;text-align:center;font-size:13px;color:var(--muted)}
-#frtoast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;z-index:95;background:#1c1c1e;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:10px 18px;font-size:14px;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.5);transition:opacity .2s,transform .2s;max-width:92vw;text-align:center}
-#frtoast.on{opacity:1;transform:translateX(-50%) translateY(0)}
-.frprof{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.frprof button{flex:1;min-width:110px;padding:10px}
-</style>
-<div id="frmod" role="dialog" aria-label="Add friends"><div class="frcard">
-  <h3>Add friends</h3>
-  <div class="frsub">Online or offline — people who are offline get your request the next time they're back.</div>
-  <input type="text" id="frq" placeholder="Search people" autocomplete="off" maxlength="12">
-  <div id="frlist"></div>
-  <button type="button" class="b" id="frclose">Close</button>
-</div></div>
-<div id="frtoast"></div>
-<script id="fr-js">
-(function(){
-  /* ===== Friends: friend requests that work for people who are online AND offline, plus Discord-style "friends since / chatting since" =====
-     Every friendship is one small record (pending / friends / removed). The host keeps all of them (like groups and DMs), hands them to people
-     when they connect, and every device keeps its own copy so a new host can be rebuilt from everybody's copies. Newest change wins. */
-  const $f = id => document.getElementById(id);
-  const KEY = "pb_fr2", DAY = 864e5;
-  let R = {};                                       // "<uidA>|<uidB>" (sorted) -> { a, b, an, bn, s: p|f|x, by, ts, since }
-  const claims = {};                                // host only: "we're friends" claims that need the other person to agree (used after a host change)
-  const key = (u, v) => u < v ? u + "|" + v : v + "|" + u;
-  function cleanRec(x){
-    if(!x || typeof x !== "object") return null;
-    const a = String(x.a || ""), b = String(x.b || "");
-    if(!okUid(a) || !okUid(b) || a === b || a > b) return null;
-    const s = x.s === "p" || x.s === "f" || x.s === "x" ? x.s : ""; if(!s) return null;
-    const by = String(x.by || ""); if(by !== a && by !== b) return null;
-    const now = Date.now(), ts = Math.min(now + 60000, Math.max(0, +x.ts || 0)); if(!ts) return null;
-    return { a, b, an: String(x.an || "").slice(0, 12), bn: String(x.bn || "").slice(0, 12), s, by, ts, since: Math.min(now + 60000, Math.max(0, +x.since || 0)) };
-  }
-  try{ const o = JSON.parse(load(KEY, "{}")) || {}; Object.keys(o).slice(0, 4000).forEach(k => { const r = cleanRec(o[k]); if(r && key(r.a, r.b) === k && !(r.s === "x" && Date.now() - r.ts > 30 * DAY)) R[k] = r; }); }catch(e){ R = {}; }
-  let saveT = 0;
-  const saveR = () => { clearTimeout(saveT); saveT = setTimeout(() => save(KEY, JSON.stringify(R)), 300); };
-  const involves = (r, u) => r.a === u || r.b === u;
-  const otherOf = r => r.a === uid ? r.b : r.a;
-  const fmtDate = ts => new Date(ts).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric" });
-  const isOn = u => (lastRoster || []).some(e => e.c === u);
-  function nameOf(u, r){
-    const ro = (lastRoster || []).find(e => e.c === u); if(ro) return ro.n;
-    for(let i = logs.length - 1; i >= 0; i--){ const l = logs[i]; if(l.c === u && l.u) return l.u; if(l.to === u && l.tn) return l.tn; }
-    return r ? (r.a === u ? r.an : r.bn) || "Someone" : "Someone";
-  }
-  const relWith = u => R[key(uid, u)] || null;
-  function status(u){ const r = relWith(u); if(!r || r.s === "x") return "none"; if(r.s === "f") return "friend"; return r.by === uid ? "out" : "in"; }
-  function mineList(){ const o = []; for(const k in R){ const r = R[k]; if(involves(r, uid)) o.push(r); } return o; }
-  function firstTs(k){ let m = 0; for(const l of logs){ if(l.del || !l.ts) continue; if(dmKey(l) === k && (!m || l.ts < m)) m = l.ts; } return m; }
-
-  /* ---------- toast ---------- */
-  let tt = 0;
-  function toast(t){ const e = $f("frtoast"); e.textContent = t; e.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => e.classList.remove("on"), 4200); }
-
-  /* ---------- applying a record (host and clients) ---------- */
-  function apply(rec, quiet){
-    const k = key(rec.a, rec.b), old = R[k];
-    if(old && old.ts >= rec.ts) return false;
-    R[k] = rec; saveR();
-    if(!quiet && involves(rec, uid)){
-      const nm = nameOf(otherOf(rec), rec);
-      if(rec.s === "p" && rec.by !== uid) toast("👋 " + nm + " sent you a friend request");
-      else if(rec.s === "f" && old && old.s === "p" && old.by === uid) toast("🎉 " + nm + " accepted your friend request");
-    }
-    return true;
-  }
-  function push(rec){ conns.forEach(x => { if(x.open && x.uid && involves(rec, x.uid)) { try{ x.send({ t: "FR", i: newId(), a: "rec", r: [rec] }); }catch(e){} } }); }
-  function commit(rec){ if(apply(rec, false)){ push(rec); renderAll(); } }
-
-  /* ---------- host: someone asks to do something ---------- */
-  function hostAct(me, meName, d){
-    const other = String(d.to || ""); if(!okUid(other) || other === me) return;
-    const k = key(me, other), cur = R[k], now = Math.max(Date.now(), cur ? cur.ts + 1 : 0);
-    const a = me < other ? me : other, b = me < other ? other : me;
-    const tn = String(d.tn || "").trim().slice(0, 12);
-    const nm = {}; nm[me] = String(meName || "").slice(0, 12); nm[other] = tn || (cur ? (cur.a === other ? cur.an : cur.bn) : "");
-    let rec = null;
-    if(d.k === "req"){
-      if(cur && cur.s === "f") return;
-      if(cur && cur.s === "p"){ if(cur.by === me) return; rec = { ...cur, an: nm[a] || cur.an, bn: nm[b] || cur.bn, s: "f", by: me, ts: now, since: now }; }   // they already asked you: you're friends now
-      else {
-        let n = 0; for(const x in R){ if(R[x].s === "p" && R[x].by === me) n++; }
-        if(n >= 40){ return; }
-        rec = { a, b, an: nm[a], bn: nm[b], s: "p", by: me, ts: now, since: 0 };
-      }
-    } else if(d.k === "acc"){
-      if(!cur || cur.s !== "p" || cur.by === me) return;
-      rec = { ...cur, an: nm[a] || cur.an, bn: nm[b] || cur.bn, s: "f", ts: now, since: now };
-    } else if(d.k === "rm"){
-      if(!cur || cur.s === "x") return;
-      rec = { ...cur, s: "x", by: me, ts: now };
-    } else return;
-    commit(rec);
-  }
-  /* ---------- host: a device (re)connected and shares what it knows ---------- */
-  function hostSync(me, from, d){
-    (Array.isArray(d.r) ? d.r : []).slice(0, 3000).forEach(x => {
-      const rec = cleanRec(x); if(!rec || !involves(rec, me)) return;
-      const k = key(rec.a, rec.b), cur = R[k];
-      if(cur && cur.ts >= rec.ts) return;
-      if(rec.s === "f"){
-        const ok = cur && cur.s === "p" && cur.by !== me;          // they accepted a request that was waiting
-        if(!ok){                                                    // otherwise both people must say so
-          const cl = claims[k] || (claims[k] = {}), o = rec.a === me ? rec.b : rec.a;
-          cl[me] = rec;
-          if(!cl[o]) return;
-          rec.ts = Math.max(rec.ts, cl[o].ts); rec.since = Math.min(rec.since || rec.ts, cl[o].since || rec.ts) || rec.ts;
-          delete claims[k];
-        }
-      }
-      if(apply(rec, true)) push(rec);
-    });
-    const mine = []; for(const k in R){ if(involves(R[k], me)) mine.push(R[k]); }
-    try{ from.send({ t: "FR", i: newId(), a: "rec", init: 1, r: mine }); }catch(e){}
-    renderAll();
-  }
-  function sendSync(conn){ try{ conn.send({ t: "FR", i: newId(), a: "sync", r: mineList() }); }catch(e){} }
-
-  /* ---------- what I do ---------- */
-  function act(k, to, tn){
-    tn = String(tn || "").slice(0, 12);
-    if(isHost) hostAct(uid, usr, { k, to, tn });
-    else if(conns.length) send({ t: "FR", i: newId(), a: "act", k, to, tn });
-    else toast("You're not connected yet.");
-  }
-
-  /* ---------- hook into the message handler ---------- */
-  const prev = handle;
-  handle = function(d, from){
-    if(d && typeof d === "object" && d.t === "FR" && validId(d.i)){
-      if(isHost){
-        if(!from || !from.ok2 || from.denied || !from.uid) return;
-        if(d.a === "act") hostAct(from.uid, from.userName, d);
-        else if(d.a === "sync") hostSync(from.uid, from, d);
-      } else if(d.a === "rec" && Array.isArray(d.r)){
-        let n = 0;
-        d.r.slice(0, 3000).forEach(x => { const rec = cleanRec(x); if(rec && involves(rec, uid)) apply(rec, !!d.init); });
-        if(d.init){ from.frOk = 1; n = mineList().filter(r => r.s === "p" && r.by !== uid).length; if(n) toast("👋 You have " + n + " friend request" + (n === 1 ? "" : "s")); }
-        renderAll();
-      }
-      return;
-    }
-    const r = prev.apply(this, arguments);
-    try{ if(!isHost && d && (d.t === "P" || d.t === "R") && from && !from.frOk && Date.now() - (from.frT || 0) > 2500){ from.frT = Date.now(); sendSync(from); } }catch(e){}
-    return r;
-  };
-
-  /* ---------- sidebar ---------- */
-  const sb = document.createElement("div"); sb.id = "sbfr";
-  const dm = $f("sbdm"); if(dm && dm.parentNode) dm.parentNode.insertBefore(sb, dm);
-  function mkAv(u, name, dot){
-    const av = document.createElement("div"); av.className = "pav"; paintAv(av, name);
-    if(dot){ const d = document.createElement("i"); d.className = "dot" + (isOn(u) ? " on" : ""); av.appendChild(d); }
-    return av;
-  }
-  function rowBtn(txt, title, cls, fn){ const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = title; if(cls) b.className = cls; b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; }
-  function renderFr(){
-    if(!sb.isConnected) return;
-    const all = mineList(), inn = all.filter(r => r.s === "p" && r.by !== uid), out = all.filter(r => r.s === "p" && r.by === uid), fr = all.filter(r => r.s === "f");
-    const h = document.createElement("div"); h.className = "sbh";
-    const ht = document.createElement("span"); ht.textContent = "Friends — " + fr.length;
-    if(inn.length){ const bd = document.createElement("span"); bd.className = "bd"; bd.textContent = inn.length; ht.appendChild(bd); }
-    const nb = document.createElement("button"); nb.type = "button"; nb.textContent = "＋ Add"; nb.title = "Send a friend request"; nb.onclick = openAdd;
-    h.append(ht, nb);
-    const els = [h];
-    const sub = t => { const s = document.createElement("div"); s.className = "sub"; s.textContent = t; return s; };
-    if(inn.length){
-      els.push(sub("Requests for you"));
-      inn.sort((x, y) => y.ts - x.ts).forEach(r => { const u = otherOf(r), n = nameOf(u, r), row = document.createElement("div"); row.className = "fr";
-        const mid = document.createElement("div"); mid.className = "mid"; const a = document.createElement("div"); a.textContent = n; const b = document.createElement("span"); b.textContent = "wants to be friends · " + fmtDate(r.ts); mid.append(a, b);
-        row.append(mkAv(u, n, false), mid, rowBtn("✓", "Accept", "ok", () => act("acc", u, n)), rowBtn("✕", "Decline", "", () => act("rm", u, n))); els.push(row); });
-    }
-    if(out.length){
-      els.push(sub("Waiting for a reply"));
-      out.sort((x, y) => y.ts - x.ts).forEach(r => { const u = otherOf(r), n = nameOf(u, r), row = document.createElement("div"); row.className = "fr";
-        const mid = document.createElement("div"); mid.className = "mid"; const a = document.createElement("div"); a.textContent = n; const b = document.createElement("span"); b.textContent = (isOn(u) ? "online" : "offline — they'll see it when they're back") + " · sent " + fmtDate(r.ts); mid.append(a, b);
-        row.append(mkAv(u, n, true), mid, rowBtn("✕", "Cancel request", "", () => act("rm", u, n))); els.push(row); });
-    }
-    if(fr.length){
-      els.push(sub("Your friends"));
-      fr.sort((x, y) => (isOn(otherOf(y)) - isOn(otherOf(x))) || nameOf(otherOf(x), x).localeCompare(nameOf(otherOf(y), y))).forEach(r => { const u = otherOf(r), n = nameOf(u, r), row = document.createElement("div"); row.className = "fr";
-        const mid = document.createElement("div"); mid.className = "mid"; const a = document.createElement("div"); a.textContent = n; const b = document.createElement("span"); b.textContent = (isOn(u) ? "online" : "offline") + " · friends since " + fmtDate(r.since || r.ts); mid.append(a, b);
-        row.append(mkAv(u, n, true), mid); els.push(row); });
-    }
-    if(!inn.length && !out.length && !fr.length){ const t = document.createElement("div"); t.className = "hint"; t.textContent = "Add friends — online or offline — and see how long you've been chatting."; els.push(t); }
-    sb.replaceChildren(...els);
-  }
-
-  /* ---------- "Add friends" window ---------- */
-  function openAdd(){ $f("frmod").classList.add("on"); $f("frq").value = ""; fillAdd(); setTimeout(() => $f("frq").focus(), 30); const s = $f("sb"); if(s) s.classList.remove("open"); }
-  function closeAdd(){ $f("frmod").classList.remove("on"); }
-  function btns(box, u, n, big){
-    const st = status(u), add = (t, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; if(cls) b.className = cls; b.onclick = ev => { ev.stopPropagation(); fn(); }; box.appendChild(b); };
-    if(st === "none") add("➕ Add friend", "pri", () => act("req", u, n));
-    else if(st === "out") add(big ? "Cancel request" : "Pending ✕", "", () => act("rm", u, n));
-    else if(st === "in"){ add("✓ Accept", "pri", () => act("acc", u, n)); add("✕ Decline", "", () => act("rm", u, n)); }
-    else add(big ? "Remove friend" : "Friends ✓", "", () => { if(!big || confirm("Remove " + n + " from your friends?")) act("rm", u, n); });
-  }
-  function fillAdd(){
-    const list = $f("frlist"), t = $f("frq").value.trim().toLowerCase();
-    const people = knownPeople([]).filter(p => !t || p.n.toLowerCase().includes(t));
-    list.replaceChildren();
-    if(!people.length){ const e = document.createElement("div"); e.className = "empty"; e.textContent = t ? "Nobody by that name." : "Nobody to add yet — people show up here once they've been in the chat."; list.appendChild(e); return; }
-    people.forEach(p => {
-      const row = document.createElement("div"); row.className = "row";
-      const av = document.createElement("div"); av.className = "pav"; paintAv(av, p.n);
-      const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = p.n; const sm = document.createElement("small"); sm.className = "st" + (p.on ? " on" : ""); sm.textContent = p.on ? "online" : "offline"; nm.appendChild(sm);
-      row.append(av, nm); btns(row, p.c, p.n, false); list.appendChild(row);
-    });
-  }
-  $f("frq").addEventListener("input", fillAdd);
-  $f("frclose").onclick = closeAdd;
-  $f("frmod").addEventListener("mousedown", e => { if(e.target.id === "frmod") closeAdd(); });
-  document.addEventListener("keydown", e => { if(e.key === "Escape" && $f("frmod").classList.contains("on")) closeAdd(); });
-
-  /* ---------- profile card: add friend / friends since / chatting since ---------- */
-  let lastProf = null;
-  window.__frProf = function(body, id, name, mine){
-    lastProf = mine ? null : { id, name };
-    if(mine || !okUid(id) || id === uid) return;
-    const st = status(id), r = relWith(id), first = firstTs("d:" + id);
-    const sec = document.createElement("div"); sec.className = "psec";
-    const h = document.createElement("h4"); h.textContent = "Friendship"; sec.appendChild(h);
-    const lines = [];
-    lines.push(st === "friend" ? "🤝 Friends since " + fmtDate(r.since || r.ts) : st === "out" ? "⏳ Friend request sent" : st === "in" ? "👋 Wants to be your friend" : "Not friends yet");
-    const p = document.createElement("p"); p.textContent = lines.join("\n"); sec.appendChild(p); body.appendChild(sec);
-    const row = document.createElement("div"); row.className = "frprof"; btns(row, id, name, true);
-    body.appendChild(row);
-  };
-  function repaintProfile(){ const pm = $f("profmod"); if(lastProf && pm && pm.classList.contains("on") && window.__pbProfile) window.__pbProfile(lastProf.id, lastProf.name); }
-
-  /* ---------- keep everything fresh ---------- */
-  function renderAll(){ try{ renderFr(); }catch(e){ console.warn("friends", e); } try{ repaintProfile(); }catch(e){} if($f("frmod").classList.contains("on")) fillAdd(); }
-  const _ro = renderOnline;
-  renderOnline = function(){ const r = _ro.apply(this, arguments); try{ renderFr(); }catch(e){} return r; };
-  let lastSig = "";
-  setInterval(() => {
-    if(document.hidden) return;
-    const s = uid + "#" + mineList().map(r => r.a + r.b + r.s + r.ts).join(",") + "#" + (lastRoster || []).map(e => e.c).join(",");
-    if(s !== lastSig){ lastSig = s; renderAll(); }
-  }, 3000);
-  renderAll();
 })();
 </script>
 <style id="gate-tweaks">
@@ -25261,7 +24870,7 @@ html body[data-theme="gdocs"].gd-dark img.gd-keep,html body[data-theme="gdocs"].
 <style id="gdocs-zfix">/* Docs bars sit under every window (Settings, admin panel, etc.), not over them */
 html body[data-theme="gdocs"] #gd-bar,html body[data-theme="gdocs"].gd-bar-on #gd-bar{z-index:30 !important}
 html body[data-theme="gdocs"] #gd-rail{z-index:31 !important}
-html body[data-theme="gdocs"] :is(#stg,#amod,#mmod,#ct-modal,#pollmod,#profmod,#frmod,#tldlg){z-index:2500 !important}
+html body[data-theme="gdocs"] :is(#stg,#amod,#mmod,#ct-modal,#pollmod,#profmod,#tldlg){z-index:2500 !important}
 </style>
 <style id="gdocs-fontmenu">#gd-menu.gd-fontmenu{max-height:min(70vh,520px);overflow-y:auto;min-width:260px}#gd-menu.gd-fontmenu button span{font-size:15px}</style>
 <style id="hm-ed-quiet">/* the owner-only "Edit home" button: small and faint until you point at it (or while you're editing) */
@@ -26757,7 +26366,7 @@ html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margi
     ".th div{flex:1;padding:24px;display:flex;flex-direction:column;gap:14px}.th b{display:block;height:24px;border-radius:12px;width:60%}.th b.m{background:#1f6feb;width:64%;align-self:flex-end}.th span{padding:20px 24px;background:#1b1b1d;color:#f2f2f4}"+
     ".sg{display:flex;padding:8px;border:2px solid #2c2c30;border-radius:28px;background:#151517;width:min(1140px,100%)}.sg button{flex:1;border:0;background:none;color:#d8d8de;font:600 26px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:22px;border-radius:20px;cursor:pointer}.sg button.on{background:#1f6feb;color:#fff}"+
     ".ft{display:flex;justify-content:space-between;margin-top:44px}.bk{border:2px solid #34343a;background:none;color:#fff;font:700 24px Inter,-apple-system,'Segoe UI',Roboto,sans-serif;padding:26px 36px;border-radius:20px;cursor:pointer}.ft .btn{width:360px}h3{font-size:22px;color:#c9c9d0;margin:0 0 14px}"+
-    "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg button{font-size:17px;padding:16px 6px}}"+
+    "@media(min-width:701px){.r{zoom:.66}}@media(max-width:700px){.cd{padding:32px 22px;border-radius:28px}.th{width:calc(50% - 10px);height:200px;font-size:18px}.g{gap:14px}.btn{font-size:20px;padding:22px}.ft .btn{width:auto;flex:1;margin-left:14px}.sg{flex-wrap:wrap;gap:4px;margin-top:14px;border-radius:20px}.sg button{flex:1 1 30%;min-width:0;font-size:16px;padding:14px 4px;border-radius:14px}}"+
     ".lpk{position:relative;margin-top:32px;display:flex;justify-content:center}.lpb{display:flex;align-items:center;gap:12px;border:2px solid #2e2e33;background:none;color:#d8d8de;font:inherit;font-size:20px;padding:16px 28px;border-radius:999px;cursor:pointer;touch-action:manipulation}.lpb:hover,.lpb[aria-expanded=true]{border-color:#1f6feb;background:#16233f;color:#cfe0ff}.lpb span{color:#8d8d96}.lpb b{font-weight:600;color:#fff}.lpb i{font-style:normal;font-size:14px}.lpm{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:5;min-width:260px;padding:8px;border-radius:22px;background:#1c1c20;border:1px solid #2e2e33;box-shadow:0 16px 40px #000a;display:flex;flex-direction:column;gap:2px}.lpm[hidden]{display:none}.lpm button{display:flex;justify-content:space-between;align-items:center;border:0;background:none;color:#d8d8de;font:inherit;font-size:19px;text-align:left;padding:14px 18px;border-radius:14px;cursor:pointer}.lpm button:hover{background:#26262c}.lpm button.on{color:#cfe0ff;background:#16233f}.lpm button.on::after{content:\"\\2713\"}"+
     "@media(min-width:701px) and (max-height:820px){.r{padding-top:18px}.lg{width:84px;height:84px;font-size:32px;margin-bottom:14px}.sub{margin:6px 0 20px}.cd{padding:34px;gap:14px}.av{width:96px;height:96px;font-size:36px}.w h1{margin:18px 0 6px}.g{margin:20px 0}.ft{margin-top:22px}.btn{padding:22px}.bk{padding:20px 30px}.th{height:220px}}.btn,.chip,.bk,.lk,.sg button,.th{touch-action:manipulation;-webkit-tap-highlight-color:transparent}</style><div class=\"r\" id=\"r\"></div>";
     var r=sh.getElementById("r");D.body.appendChild(host);

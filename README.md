@@ -406,22 +406,13 @@ Owner panel and Mod panel both start with **👥 Account log → See how many ac
 
 Anybody can become the host (whoever reconnects first), and the host enforces mods, bans and accounts from the registry saved in *their* browser. A host whose copy was older than the room's (for example somebody who was away when a mod was added) used to wipe those mods, and its next change spread the loss to everyone. Now a client that gets an older (or version-less) registry from the host keeps its own and sends its newer copy back (`RG`); the host adopts it if an owner sent it, if the host's own registry is empty, if two different people sent the same version, or if nobody else is connected. Look for `procRG` in `source/index.html`.
 
-## Access requests and invites (new members)
+## New accounts
 
-New accounts work like getting access to a Google Doc.
+Anyone who knows the room code can make an account: type a new name and a password (at least 4 characters) and press Continue. No owner or mod approval is needed. Banned names are still refused and an existing name still needs its password.
 
-- **Requesting access.** A new name types a password, and can add an optional **Message to the owner** on the join screen. The join screen then shows **🔒 Request sent** and checks again every 8 seconds, so the person is let in automatically the moment an owner approves. **Cancel request** stops it. After about 20 minutes it stops and asks them to press Continue.
-- **Approving.** Owner panel and Mod panel start with **🔑 Access requests**: a card per person with their initial, name, message and how long ago they asked, plus **Approve** and **Decline**. With two or more waiting there are **Approve all** and **Decline all** (the second asks "Sure?" first).
-- **Declining.** The person is told "An owner declined your request" and stops asking. The same name and password is not asked about again for a day; they can pick another name, or an owner can invite the name.
-- **Inviting.** The same panel has an **Invite names, separated by commas** box. An invited name joins with a new password and needs no approval (it creates its account on first use, then the invite is used up). Invites that haven't been used show as chips with ✕ to remove them, and expire after 14 days. Inviting a name that already has a waiting request approves it. The first person to use an invited name gets it, so invite names that are hard to guess.
-- Staff action names (`pendok`, `penddeny`, `invite`, `uninvite`) are handled next to each other in `procM` (owners) and `procMod` (mods). Invites and declined requests are kept by the host (`pb_inv`, `pb_den`); owners and mods keep a copy of invites like they do for requests (`pb_pend`).
-- Test: `python3 tools/test/access.py` runs the real login rules (request with message, approve, invite, decline, wrong password) with simulated people.
+The host creates the account (`newAccount` in `source/index.html`). It only steps the registry version by one, so a host with an out-of-date copy does not overwrite the newer list the rest of the room has; accounts made on it are kept when it takes the newer copy.
 
-## Returning members caught by account approval (fix)
-
-New accounts need an owner's approval (the pending list). The host decides from the registry saved in *its own* browser, so when the host is a new device, had its data cleared or has an older copy, people who already had an account looked like new ones and were bounced with "waiting for an owner to approve".
-
-Fix: when an **owner or mod** is connected, their client checks every pending request against its **own** synced registry (`reg.acc`). If the name and the password verifier match exactly, it is a returning member and is approved automatically (`autoReturning` next to `pendApprove` in `source/index.html`). Nothing the joiner sends is trusted for this, so strangers still need a manual approval. The person just joins again a few seconds later. Restored accounts are not counted as new sign-ups in the Account log. If no owner or mod is connected, nobody can be approved: ask an owner to join first.
+Test: `python3 tools/test/access.py` runs the login rules with simulated people.
 
 ## Account IDs
 
@@ -586,6 +577,14 @@ All of it lives in `<style id="cb-perf-css">` / `<script id="cb-perf-js">` at th
 | Pure AI | `#pa-fab` | at once |
 
 A tile whose control is missing hides itself. To add one, add an entry to `TILES` in `sv-js`. Tiles that need Keep show a floating "You have unsaved changes" bar.
+
+## Deleting accounts
+
+Accounts live in the host browser's registry (`reg.acc` plus the data keyed by the same name), so deleting is done there by `dropAccount(name)` (next to `procW` in the main script). It removes the password, Account ID, custom tag, mod / admin / hidden-badge roles, saved synced look, id mapping, account-log entries and any pending request, then kicks anyone logged in under that name. **Bans and mutes are kept** on purpose. The name then has no account, so a new one needs owner approval like any other new name. Messages already sent are not touched.
+
+- **Your own account:** Settings > Account > *Delete account*. You must type your password; it is checked on the host with `hVer(m.a)` even when you are in owner mode (owners get no shortcut for their own account). Then a browser confirm, then you are logged out on that device.
+- **Owners:** *Delete account* button on each online member in the Owner panel, and on each row of the Account log (so offline accounts too). Sent as the owner action `delacc`. The host's own account cannot be deleted this way.
+- Not covered: the optional PureTube email sign-in (`/api/acct/*` in the worker) is a separate login and is not touched.
 
 ## Make it a Quote
 
