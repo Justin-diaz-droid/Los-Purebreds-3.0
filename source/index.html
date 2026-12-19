@@ -107,8 +107,8 @@ if(L.getItem("pb_autologin")==="1"&&L.getItem("pb_code")==="lospurebro"&&L.getIt
 </script>
 <title>Los Purebreds</title>
 <link id="fav" rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="preconnect" href="https://purebred-chat.226739.workers.dev" crossorigin>
-<link rel="dns-prefetch" href="https://purebred-chat.226739.workers.dev">
+<link rel="preconnect" href="https://purebred-chat.unification-initiation.workers.dev" crossorigin>
+<link rel="dns-prefetch" href="https://purebred-chat.unification-initiation.workers.dev">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -3657,7 +3657,7 @@ label.plus.open{transform:rotate(45deg)}
      and the host uses it to check the token that owners send with their actions. */
   let ADMIN_KEY="", OV="";
   const TOKRE=/^[0-9a-f]{64}$/;
-  const OWNER_API=(()=>{ try{ const h=location.hostname; return (/^https?:$/.test(location.protocol)&&(/\.workers\.dev$/.test(h)||/^(localhost|127\.0\.0\.1)$/.test(h)))?location.origin:"https://purebred-chat.226739.workers.dev"; }catch(e){ return ""; } })();
+  const OWNER_API=(()=>{ try{ const h=location.hostname; return (/^https?:$/.test(location.protocol)&&(/\.workers\.dev$/.test(h)||/^(localhost|127\.0\.0\.1)$/.test(h)))?location.origin:"https://purebred-chat.unification-initiation.workers.dev"; }catch(e){ return ""; } })();
   const ovReady=Promise.resolve().then(()=>fetch(OWNER_API+"/api/owner-verifier",{cache:"no-store"})).then(r=>r.ok?r.text():"").catch(()=>"").then(t=>{ t=String(t||"").trim().toLowerCase(); if(TOKRE.test(t)) OV=t; return OV; });
   const ownerTok=k=>typeof k==="string"&&TOKRE.test(k)&&!!OV&&sha256("pbv:"+k)===OV;
   async function ownerDerive(pw){
@@ -8492,7 +8492,7 @@ body.offline #drail button,body.offline #dside button,body.offline #dside input{
      - before anyone takes the host seat in a room they first look for a live room further along, so the
        group always converges on one room even after the ghost finally disappears. */
 (function(){
-  const FALLBACK = "wss://purebred-chat.226739.workers.dev/ws";   // used when this page isn't served by the worker itself
+  const FALLBACK = "wss://purebred-chat.unification-initiation.workers.dev/ws";   // used when this page isn't served by the worker itself
   const here = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const BASE = here ? (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" : FALLBACK;
   const SLOTS = 6;                                  // room 0 is the normal room; 1..5 are standbys
@@ -10197,7 +10197,7 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
   }
   /* ---------- cloud copy: tier lists are kept in the worker's storage too, so a refresh (or a different person becoming host) can't lose them.
      Only the host writes it. One record holds the lists, each picture has its own record. Encrypted with a key made from the room code. ---------- */
-  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const WORKER = "https://purebred-chat.unification-initiation.workers.dev";
   const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const CLOUD = (onWorker ? location.origin : WORKER) + "/db/rooms/" + encodeURIComponent(ROOM_CODE) + "/gc/";
   let keyP = null;
@@ -16376,7 +16376,7 @@ body.in-home #home{display:flex}
 (function(){
   const P = window.__pt; if(!P) return;
   const $$ = id => document.getElementById(id);
-  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const WORKER = "https://purebred-chat.unification-initiation.workers.dev";
   const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const CLOUD = (onWorker ? location.origin : WORKER) + "/db/rooms/lp_puretube/gc/";
   const el = P.el;
@@ -19987,7 +19987,7 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 <script id="pureai-js">
 /* ---------- Pure AI: hold Tab anywhere in the chat. Talk or type; it answers through the Worker's /api/ai (Cloudflare Workers AI). ---------- */
 (function(){
-  const D = document, WORKER = "https://purebred-chat.226739.workers.dev";
+  const D = document, WORKER = "https://purebred-chat.unification-initiation.workers.dev";
   const API = (/\.workers\.dev$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? "" : WORKER) + "/api/ai";
   const LOGO = "assets/pure_ai_logo.svg";                    // placeholder logo: replace this file to change it
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -20862,7 +20862,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
 (function(){
   /* Cloud storage now lives in the Cloudflare worker (src/worker.js, "Store"), same address as the page: no Firebase, no quota.
      (If this page is opened from somewhere that isn't the worker, it talks to the worker's own address.) */
-  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const WORKER = "https://purebred-chat.unification-initiation.workers.dev";
   const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const DB = (onWorker ? location.origin : WORKER) + "/db";
   const MAX_BODY = 500000;            // bigger photos/files are not stored in the mailbox (they still sync peer-to-peer)
@@ -21163,7 +21163,7 @@ h1{margin:0;font-size:25px;font-weight:700;letter-spacing:-.2px}h1 span{display:
    recipient's devices, so only those devices can open it. The record is removed once that device has saved it. */
 (function(){
   if(!window.crypto || !crypto.subtle || typeof persist !== "function" || typeof mergeEntry !== "function") return;
-  const WORKER = "https://purebred-chat.226739.workers.dev";
+  const WORKER = "https://purebred-chat.unification-initiation.workers.dev";
   const onWorker = /^https?:$/.test(location.protocol) && (/\.workers\.dev$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname));
   const ROOT = (onWorker ? location.origin : WORKER) + "/db/rooms/";
   const box = u => ROOT + "lpdm_" + u, DIR = ROOT + "lpdm-directory";

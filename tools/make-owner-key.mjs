@@ -17,7 +17,7 @@ function ask(q) {
 }
 
 const pw = await ask("New owner password (long and unique, 12+ characters): ");
-if (pw.length < 8) { console.error("Too short (got " + pw.length + " characters). The verifier is downloadable from your site, so a short password can be guessed. Use 12+ characters or a few random words."); process.exit(1); }
+if (pw.length < 12) { console.error("Too short. The verifier is downloadable from your site, so a short password can be guessed. Use 12+ characters or a few random words."); process.exit(1); }
 const again = await ask("Type it again: ");
 if (again !== pw) { console.error("They don't match."); process.exit(1); }
 
