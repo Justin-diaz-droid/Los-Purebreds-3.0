@@ -3658,7 +3658,14 @@ label.plus.open{transform:rotate(45deg)}
   let ADMIN_KEY="", OV="";
   const TOKRE=/^[0-9a-f]{64}$/;
   const OWNER_API=(()=>{ try{ const h=location.hostname; return (/^https?:$/.test(location.protocol)&&(/\.workers\.dev$/.test(h)||/^(localhost|127\.0\.0\.1)$/.test(h)))?location.origin:"https://purebred-chat.unification-initiation.workers.dev"; }catch(e){ return ""; } })();
-  const ovReady=Promise.resolve().then(()=>fetch(OWNER_API+"/api/owner-verifier",{cache:"no-store"})).then(r=>r.ok?r.text():"").catch(()=>"").then(t=>{ t=String(t||"").trim().toLowerCase(); if(TOKRE.test(t)) OV=t; return OV; });
+  let ovWhy="";
+  function loadOV(){                          // fetch the verifier (again, if the first try failed)
+    ovWhy="";
+    return Promise.resolve().then(()=>fetch(OWNER_API+"/api/owner-verifier",{cache:"no-store"}))
+      .then(r=>{ ovWhy="HTTP "+r.status; return r.ok?r.text():""; }).catch(()=>{ ovWhy="couldn't connect"; return ""; })
+      .then(t=>{ t=String(t||"").trim().toLowerCase(); if(TOKRE.test(t)){ OV=t; ovWhy=""; } else if(ovWhy==="HTTP 200") ovWhy="the server's verifier is empty or not valid (is the ADMIN_VERIFIER secret set?)"; return OV; });
+  }
+  let ovReady=loadOV();
   const ownerTok=k=>typeof k==="string"&&TOKRE.test(k)&&!!OV&&sha256("pbv:"+k)===OV;
   async function ownerDerive(pw){
     const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
@@ -4673,8 +4680,8 @@ label.plus.open{transform:rotate(45deg)}
   async function tryAdmin(){
     if(Date.now()<ownLock){ ownMsg("Too many tries. Wait a few seconds."); return; }
     const pw=$("ownpw").value; if(!pw) return;
-    ownMsg("Checking…"); await ovReady;
-    if(!OV){ ownMsg("Owner login isn't available: the server has no ADMIN_VERIFIER yet (or it can't be reached)."); return; }
+    ownMsg("Checking…"); if(!OV) ovReady=loadOV(); await ovReady;
+    if(!OV){ ownMsg("Owner login isn't available. Asked "+OWNER_API+"/api/owner-verifier → "+(ovWhy||"no answer")+"."); return; }
     let tok=""; try{ tok=await ownerDerive(pw); }catch(e){ ownMsg("Owner login needs a secure (https) connection."); return; }
     if(ownerTok(tok)){
       ADMIN_KEY=tok; adminMode=true; save("pb_admin",tok); ownBad=0; ownShow(); ownMsg("Owner mode unlocked ✓ Saved on this device for good.");
@@ -4703,7 +4710,7 @@ label.plus.open{transform:rotate(45deg)}
   window.__pbOwner=()=>adminMode;
   { const t=load("pb_admin","");                                   // stays owner on this device
     if(TOKRE.test(t)){ ADMIN_KEY=t; adminMode=true;
-      ovReady.then(()=>{ if(!ownerTok(t)){ adminMode=false; ADMIN_KEY=""; save("pb_admin",""); } }); } }   // a saved token the server doesn't accept (old login, new password) is dropped: type the password again
+      ovReady.then(()=>{ if(OV&&!ownerTok(t)){ adminMode=false; ADMIN_KEY=""; save("pb_admin",""); } }); } }   // a saved token the server doesn't accept (old login, new password) is dropped: type the password again
 
   // the host never gets an "A" message, so it remembers its own login hash here; clients do it when the host accepts them
   const origGo=$("g-go").onclick;
