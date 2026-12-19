@@ -3,7 +3,7 @@ import "./scare.js";
 import { S, ls, on } from "./state.js";
 import { h, $, clear, menu, toast } from "./ui.js";
 import { startLogin } from "./login.js";
-import { applyLook, initPanic } from "./settings.js";
+import { applyLook, initPanic, cloaked } from "./settings.js";
 
 // Every section is loaded only when it is first opened. `icon` is a file in assets/icons/.
 const VIEWS = {
@@ -48,7 +48,7 @@ async function route() {
   const view = clear($("#view"));
   view.className = v.flush ? "flush" : "";
   view.scrollTop = 0;
-  document.title = (v.title === "Home" ? "" : v.title + " · ") + "Los Purebreds";
+  if (!cloaked()) document.title = (v.title === "Home" ? "" : v.title + " · ") + "Los Purebreds";
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.id === (VIEWS[id] ? id : "home")));
   try {
     const mod = await v.load();

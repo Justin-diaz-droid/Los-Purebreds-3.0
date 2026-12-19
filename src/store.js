@@ -3,7 +3,9 @@
 import { DurableObject } from "cloudflare:workers";
 import { json, sha256, clean, okImg, ownerOk, roomCode, limiter } from "./util.js";
 
-const NAME_RE = /^[\w .-]{3,12}$/;
+const NAME_RE = /^[\w .-]{3,12}$/;          // new accounts
+const LOGIN_NAME_RE = /^[\w .-]{1,12}$/;    // old accounts could have shorter names
+const HEX = /^[0-9a-f]{64}$/;
 const AUTH_RE = /^[0-9a-f]{64}$/;   // what the browser derives from the password (the password itself never leaves it)
 const DEV_RE = /^[a-z0-9]{16,40}$/;
 
@@ -16,6 +18,7 @@ export class Store extends DurableObject {
       lc TEXT PRIMARY KEY, name TEXT NOT NULL, auth TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member',
       made INTEGER NOT NULL, fails INTEGER NOT NULL DEFAULT 0, lock INTEGER NOT NULL DEFAULT 0,
       avatar TEXT NOT NULL DEFAULT '', av INTEGER NOT NULL DEFAULT 0, color TEXT NOT NULL DEFAULT '', font TEXT NOT NULL DEFAULT '', dev TEXT NOT NULL DEFAULT '')`);
+    try { this.sql.exec("ALTER TABLE user ADD COLUMN lh TEXT NOT NULL DEFAULT ''"); } catch {}   // lh = password hash from the old site (see login)
     this.sql.exec("CREATE TABLE IF NOT EXISTS ban (k TEXT PRIMARY KEY, name TEXT NOT NULL, ts INTEGER NOT NULL)");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS bug (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, name TEXT NOT NULL,
       title TEXT NOT NULL, body TEXT NOT NULL, info TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending')`);
@@ -26,22 +29,33 @@ export class Store extends DurableObject {
     return this.sql.exec("SELECT 1 FROM ban WHERE k = ? OR k = ?", "n:" + lc, dev ? "d:" + dev : "n:").toArray().length > 0;
   }
 
-  async login(name, auth, dev) {
+  // Two kinds of proof are accepted:
+  //   auth   - the new PBKDF2 value (stored as sha256("pbu:" + auth))
+  //   legacy - the old site's value sha256("pb1:" + password); the old registry kept sha256("pbv:" + legacy), imported into `lh`.
+  // When both arrive (the person typed their password) an old account is upgraded to the new format and the old hash is dropped.
+  async login(name, auth, dev, legacy) {
     const lc = String(name).toLowerCase();
-    if (!NAME_RE.test(name) || !AUTH_RE.test(auth)) return { err: "Wrong name or password." };
+    if (!LOGIN_NAME_RE.test(name)) return { err: "Wrong name or password." };
     if (this.isBanned(lc, dev)) return { err: "You are banned from this room.", banned: true };
     const u = this.sql.exec("SELECT * FROM user WHERE lc = ?", lc).toArray()[0];
     const now = Date.now();
     if (u && u.lock > now) return { err: "Too many wrong tries. Wait 10 minutes." };
-    if (!u || (await sha256("pbu:" + auth)) !== u.auth) {
+    const hasNew = AUTH_RE.test(auth), hasOld = HEX.test(legacy || "");
+    let ok = false, old = false;
+    if (u && hasNew && u.auth && (await sha256("pbu:" + auth)) === u.auth) ok = true;
+    else if (u && hasOld && u.lh && (await sha256("pbv:" + legacy)) === u.lh) { ok = true; old = true; }
+    if (!ok) {
       if (u) {
         const f = u.fails + 1;
         this.sql.exec("UPDATE user SET fails = ?, lock = ? WHERE lc = ?", f >= 8 ? 0 : f, f >= 8 ? now + 600000 : 0, lc);
       }
       return { err: "Wrong name or password." };
     }
+    if (old && hasNew) this.sql.exec("UPDATE user SET auth = ?, lh = '' WHERE lc = ?", await sha256("pbu:" + auth), lc);
+    let shown = u.name;
+    if (shown === lc && name !== lc && name.toLowerCase() === lc) { shown = name; this.sql.exec("UPDATE user SET name = ? WHERE lc = ?", name, lc); }   // imported names are lowercase until the person signs in
     this.sql.exec("UPDATE user SET fails = 0, dev = ? WHERE lc = ?", dev || u.dev, lc);
-    return { name: u.name, role: u.role, av: u.av, color: u.color, font: u.font };
+    return { name: shown, role: u.role, av: u.av, color: u.color, font: u.font, old: old && !hasNew };
   }
 
   setProfile(name, p) {
@@ -111,16 +125,41 @@ export class Store extends DurableObject {
       if (!AUTH_RE.test(auth)) return json({ error: "Something went wrong." }, 400);
       const dev = DEV_RE.test(b.dev || "") ? b.dev : "";
       if (this.isBanned(name.toLowerCase(), dev)) return json({ error: "You are banned from this room." }, 403);
-      if (this.sql.exec("SELECT 1 FROM user WHERE lc = ?", name.toLowerCase()).toArray().length) return json({ error: "That username is already taken." }, 409);
+      if (this.sql.exec("SELECT 1 FROM user WHERE lc = ?", name.toLowerCase()).toArray().length) return json({ error: "That username is already taken. If it is yours from before, use Sign in with your old password." }, 409);
       this.sql.exec("INSERT INTO user (lc, name, auth, made, dev) VALUES (?, ?, ?, ?, ?)", name.toLowerCase(), name, await sha256("pbu:" + auth), Date.now(), dev);
       return json({ ok: true, name });
     }
     if (op === "login") {   // lets the login screen say "wrong password" before opening the chat connection
       if (this.hit("li:" + ip, 30, 600000)) return json({ error: "Too many tries. Wait a few minutes." }, 429);
-      const r = await this.login(name, auth, DEV_RE.test(b.dev || "") ? b.dev : "");
+      const r = await this.login(name, auth, DEV_RE.test(b.dev || "") ? b.dev : "", String(b.legacy || ""));
       return r.err ? json({ error: r.err }, 401) : json({ ok: true, name: r.name, role: r.role });
     }
+    if (op === "import") return this.importOld(b);
     return json({ error: "not found" }, 404);
+  }
+
+  // Owner only. Brings over the accounts of the old site: { acc: { name: hash }, mods: [name], bans: [name] } where hash is the
+  // old registry's value (sha256("pbv:" + sha256("pb1:" + password))). Nobody's real password is involved. Existing accounts are kept.
+  async importOld(b) {
+    if (this.hit("import", 30, 600000)) return json({ error: "Slow down." }, 429);
+    if (!(await ownerOk(this.env, b.token))) return json({ error: "Owner login needed." }, 403);
+    const acc = b.acc && typeof b.acc === "object" ? Object.entries(b.acc).slice(0, 2000) : [];
+    const list = (x) => (Array.isArray(x) ? x : []).map((n) => String(n).toLowerCase()).filter((n) => LOGIN_NAME_RE.test(n)).slice(0, 2000);
+    const mods = new Set(list(b.mods)), now = Date.now();
+    let added = 0, skipped = 0, bans = 0;
+    for (const [rawName, hash] of acc) {
+      const lc = String(rawName).toLowerCase();
+      if (!LOGIN_NAME_RE.test(lc) || lc !== rawName || !HEX.test(String(hash))) { skipped++; continue; }
+      if (this.sql.exec("SELECT 1 FROM user WHERE lc = ?", lc).toArray().length) {
+        skipped++;
+        if (mods.has(lc)) this.sql.exec("UPDATE user SET role = 'mod' WHERE lc = ? AND role = 'member'", lc);
+        continue;
+      }
+      this.sql.exec("INSERT INTO user (lc, name, auth, role, made, lh) VALUES (?, ?, '', ?, ?, ?)", lc, lc, mods.has(lc) ? "mod" : "member", now, hash);
+      added++;
+    }
+    for (const n of list(b.bans)) { this.sql.exec("INSERT OR IGNORE INTO ban (k, name, ts) VALUES (?, ?, ?)", "n:" + n, n, now); bans++; }
+    return json({ ok: true, added, skipped, bans });
   }
 
   // Bug reports: everyone can read and send; only the owner (by token) can accept / deny / mark fixed / delete.

@@ -125,7 +125,7 @@ function ttt(box) {
 }
 
 const TABS = [
-  ["arcade", "🎮 Arcade"], ["ai", "🤖 AI"], ["links", "🔗 Link Checker"], ["emulator", "🕹️ Emulator"], ["linux", "🐧 Linux"], ["upload", "📦 Upload a game"],
+  ["arcade", "🎮 Arcade"], ["ai", "🤖 AI"], ["links", "🔗 Link Checker"], ["linux", "🐧 Linux"], ["emulator", "🕹️ Emulator"], ["upload", "📦 Upload a game"],
 ];
 
 export function mount(el) {
@@ -148,6 +148,9 @@ export function mount(el) {
       const m = await import("./ai.js"); if (n !== mine) return; stop = m.mount(body) || null;
     } else if (active === "links") {
       const m = await import("./tools.js"); if (n !== mine) return; m.mountLinkCheck(body);
+    } else if (active === "linux") {   // the old Linux page (public/vm/) runs in a frame; its Close button calls window.__pbVm.close()
+      window.__pbVm = { close() { active = "arcade"; show(); } };
+      body.append(h("iframe", { src: "/vm/index.html", class: "vm-frame glass", title: "Linux", allow: "fullscreen" }));
     } else body.append(placeholder(active));
   }
   show();

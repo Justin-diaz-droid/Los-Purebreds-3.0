@@ -1,7 +1,7 @@
 // login.js - the sign-in screens: automatic sign-in, sign in, create account, and the "you are banned" screen.
 import { S, ls, on, deviceId } from "./state.js";
 import { h, clear, $ } from "./ui.js";
-import { api, connect, derive, disconnect } from "./net.js";
+import { api, connect, derive, legacyCred, disconnect } from "./net.js";
 
 const gate = () => $("#gate");
 
@@ -12,23 +12,33 @@ function frame(...kids) {
     h("div", { class: "logo" }, h("img", { src: "assets/mascot_logo.png", alt: "" }), h("span", null, "Los Purebreds")), kids));
 }
 
+const HEX = /^[0-9a-f]{64}$/;
+let trying = null;   // the credentials of the sign-in in progress
+
 export function startLogin() {
-  const name = ls.get("name"), auth = ls.get("auth");
-  if (name && auth && ls.get("auto", "1") === "1") auto(name, auth); else form("in");
+  const name = ls.get("name"), auth = ls.get("auth"), legacy = ls.get("legacy");
+  // The old site saved the name and a password hash on this device: use them so people don't have to type anything.
+  let oldName = "", oldPw = "";
+  try { oldName = localStorage.getItem("chat_usr") || ""; oldPw = localStorage.getItem("pb_pwh") || localStorage.getItem("chat_pwh") || ""; } catch {}
+  if (ls.get("auto", "1") !== "1") return form("in");
+  if (name && (auth || HEX.test(legacy))) auto(name, auth, legacy);
+  else if (/^[\w .-]{1,12}$/.test(oldName) && HEX.test(oldPw)) auto(oldName, "", oldPw);
+  else form("in");
 }
 
 // "Signing you in…" with a way out in case the saved account is wrong
-function auto(name, auth) {
+function auto(name, auth, legacy) {
+  trying = { name, auth, legacy };
   frame(h("div", { class: "load", style: { display: "flex", flexDirection: "column", gap: "12px", alignItems: "center" } },
     h("div", { class: "spin" }), h("b", null, "Signing in as " + name + "…"),
     h("button", { class: "ghost small", onclick: () => { disconnect(); form("in"); } }, "Use another account")));
-  connect({ name, auth });
+  connect(trying);
 }
 
 function form(mode, msg = "") {
   const up = mode === "up";
   const code = h("input", { type: "password", placeholder: "Ask a member for it", autocomplete: "off", autocapitalize: "off", spellcheck: false });
-  const name = h("input", { type: "text", maxLength: 12, placeholder: "3 to 12 characters", autocomplete: "username", value: ls.get("name") });
+  const name = h("input", { type: "text", maxLength: 12, placeholder: "3 to 12 characters", autocomplete: "username", value: ls.get("name") || (trying && trying.name) || "" });
   const pw = h("input", { type: "password", placeholder: up ? "At least 5 characters" : "Password", autocomplete: up ? "new-password" : "current-password" });
   const pw2 = h("input", { type: "password", placeholder: "Type it again", autocomplete: "new-password" });
   const error = h("div", { class: "err", role: "alert" }, msg);
@@ -44,8 +54,8 @@ function form(mode, msg = "") {
     try {
       const auth = await derive(n, pw.value);
       if (up) await api("/api/acct/signup", { name: n, auth, code: code.value, dev: deviceId() });
-      else await api("/api/acct/login", { name: n, auth, dev: deviceId() });
-      ls.set("name", n); ls.set("auth", auth);
+      else await api("/api/acct/login", { name: n, auth, legacy: await legacyCred(pw.value), dev: deviceId() });   // old accounts are upgraded here
+      ls.set("name", n); ls.set("auth", auth); ls.del("legacy");
       auto(n, auth);
     } catch (err) { error.textContent = err.message; go.disabled = false; }
   };
@@ -71,13 +81,16 @@ function blocked({ banned, msg }) {
 
 on("authfail", (msg) => {
   disconnect();
-  if (/wrong name or password/i.test(msg)) ls.del("auth");   // the saved password no longer works
+  if (/wrong name or password/i.test(msg)) { ls.del("auth"); ls.del("legacy"); }   // the saved password no longer works
   form("in", msg);
 });
 on("blocked", blocked);
-on("hello", () => { gate().hidden = true; clear(gate()); $("#app").hidden = false; });
+on("hello", () => {
+  if (trying) { ls.set("name", S.me.name); if (trying.legacy && !trying.auth) ls.set("legacy", trying.legacy); }   // an old-site login is remembered until a typed password upgrades it
+  gate().hidden = true; clear(gate()); $("#app").hidden = false; });
 
 export function signOut() {
-  ls.del("auth"); ls.del("owner"); disconnect(); S.me = null;
+  ls.del("auth"); ls.del("legacy"); ls.del("owner"); disconnect(); S.me = null;
+  try { localStorage.removeItem("pb_pwh"); localStorage.removeItem("chat_pwh"); } catch {}   // the old site's saved login, or it would sign the person straight back in
   location.hash = ""; location.reload();
 }

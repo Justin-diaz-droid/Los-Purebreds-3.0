@@ -3,10 +3,10 @@
 A group chat website: home screen, chat (public + private), gallery, polls, tier lists, drawing board, Hall of Shame, small games,
 an AI, a link checker, bug reports and PureTube. It runs on Cloudflare Workers. This is a ground-up rewrite of the earlier 3.0 code base (same version number, new code).
 
-## Layout (about 50 files)
+## Layout (about 70 files)
 
 ```
-src/                     server (Cloudflare Worker, JavaScript)
+src/                     server (vm.js serves the Linux page files) (Cloudflare Worker, JavaScript)
   worker.js                routes requests
   room.js                  chat room: logins, history, who is online, boards, moderation (Durable Object, SQLite)
   store.js                 accounts, bans, profile pictures, bug reports (Durable Object, SQLite)
@@ -51,13 +51,19 @@ The Worker needs the `AI` binding (already in wrangler.jsonc) for Games & Tools 
 - **Boards** (gallery, polls, tier lists, shame, drawing) are `put` / `rm` records of the room. The server checks the shape and who may change what (`COLLS` in `room.js`).
 - Add a new section: write `public/js/<name>.js` exporting `mount(el)` (it may return a cleanup function) and add a line to `VIEWS` in `main.js`.
 
-## Data from the old code
+## Old accounts (restoring them)
 
-The old chat history and accounts are **not** carried over (new tables, new password format). People create their accounts again.
+The old site never kept passwords on the server: the accounts were hashes inside the browsers that used it (`pb_reg` in each browser's local storage). They can be brought over because the new site runs on the **same address**:
+
+1. Deploy, create your own account, and unlock owner mode (Settings > Account).
+2. Settings > **Import old accounts** > "Import from this browser". Do this in your own browser first (the old host's browser has the full list), then on any other browser that used the old site. Use "Copy this browser's data" and paste it on another device if you want. Already-imported names are skipped; mods and bans come along.
+3. People sign in with their **old name and password**. The first time they type it, the account is upgraded to the new password format. Anyone whose browser still has the old saved login is signed in automatically.
+
+Limits: only names that had a password are accounts. Names are lowercase until the person signs in with the capitals they want. Old email-code accounts (the PureTube email login) and chat history were separate and are not imported. Nobody can sign up over an imported name.
 
 ## Placeholders (removed in the rewrite)
 
 These features of the old code are gone; `public/js/placeholders.js` explains each one and the app shows a placeholder card where it used to be:
-Emulator, Linux (v86), Upload a game, Pure AI voice assistant, PureTube Music/lyrics, PureTube library + Google sign-in sync, channel pages and comments,
-other layouts (Discord, iOS, Canvas, Docs, Chromebook, liquid-glass engine), email sign-up, tab cloaks, Make a Quote, live tab editing.
-Also dropped without a placeholder: animated wallpapers, the old OS wallpapers, privacy.html, the old test suite, the esbuild step and the long old README.
+Emulator, Upload a game, Pure AI voice assistant, PureTube Music/lyrics, PureTube library + Google sign-in sync, channel pages and comments,
+other layouts (Discord, iOS, Canvas, Docs, Chromebook, liquid-glass engine), email sign-up, Make a Quote, live tab editing.
+Brought back: every old picture and sound, the animated and OS wallpapers (Settings > Appearance), tab cloaks (Docs, Canvas, Discord icons), the Linux page (`public/vm`, served through `src/vm.js`) and `privacy.html`. Dropped without a placeholder: the old test suite, the esbuild step and the long old README.

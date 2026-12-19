@@ -8,12 +8,13 @@ import { Store } from "./store.js";
 import { aiApi } from "./ai.js";
 import { linkCheck } from "./linkcheck.js";
 import { ytApi } from "./youtube.js";
+import { vmFile } from "./vm.js";
 import { CORS } from "./util.js";
 
 export { Room, Store };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
 
@@ -29,6 +30,7 @@ export default {
       if (p === "/api/ai") return aiApi(request, env);
       if (p === "/api/linkcheck") return linkCheck(request, url);
       if (p.startsWith("/api/yt/")) return ytApi(request, url, env);
+      if (p.startsWith("/api/vm/")) return vmFile(request, url, ctx);
       return new Response("not found", { status: 404 });
     }
     return env.ASSETS.fetch(request);

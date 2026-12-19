@@ -103,7 +103,7 @@ export class Room extends DurableObject {
   async join(ws, m) {
     const name = clean(m.name, 12), dev = DEV_RE.test(m.dev || "") ? m.dev : "";
     if (this.hit("join:" + (dev || name), 20, 600000)) { this.out(ws, { t: "err", msg: "Too many tries. Wait a few minutes." }); return ws.close(4008, "rate"); }
-    const r = await this.store.login(name, String(m.auth || ""), dev);
+    const r = await this.store.login(name, String(m.auth || ""), dev, String(m.legacy || ""));
     if (r.err) { this.out(ws, { t: r.banned ? "banned" : "err", msg: r.err }); return ws.close(4003, "no"); }
     let role = r.role;
     if (m.owner && (await ownerOk(this.env, m.owner))) role = "owner";

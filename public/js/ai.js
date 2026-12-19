@@ -54,7 +54,7 @@ export function mount(el) {
   }
   go.onclick = ask;
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } });
-  el.append(h("div", { class: "ai glass" }, log,
+  el.append(h("div", { class: "ai glass" }, h("div", { class: "row" }, h("img", { src: "assets/pure_ai_logo.svg", alt: "", style: { height: "30px" } }), h("b", null, "Pure AI")), log,
     h("div", { class: "row" }, model, h("button", { class: "small", onclick: async () => { const d = await pickImage({ maxSide: 1024, maxChars: 900000 }); if (d) { pic = d; pre.textContent = "Picture attached"; } } }, "🖼 Attach"), pre,
       h("span", { class: "grow" }), h("button", { class: "small ghost", onclick: () => { history.length = 0; clear(log); } }, "New chat")),
     h("div", { class: "row", style: { flexWrap: "nowrap" } }, input, go)));

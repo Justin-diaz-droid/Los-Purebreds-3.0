@@ -8,6 +8,8 @@ async function pbkdf2(text, salt) {
   return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256));
 }
 // What the server gets instead of the password. Salted with the name, so two people with the same password differ.
+// What the old site sent to log in: sha256("pb1:" + password). Still accepted for accounts that were imported from it.
+export const legacyCred = async (password) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pb1:" + password)));
 export const derive = (name, password) => pbkdf2(password, "pbacct:" + String(name).toLowerCase());
 // Same derivation the old site used for the owner password, so an existing ADMIN_VERIFIER keeps working.
 export const ownerToken = (password) => pbkdf2(password, "pbadmin-v2");
@@ -38,7 +40,7 @@ function open() {
   try { ws = new WebSocket(`${proto}://${location.host}/ws?room=main`); } catch { return later(); }
   const mine = ws;
   ws.onopen = () => {
-    send({ t: "join", name: creds.name, auth: creds.auth, dev: deviceId(), owner: ls.get("owner") || undefined });
+    send({ t: "join", name: creds.name, auth: creds.auth || undefined, legacy: creds.legacy || undefined, dev: deviceId(), owner: ls.get("owner") || undefined });
     clearInterval(ping); ping = setInterval(() => { if (mine.readyState === 1) mine.send("ping"); }, 25000);
   };
   ws.onmessage = (e) => { if (e.data === "pong") return; let m; try { m = JSON.parse(e.data); } catch { return; } handle(m); };
