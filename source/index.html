@@ -11353,6 +11353,7 @@ function loadScr(auto){
  vs.innerHTML='<style>'+UI.css+'</style><div class="v4 mid pulse" id="vr"><div class="sh"></div><div class="c fade"><div class="av gr" aria-hidden="true"><img src="assets/mascot_logo.png" alt="" draggable="false"></div><div class="pill">Loading\u2026</div><div class="msg" id="sub" role="status" aria-live="polite">Connecting to the room\u2026</div><div class="trk" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="fill"></i></div><div class="two"><div><div class="cap">Taking too long?</div><button class="btn sec sm" id="sk" type="button" title="Open the site now. The rest keeps loading in the background.">Skip loading</button></div><div><div class="cap">Don\u2019t have WiFi?</div><button class="btn sec sm" id="off" type="button" title="Look around without the chat room. Anything that needs the room stays locked.">Go to offline mode</button></div></div></div><div class="ver">'+UI.version+'</div></div>';
  function Q(s){return vs.querySelector(s)}
  UI.fit(vh,Q("#vr"));
+ if(window.__pbLG)requestAnimationFrame(function(){__pbLG.scan(Q("#vr"))});
  var p=0,t0=Date.now(),started=!auto,skipped=false,finished=false;
  /* Skip loading: open the site now. The join keeps going in the background; if it fails, the login screen comes back with the reason. */
  Q("#sk").onclick=function(){ if(skipped)return; skipped=true; if(!gateOpen())H.classList.add("pb-skip"); try{ if(window.__pbEndAutoload)window.__pbEndAutoload() }catch(e){} hideOv() };
@@ -11362,7 +11363,7 @@ function loadScr(auto){
  function done(){
   if(finished)return;finished=true;
   var r=Q("#vr");r.classList.remove("pulse");r.classList.add("done");
-  Q(".c").innerHTML='<div class="av gr" aria-hidden="true"><img src="assets/mascot_logo.png" alt="" draggable="false"></div><div class="pill">Done!</div>';
+  Q(".c").innerHTML='<div class="av gr" aria-hidden="true"><img src="assets/mascot_logo.png" alt="" draggable="false"></div><div class="pill">Done!</div>';if(window.__pbLG)requestAnimationFrame(function(){__pbLG.scan(r)});
   setTimeout(hideOv,1100);
  }
  clearInterval(tm);
@@ -26489,7 +26490,7 @@ html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margi
     UI.fit(host,r);
     function $(s){return sh.querySelector(s)}
     function close(){host.remove()}
-    function frame(layout,html){r.classList.remove("mid","col");if(layout)r.classList.add(layout);r.innerHTML="<div class=\"sh\"></div><div class=\"c fade\">"+html+"</div><div class=\"ver\">"+UI.version+"</div>";r.scrollTop=0}
+    function frame(layout,html){r.classList.remove("mid","col");if(layout)r.classList.add(layout);r.innerHTML="<div class=\"sh\"></div><div class=\"c fade\">"+html+"</div><div class=\"ver\">"+UI.version+"</div>";r.scrollTop=0;if(window.__pbLG)requestAnimationFrame(function(){__pbLG.scan(r)})}
     function focus(sel){setTimeout(function(){var e=$(sel);if(e)e.focus()},60)}
     function field(id,ph,type,extra){return "<label class=\"f\"><input id=\""+id+"\" type=\""+(type||"text")+"\" placeholder=\""+ph+"\" "+(extra||"")+"></label>"}
     /* shows S.err once, and offers view-only when the room can't be reached */
@@ -29104,6 +29105,7 @@ html[data-lay="lp"] body[data-theme="imessage"] #box .msg.peer:not(.sys) .bubble
     var p = v / 100;
     H.style.setProperty("--gl-main", (0.18 + 0.72 * p).toFixed(3));   /* panels: 18% .. 90% */
     H.style.setProperty("--gl-pop",  (0.90 + 0.10 * p).toFixed(3));   /* menus / pop-ups: 90% .. 100% */
+    if(window.__pbLG) window.__pbLG.setOpacity(v);
   }
   function set(v, save){ v = Math.max(0, Math.min(100, Math.round(v))); apply(v); if(save){ try{ localStorage.setItem(K, String(v)); }catch(e){} } return v; }
   apply(get());
@@ -31023,6 +31025,285 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
   function tip(){var g=document.querySelector("#home .hm-grid");if(!g)return;g.querySelectorAll(".hm-it").forEach(function(b){var l=b.querySelector(":scope > span:last-child:not(.hm-ic)");if(l&&!b.title)b.title=l.textContent})}
   function boot(){var g=document.querySelector("#home .hm-grid");if(!g)return setTimeout(boot,500);tip();new MutationObserver(tip).observe(g,{childList:true})}
   boot();
+})();
+</script>
+<script id="lg-engine">
+/* ===== Liquid Glass for the web: a JavaScript port of "liquid-rust" (al1h3n/liquid-rust, MIT / Apache-2.0) =====
+   The Rust version draws the glass in a GPU shader over a texture of the page. A web page can't be read back as a texture, so this
+   port keeps the same maths and splits it in two:
+     1. a refraction map (squircle bevel, Snell's law with eta 1.5, per-channel dispersion) computed per element, used by an SVG
+        feDisplacementMap inside `backdrop-filter` together with the frost blur and the kit's tone mapping (Chromium / Edge / Brave /
+        Opera; other browsers get the frost blur and the same lighting);
+     2. an overlay painted per element from the same signed-distance field: stained-glass tint, specular rim line, the kit's inner rim
+        lights and shade, hairlines. It is the element's own background image, so it needs no extra elements.
+   Same presets (regular / clear / clear bar / tinted), same size adaptation (thin glass is clear, large glass is frostier and
+   more opaque), same squircle corners (Figma 60 % smoothing), same light from the top, same transparency slider, Reduce Transparency
+   and Increase Contrast. Elements are listed in RULES below; add a selector there to make anything liquid glass. */
+(function(){
+"use strict";
+var D=document, H=D.documentElement, LG=window.__pbLG={};
+var clamp=function(x,a,b){return x<a?a:x>b?b:x}, mix=function(a,b,t){return a*(1-t)+b*t};
+var smooth=function(e0,e1,x){var t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t)};
+/* ---------- materials (material.rs) ---------- */
+function tone(lift,lum,lmix,lighten,dto,dk){return{lift:lift,lum:lum,lmix:lmix,lighten:lighten,dto:dto,dk:dk}}
+function hexc(v){return{r:(v>>16&255)/255,g:(v>>8&255)/255,b:(v&255)/255,a:1}}
+var MAT={
+  regular:function(){return{refraction:.7,depth:30,dispersion:.2,frost:10,splay:.2,specular:.3,rim:.157,rimShade:.05,hairline:0,edge:.2,sh:{oy:8,blur:15,op:.06},lt:tone(0,.92,.3,.2,.75,.1),dt:tone(.03,.25,.2,0,0,.25),adaptive:true,tint:null,dim:0}},
+  clear:function(){var t=tone(.063,1,.04,0,1,0);return{refraction:.7,depth:30,dispersion:.2,frost:6,splay:.2,specular:.4,rim:.157,rimShade:.098,hairline:0,edge:.2,sh:{oy:8,blur:15,op:.02},lt:t,dt:t,adaptive:false,tint:null,dim:0}},
+  clearBar:function(){var m=MAT.clear(),t=tone(0,.6,.33,0,1,0);m.frost=3;m.specular=.2;m.rimShade=0;m.hairline=.157;m.lt=t;m.dt=t;return m},
+  tinted:function(c){var m=MAT.regular();m.tint=c;return m}
+};
+var NEAR_BLACK=0x1c/255;
+function moreOpaque(a,k){return k>=0?a+(1-a)*k:a*(1+k)}
+function tintFaces(m,k){var d=m.dt;d.dto+=(NEAR_BLACK-d.dto)*k;d.dk=Math.min(moreOpaque(d.dk,.6*k),Math.max(.88,d.dk));var l=m.lt;l.lighten=Math.min(moreOpaque(l.lighten,.6*k),Math.max(.88,l.lighten))}
+function resolve(base,minSide,ap){
+  var m=JSON.parse(JSON.stringify(base)),adapt=0;
+  if(m.adaptive){var tau=smooth(44,320,minSide);m.frost*=1+.6*tau;m.depth*=1+.25*tau;m.specular-=.05*tau;m.sh.blur+=33*tau;m.sh.op+=.19*tau;
+    m.lt.lighten+=.55*tau;m.lt.lmix+=.15*tau;m.dt.dk+=.27*tau;if(ap.adapt)adapt=1-smooth(0,.5,tau)}
+  var k=(clamp(ap.transparency,0,1)-.5)*2;
+  if(ap.reduce){m.frost=Math.max(m.frost*3,20)*Math.pow(2,1.1);tintFaces(m,1)}
+  else if(k>0){m.frost*=Math.pow(2,.5*k);tintFaces(m,k);m.edge=Math.min(m.edge+.25*k,1);m.rim+=.08*k;m.specular+=.08*k}
+  else{m.frost*=Math.pow(2,1.1*k);[m.lt,m.dt].forEach(function(t){t.lmix=moreOpaque(t.lmix,.45*k);t.lighten=moreOpaque(t.lighten,.35*k);t.dk=moreOpaque(t.dk,.45*k)})}
+  var contrast=0;if(ap.contrast){m.edge=Math.min(m.edge*2.5,1);contrast=1}
+  return{m:m,adapt:adapt,contrast:contrast};
+}
+/* ---------- shapes (scene.rs smooth_corner) and the distance field (glass.wgsl sdg_rrect) ---------- */
+function smoothCorner(r,s,budget){r=Math.max(0,Math.min(r,budget));if(r<=0)return[0,2];s=Math.min(clamp(s,0,1),Math.max(budget/r-1,0));return[r*(1+.42*s+.18*s*s),2+.95*s+.6*s*s]}
+function sdg(px,py,hx,hy,r,n,soft,o){
+  var sx=px>=0?1:-1,sy=py>=0?1:-1,wx=Math.abs(px)-(hx-r),wy=Math.abs(py)-(hy-r),g=wx>wy?wx:wy;
+  if(g>0){var qx=wx>1e-7?wx:1e-7,qy=wy>1e-7?wy:1e-7;
+    if(n===2){var l=Math.sqrt(qx*qx+qy*qy);o[0]=l-r;o[1]=sx*qx/l;o[2]=sy*qy/l;return}
+    var L=Math.pow(Math.pow(qx,n)+Math.pow(qy,n),1/n),gx=Math.pow(qx/L,n-1),gy=Math.pow(qy/L,n-1),gl=Math.sqrt(gx*gx+gy*gy);
+    o[0]=(L-r)/gl;o[1]=sx*gx/gl;o[2]=sy*gy/gl;return}
+  var s=soft>1e-3?soft:1e-3,ex=Math.exp((wx-g)/s),ey=Math.exp((wy-g)/s),el=Math.sqrt(ex*ex+ey*ey);
+  o[0]=g-r;o[1]=sx*ex/el;o[2]=sy*ey/el;
+}
+function erf(x){var c=clamp(x,-4,4);return Math.tanh(c*(1.1283792+.1003*c*c))}
+function phi(x,s){return .5+.5*erf(x/(Math.max(s,1e-3)*1.4142135))}
+function bevelSlope(t){var u=1-t,u3=u*u*u;return u3*Math.pow(Math.max(1-u3*u,1e-5),-.75)}
+function refractOffset(slope,eta){var th=Math.atan(slope);return Math.tan(th-Math.asin(clamp(Math.sin(th)/eta,-1,1)))}
+function oklab(r,g,b){var l=Math.cbrt(.4122214708*r+.5363325363*g+.0514459929*b),m=Math.cbrt(.2119034982*r+.6806995451*g+.1073969566*b),s=Math.cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+  return[.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s]}
+function oklabToEnc(L,a,b){var l=L+.3963377774*a+.2158037573*b,m=L-.1055613458*a-.0638541728*b,s=L-.0894841775*a-1.291485548*b;l=l*l*l;m=m*m*m;s=s*s*s;
+  var o=[4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.707614701*s];
+  return o.map(function(v){return Math.pow(clamp(v,0,1),1/2.2)})}
+var LIGHT={x:0,y:-1};     /* the light comes from the top */
+/* ---------- appearance: transparency slider, reduce transparency, increase contrast ---------- */
+var AP={transparency:.5,reduce:false,contrast:false,adapt:false};
+var mq=function(q){try{return matchMedia(q)}catch(e){return{matches:false,addEventListener:function(){}}}};
+var mqT=mq("(prefers-reduced-transparency: reduce)"),mqC=mq("(prefers-contrast: more)");
+function readAP(){
+  var v=NaN;try{v=parseInt(localStorage.getItem("pb_glass_op"),10)}catch(e){}
+  AP.transparency=isFinite(v)?clamp(v/100,0,1):.5;AP.reduce=!!mqT.matches;AP.contrast=!!mqC.matches;
+}
+/* ---------- feature checks ---------- */
+var CHROMIUM=!!(navigator.userAgentData&&navigator.userAgentData.brands&&navigator.userAgentData.brands.some(function(b){return/Chromium|Chrome/.test(b.brand)}))||(!!window.chrome&&!/Firefox/.test(navigator.userAgent));
+if(window.__pbLGnoSvg)CHROMIUM=false;   /* test switch: use the blur-only path of other browsers */
+var SQUIRCLE=false;try{SQUIRCLE=CSS.supports("corner-shape","superellipse(1.5)")}catch(e){}
+/* ---------- refraction map: direction x distance of the lens, per pixel (glass.wgsl: refraction through the squircle bevel) ---------- */
+function makeMap(w,h,sh,res){
+  var m=res.m,depth=Math.max(Math.min(m.depth,Math.min(w,h)/2),1),reach=m.refraction*depth,disp=m.dispersion*.25;
+  var cv=D.createElement("canvas");cv.width=w;cv.height=h;var cx=cv.getContext("2d"),im=cx.createImageData(w,h),d=im.data,o=[0,0,0];
+  var hx=w/2,hy=h/2,soft=depth*.35,i,j,k=0,maxOff=1e-3,vx=new Float32Array(w*h),vy=new Float32Array(w*h);
+  for(j=0;j<h;j++)for(i=0;i<w;i++,k++){
+    sdg(i+.5-hx,j+.5-hy,hx,hy,sh.r,sh.n,soft,o);var gl=Math.max(Math.hypot(o[1],o[2]),1e-3),dd=o[0]/gl;
+    var t=clamp(-dd/depth,0,1);if(t>=1||dd>0){continue}
+    var off=reach*refractOffset(bevelSlope(t),1.5),nx=o[1]/gl,ny=o[2]/gl;
+    vx[k]=-nx*off;vy[k]=-ny*off;var a=Math.abs(off);if(a>maxOff)maxOff=a;
+  }
+  for(k=0;k<w*h;k++){var p=k*4;d[p]=Math.round(127.5+127.5*vx[k]/maxOff);d[p+1]=Math.round(127.5+127.5*vy[k]/maxOff);d[p+2]=128;d[p+3]=255}
+  cx.putImageData(im,0,0);
+  /* dispersion: red bends less and blue more than green; the ratio at a mid-bevel slope is close enough across the whole edge */
+  var sl=bevelSlope(.25),g0=refractOffset(sl,1.5);
+  return{url:cv.toDataURL("image/png"),maxOff:maxOff,kr:disp>0?refractOffset(sl,1.5-disp)/g0:1,kb:disp>0?refractOffset(sl,1.5+disp)/g0:1};
+}
+/* ---------- overlay: tint, specular line, inner rims, shade, hairlines (glass.wgsl, after the tone mapping) ---------- */
+var ACC=new Float64Array(4);
+function over(cr,cg,cb,ca){if(ca<=0)return;var ia=1-ca;ACC[0]=cr*ca+ACC[0]*ia;ACC[1]=cg*ca+ACC[1]*ia;ACC[2]=cb*ca+ACC[2]*ia;ACC[3]=ca+ACC[3]*ia}
+function makeOverlay(w,h,sc,sh,res,dark,tint){
+  var m=res.m,W=Math.max(1,Math.round(w*sc)),Hh=Math.max(1,Math.round(h*sc)),cv=D.createElement("canvas");cv.width=W;cv.height=Hh;
+  var cx=cv.getContext("2d"),im=cx.createImageData(W,Hh),px=im.data,hx=w/2,hy=h/2,o=[0,0,0],o2=[0,0,0];
+  var depth=Math.max(Math.min(m.depth,Math.min(w,h)/2),1),soft=depth*.35,KO=40,RS=5,lx=LIGHT.x,ly=LIGHT.y,splay=m.splay;
+  var tr=0,tg=0,tb=0,ta=0;
+  if(tint){var lab=oklab(Math.pow(tint.r,2.2),Math.pow(tint.g,2.2),Math.pow(tint.b,2.2));var enc=oklabToEnc(clamp(lab[0],.15,.97),lab[1],lab[2]);tr=enc[0];tg=enc[1];tb=enc[2];ta=tint.a*.85}
+  var spec=m.specular,sG=dark?.3:1,rimG=dark?1.15:1,lineW=Math.max(.25*(1+splay),.55),ax=-lx*KO,ay=-ly*KO;
+  var i,j,k;
+  for(j=0;j<Hh;j++){var y=(j+.5)/sc;
+    for(i=0;i<W;i++){var x=(i+.5)/sc,p=(j*W+i)*4;
+      sdg(x-hx,y-hy,hx,hy,sh.r,sh.n,soft,o);var gl=Math.max(Math.hypot(o[1],o[2]),1e-3),d=o[0]/gl,nx=o[1]/gl,ny=o[2]/gl;
+      var cov=clamp(.5-d*sc,0,1);if(cov<=0)continue;
+      /* layers, bottom to top, composited "over" (premultiplied accumulator) */
+      ACC[0]=ACC[1]=ACC[2]=ACC[3]=0;
+      if(ta>0)over(tr,tg,tb,ta);
+      if(-d<45){
+        var facing=nx*lx+ny*ly,lit=splay+(1-splay)*Math.pow(Math.max(facing,0),2),back=splay+(.4-splay)*Math.pow(Math.max(-facing,0),2),dir=facing>0?lit:back;
+        var line=Math.exp(d/lineW),sa=clamp(line*dir*spec*2.5,0,1)*sG;if(sa>0)over(1,1,1,sa);
+        if(m.rim>0){sdg(x-hx-ax,y-hy-ay,hx,hy,sh.r,sh.n,soft,o2);var s1=phi(o2[0]-KO,RS);sdg(x-hx+ax,y-hy+ay,hx,hy,sh.r,sh.n,soft,o2);var s2=phi(o2[0]-KO,RS);over(1,1,1,clamp(m.rim*(s1+s2)*rimG,0,1))}
+        if(m.rimShade>0){sdg(x-hx-ax,y-hy-ay,hx,hy,sh.r,sh.n,soft,o2);over(0,0,0,clamp(m.rimShade*phi(o2[0]-KO,15),0,1))}
+        if(m.hairline>0){var hh=1.25;sdg(x-hx+lx*hh,y-hy+ly*hh,hx,hy,sh.r,sh.n,soft,o2);var l1=phi(o2[0],.125);sdg(x-hx-lx*hh,y-hy-ly*hh,hx,hy,sh.r,sh.n,soft,o2);over(1,1,1,clamp(m.hairline*(l1+phi(o2[0],.125)),0,1))}
+        if(res.contrast>0){over(dark?1:0,dark?1:0,dark?1:0,clamp(1-(-d),0,1)*.9)}
+      }
+      var A=ACC[3]*cov;if(A<=0.002)continue;
+      px[p]=Math.round(clamp(ACC[0]/ACC[3],0,1)*255);px[p+1]=Math.round(clamp(ACC[1]/ACC[3],0,1)*255);px[p+2]=Math.round(clamp(ACC[2]/ACC[3],0,1)*255);px[p+3]=Math.round(clamp(A,0,1)*255);
+    }
+  }
+  cx.putImageData(im,0,0);return cv.toDataURL("image/png");
+}
+/* ---------- the tone mapping as SVG colour operations (Figma LINEAR_DODGE, LUMINOSITY, LIGHTEN, DARKEN), in sRGB-encoded space ---------- */
+function toneOps(t){
+  var W=[.3,.59,.11],a=1-t.lighten,rows=[],off=a*(t.lift*(1-t.lmix)+t.lmix*t.lum)+t.lighten,i,j;
+  for(i=0;i<3;i++){var r=[];for(j=0;j<3;j++)r.push(a*((i===j?1:0)-t.lmix*W[j]));rows.push(r.map(function(v){return v.toFixed(4)}).join(" ")+" 0 "+off.toFixed(4))}
+  var mat=rows.join("  ")+"  0 0 0 1 0",tv=[];
+  for(i=0;i<=32;i++){var x=i/32;tv.push((x*(1-t.dk)+Math.min(x,t.dto)*t.dk).toFixed(4))}
+  return{matrix:mat,table:tv.join(" "),needTable:t.dk>.001};
+}
+/* ---------- filters and elements ---------- */
+var SVGNS="http://www.w3.org/2000/svg",hosts=new WeakMap(),uid=0,cache=new Map(),live=new Map();
+function defsFor(root){
+  var h=hosts.get(root);if(h&&h.isConnected)return h;
+  var svg=D.createElementNS(SVGNS,"svg");svg.setAttribute("width","0");svg.setAttribute("height","0");svg.setAttribute("aria-hidden","true");svg.style.cssText="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+  var defs=D.createElementNS(SVGNS,"defs");svg.appendChild(defs);(root===D?D.body:root).appendChild(svg);hosts.set(root,defs);return defs;
+}
+function buildFilter(id,w,h,sigma,map,tn,sc){
+  var f='<filter id="'+id+'" x="0" y="0" width="'+w+'" height="'+h+'" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">';
+  f+='<feGaussianBlur in="SourceGraphic" stdDeviation="'+Math.max(sigma,0).toFixed(2)+'" edgeMode="duplicate" result="b"/>';
+  if(map){
+    f+='<feImage href="'+map.url+'" x="0" y="0" width="'+w+'" height="'+h+'" preserveAspectRatio="none" result="m"/>';
+    var s=2*map.maxOff;
+    f+='<feDisplacementMap in="b" in2="m" scale="'+(s*map.kr).toFixed(2)+'" xChannelSelector="R" yChannelSelector="G" result="dr"/>'
+      +'<feDisplacementMap in="b" in2="m" scale="'+s.toFixed(2)+'" xChannelSelector="R" yChannelSelector="G" result="dg"/>'
+      +'<feDisplacementMap in="b" in2="m" scale="'+(s*map.kb).toFixed(2)+'" xChannelSelector="R" yChannelSelector="G" result="db"/>'
+      +'<feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>'
+      +'<feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>'
+      +'<feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="bl"/>'
+      +'<feComposite in="r" in2="g" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="rg"/>'
+      +'<feComposite in="rg" in2="bl" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="c"/>';
+  }else f+='<feOffset in="b" dx="0" dy="0" result="c"/>';
+  f+='<feColorMatrix in="c" type="matrix" values="'+tn.matrix+'" result="t"/>';
+  if(tn.needTable)f+='<feComponentTransfer in="t"><feFuncR type="table" tableValues="'+tn.table+'"/><feFuncG type="table" tableValues="'+tn.table+'"/><feFuncB type="table" tableValues="'+tn.table+'"/></feComponentTransfer>';
+  return f+'</filter>';
+}
+function px(v){var n=parseFloat(v);return isFinite(n)?n:0}
+function rules(){return LG.RULES||[]}
+function render(el,spec){
+  var w=el.offsetWidth,h=el.offsetHeight;if(w<4||h<4)return;
+  var cs=getComputedStyle(el),st=el.__lg||(el.__lg={});
+  /* read the site's own radius, not ours; transitions are paused for the read or the value lags behind */
+  var tr0=el.style.getPropertyValue("transition"),trp=el.style.getPropertyPriority("transition");
+  el.style.setProperty("transition","none","important");
+  if(st.setR){el.style.removeProperty("border-radius");el.style.removeProperty("corner-shape");st.setR=false}
+  cs=getComputedStyle(el);var rr0=cs.borderTopLeftRadius;
+  if(tr0)el.style.setProperty("transition",tr0,trp);else el.style.removeProperty("transition");
+  var rr=rr0,r0=Math.min(/%/.test(rr)?parseFloat(rr)*Math.min(w,h)/100:px(rr),9999);
+  var base=spec.material(),bias=spec.bias||0;
+  var ap={transparency:clamp(AP.transparency+bias,0,1),reduce:AP.reduce,contrast:AP.contrast,adapt:false};
+  var res=resolve(base,Math.min(w,h),ap),m=res.m;
+  var budget=Math.min(w,h)/2,cap=r0>=budget-.5,sh=cap?{r:budget,n:2}:(function(){var c=smoothCorner(r0,.6,budget);return{r:c[0],n:SQUIRCLE?c[1]:2}})();
+  if(!cap&&!SQUIRCLE)sh.r=Math.min(r0,budget);
+  var dark=spec.scheme?spec.scheme==="dark":true;
+  var tint=m.tint,sc=Math.min(window.devicePixelRatio||1,2);if(w*h>420000)sc=1;
+  var key=[w,h,sh.r.toFixed(1),sh.n.toFixed(2),JSON.stringify(m),dark,sc,CHROMIUM].join("|");
+  var c=cache.get(key);
+  if(!c){
+    c={ov:makeOverlay(w,h,sc,sh,res,dark,tint)};
+    if(CHROMIUM&&m.refraction>0)c.map=makeMap(w,h,sh,res);
+    c.tn=toneOps(dark?m.dt:m.lt);
+    if(cache.size>150)cache.delete(cache.keys().next().value);
+    cache.set(key,c);
+  }
+  var sigma=m.frost*.5,root=el.getRootNode&&el.getRootNode()!==D?el.getRootNode():D;
+  var defs=defsFor(root);
+  if(st.fid){var old=root.getElementById?root.getElementById(st.fid):defs.querySelector("#"+st.fid);if(old&&old.parentNode)old.parentNode.removeChild(old)}
+  var fid="lgf"+(++uid);st.fid=fid;st.root=root;
+  var holder=D.createElementNS(SVGNS,"g");holder.innerHTML=buildFilter(fid,w,h,sigma,CHROMIUM?c.map:null,c.tn,sc);
+  defs.appendChild(holder.firstChild);
+  var S=el.style,imp="important";
+  var bf=CHROMIUM?"url(#"+fid+")":"blur("+sigma.toFixed(1)+"px) saturate(1.5)";
+  S.setProperty("backdrop-filter",bf,imp);S.setProperty("-webkit-backdrop-filter",bf,imp);
+  /* the face: the tone mapping already lives in the filter; other browsers get a flat face of about the same strength */
+  var face=CHROMIUM?"transparent":(dark?"rgba(14,20,36,"+(.22+.5*(m.dt.dk)).toFixed(2)+")":"rgba(240,244,252,"+(.18+.6*m.lt.lighten).toFixed(2)+")");
+  var press="radial-gradient(circle at var(--lgx,50%) var(--lgy,50%),rgba(255,255,255,calc(var(--lgp,0)*.24)) 0,transparent 110px)";
+  S.setProperty("background",press+",url("+c.ov+") center/100% 100% no-repeat,"+face,imp);
+  S.setProperty("border-color","transparent",imp);
+  var sa=Math.min(m.sh.op*1.25,.6);
+  S.setProperty("box-shadow","0 "+m.sh.oy+"px "+m.sh.blur+"px rgba(0,0,0,"+sa.toFixed(3)+"),0 0 0 .5px rgba(0,0,0,"+Math.min(m.edge*.35,.4).toFixed(3)+")",imp);
+  if(SQUIRCLE&&!cap){S.setProperty("border-radius",sh.r.toFixed(2)+"px",imp);S.setProperty("corner-shape","superellipse("+Math.log2(sh.n).toFixed(3)+")",imp);st.setR=true}
+  if(cs.position==="static"){S.setProperty("position","relative");st.pos=true}
+  st.w=w;st.h=h;st.k=key;
+}
+var queue=[],queued=new Set(),busy=false;
+function pump(){
+  busy=true;var t0=performance.now();
+  while(queue.length&&performance.now()-t0<14){var it=queue.shift();queued.delete(it.el);if(it.el.isConnected){try{render(it.el,it.spec)}catch(e){if(window.console)console.warn("liquid glass:",e)}}}
+  if(queue.length)requestAnimationFrame(pump);else busy=false;
+}
+function schedule(el,spec){if(queued.has(el))return;queued.add(el);queue.push({el:el,spec:spec});if(!busy)requestAnimationFrame(pump)}
+var ro=window.ResizeObserver?new ResizeObserver(function(es){es.forEach(function(e){var el=e.target,sp=el.__lgSpec;if(!sp)return;var st=el.__lg||{};if(el.offsetWidth!==st.w||el.offsetHeight!==st.h)schedule(el,sp)})}):null;
+function attach(el,spec){
+  if(el.__lgSpec)return;el.__lgSpec=spec;el.setAttribute("data-lg","1");live.set(el,1);
+  if(ro)ro.observe(el);schedule(el,spec);
+  if(spec.press){
+    el.addEventListener("pointerdown",function(e){var b=el.getBoundingClientRect();el.style.setProperty("--lgx",(e.clientX-b.left)+"px");el.style.setProperty("--lgy",(e.clientY-b.top)+"px");el.style.setProperty("--lgp","1")});
+    ["pointerup","pointercancel","pointerleave"].forEach(function(n){el.addEventListener(n,function(){el.style.setProperty("--lgp","0")})});
+  }
+}
+/* Only the Los Purebreds layout gets liquid glass; Discord, Google Docs and Canvas keep their own look. */
+function active(){return H.getAttribute("data-lay")==="lp"}
+function detach(el){
+  var st=el.__lg||{},S=el.style;
+  ["backdrop-filter","-webkit-backdrop-filter","background","border-color","box-shadow","border-radius","corner-shape","--lgx","--lgy","--lgp"].forEach(function(k){S.removeProperty(k)});
+  if(st.pos)S.removeProperty("position");
+  if(st.fid&&st.root){var n=st.root.getElementById?st.root.getElementById(st.fid):null;if(n&&n.parentNode)n.parentNode.removeChild(n)}
+  if(ro)ro.unobserve(el);el.removeAttribute("data-lg");delete el.__lg;delete el.__lgSpec;live.delete(el);queued.delete(el);
+}
+/* the sign-in / loading screens live in shadow roots; pick them up if they were drawn before this script loaded */
+function scanHosts(){
+  ["pbs-host"].forEach(function(id){var h=D.getElementById(id),r=h&&h.shadowRoot&&h.shadowRoot.querySelector(".v4");if(r)LG.scan(r)});
+  var px=D.getElementById("px-host"),pr=px&&px.shadowRoot,vh=pr&&pr.querySelector("#v4h"),vr=vh&&vh.shadowRoot&&vh.shadowRoot.querySelector(".v4");if(vr)LG.scan(vr);
+}
+LG.detachAll=function(){queue.length=0;Array.from(live.keys()).forEach(detach)};
+LG.scan=function(root){
+  if(!active())return;
+  root=root||D;var rs=rules();
+  for(var i=0;i<rs.length;i++){var r=rs[i];if(r.root&&r.root!==(root===D?"doc":"shadow"))continue;
+    var list;try{list=root.querySelectorAll(r.sel)}catch(e){continue}
+    for(var j=0;j<list.length;j++)attach(list[j],r)}
+};
+LG.refresh=function(keep){if(keep!==true)readAP();cache.clear();live.forEach(function(_,el){if(el.isConnected){var sp=el.__lgSpec;schedule(el,sp)}else live.delete(el)})};
+var sot=0;LG.setOpacity=function(v){if(isFinite(v))AP.transparency=clamp(v/100,0,1);clearTimeout(sot);sot=setTimeout(function(){LG.refresh(true)},140)};
+LG.isChromium=CHROMIUM;
+/* ---------- the elements (selector, preset, how much more opaque than the slider, light or dark face, reacts to presses) ---------- */
+var BLUE={r:.25,g:.39,b:.73,a:1},BLUE2={r:.32,g:.5,b:.93,a:1},LIGHTBLUE={r:.6,g:.79,b:.98,a:.72};
+LG.RULES=[
+  /* the site */
+  {root:"doc",sel:'html[data-lay="lp"] #hdr',material:MAT.regular,bias:.12,press:false},
+  {root:"doc",sel:'html[data-lay="lp"] #sb',material:MAT.regular,bias:.25},
+  {root:"doc",sel:'html[data-lay="lp"] :is(#replybar,#tray .pill)',material:MAT.regular,bias:.18,press:true},
+  {root:"doc",sel:'html[data-lay="lp"] #cam-btn',material:MAT.clear,bias:.1,press:true},
+  {root:"doc",sel:'html[data-lay="lp"] :is(#hmore-menu,#onpop,#plusmenu,#emo-panel,#gif-panel,#emo-sug,#dinvp)',material:MAT.regular,bias:.4},
+  {root:"doc",sel:'html[data-lay="lp"] :is(.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard)',material:MAT.regular,bias:.35},
+  {root:"doc",sel:'html[data-lay="lp"] #home :is(.hm-top,.hm-banner)',material:MAT.regular,bias:.1},
+  {root:"doc",sel:'html[data-lay="lp"] #home .hm-it',material:MAT.clear,bias:.12,press:true},
+  /* sign-in, loading and Done screens (drawn in shadow roots) */
+  {root:"shadow",sel:".pill,.btn:not(.sec)",material:function(){return MAT.tinted(BLUE)},bias:.1,press:true},
+  {root:"shadow",sel:".btn.sec",material:MAT.regular,bias:.3,press:true},
+  {root:"shadow",sel:".gp",material:MAT.regular,bias:.2},
+  {root:"shadow",sel:".f",material:function(){return MAT.tinted(LIGHTBLUE)},bias:.05},
+  {root:"shadow",sel:".cd",material:function(){return MAT.tinted(BLUE)},bias:.2},
+  {root:"shadow",sel:".cd .btn",material:function(){return MAT.tinted(BLUE2)},bias:.1,press:true},
+  {root:"shadow",sel:".av",material:function(){return MAT.tinted(BLUE)},bias:.0}
+];
+/* ---------- start ---------- */
+function boot(){
+  readAP();if(active()){LG.scan(D);scanHosts()}
+  var pend=false;new MutationObserver(function(){if(pend)return;pend=true;requestAnimationFrame(function(){pend=false;LG.scan(D);scanHosts()})}).observe(D.body,{childList:true,subtree:true});
+  var rt=0,again=function(){clearTimeout(rt);rt=setTimeout(function(){if(!active()){LG.detachAll();return}LG.scan(D);scanHosts();live.forEach(function(_,el){if(el.isConnected)schedule(el,el.__lgSpec)})},250)};
+  new MutationObserver(again).observe(H,{attributes:true,attributeFilter:["class","data-lay","data-theme"]});new MutationObserver(again).observe(D.body,{attributes:true,attributeFilter:["class","data-theme"]});
+  setTimeout(again,600);setTimeout(again,2000);
+  [mqT,mqC].forEach(function(q){try{q.addEventListener("change",LG.refresh)}catch(e){}});
+  setInterval(function(){live.forEach(function(_,el){if(!el.isConnected){live.delete(el);var st=el.__lg;if(st&&st.fid&&st.root){var n=(st.root.getElementById?st.root.getElementById(st.fid):null);if(n&&n.parentNode)n.parentNode.removeChild(n)}}})},20000);
+}
+if(D.body)boot();else D.addEventListener("DOMContentLoaded",boot);
 })();
 </script>
 </body>

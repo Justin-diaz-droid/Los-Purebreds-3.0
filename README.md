@@ -30,6 +30,15 @@ README.md             This file
 
 Banning a name also bans the browsers that name has joined from (`reg.bd`, a hashed per-browser id `pb_dev` that the join message carries), so a banned person can't just make a new account or rename. A banned browser that tries a banned name is added too. Unban removes the name and its browsers. This can't stop someone who clears site data or switches browser/device; the host never sees IP addresses.
 
+## Liquid glass engine (`script#lg-engine`)
+
+A JavaScript port of [liquid-rust](https://github.com/al1h3n/liquid-rust) (MIT / Apache-2.0): same presets (regular, clear, clear bar, tinted), same size adaptation, squircle corners (Figma 60 %), Snell refraction with dispersion, frost, the kit's tone mapping, rim lights, shade and hairlines, light from the top. A page can't be read back as a GPU texture, so each element gets (1) a refraction map used by an SVG `feDisplacementMap` inside `backdrop-filter` (Chromium, Edge, Brave, Opera) and (2) an overlay image drawn from the same distance field as the element's own background. Other browsers get the frost blur plus the same lighting. No new files: everything is inside `index.html`.
+
+- **Add or change glass:** edit `LG.RULES` (selector, preset, `bias` = how much more opaque than the slider, `press` = lights up where touched). Login screens use the `root:"shadow"` rules.
+- **Settings -> Appearance -> Glass opacity** is the transparency slider (0 ultra clear, 50 default, 100 fully tinted). Reduce Transparency and Increase Contrast are honoured.
+- **Only the Los Purebreds layout** (`data-lay="lp"`) gets liquid glass; Discord, Google Docs (`docs`), Canvas and iOS are untouched, and the engine removes itself if the layout changes.
+- Chat bubbles stay light CSS blur on purpose (hundreds of them); everything else that was glass uses the engine.
+
 ## Layouts
 
 Settings → Layout picks how the site is arranged: **Los Purebreds** (the default), **Google Docs**, or **Canvas**.
