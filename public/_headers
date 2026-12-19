@@ -1,8 +1,0 @@
-# pictures and sounds are reused for a day instead of being fetched again on every visit
-/assets/*
-  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-# code files are checked again every time so a new deploy shows up right away
-/js/*
-  Cache-Control: no-cache
-/css/*
-  Cache-Control: no-cache
