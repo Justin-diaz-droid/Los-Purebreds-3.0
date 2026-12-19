@@ -619,3 +619,17 @@ Accounts live in the host browser's registry (`reg.acc` plus the data keyed by t
 
 To keep the repository small (46 files), the test scripts live only inside `tools/tests.zip` (it holds the whole `test/` folder). To run them: `cd tools && unzip tests.zip` (creates `tools/test/`), then follow `tools/test/README.md`. Delete the extracted folder afterwards if you commit.
 Also removed because nothing used them: `public/assets/ios27/*` and `public/assets/wallpapers/blocks_bg.png`.
+
+
+## Owner login setup (the owner key is no longer in the code)
+
+The owner password is never stored anywhere. Your browser turns it into a token (PBKDF2), and the Worker keeps only a
+*verifier* (a hash of that token) as a **secret**, so neither the password nor the token is on GitHub or in `public/index.html`.
+
+1. `node tools/make-owner-key.mjs` — type a new owner password (12+ characters) twice; it prints the verifier.
+2. `npx wrangler secret put ADMIN_VERIFIER` — paste the verifier. (For `wrangler dev`, put `ADMIN_VERIFIER=...` in `.dev.vars`.)
+3. Deploy. Open the owner box (Ctrl+I, or tap the title 5 times) and type the password once on each device.
+
+Until `ADMIN_VERIFIER` is set, nobody can unlock owner mode. To change the password, repeat steps 1–2 and unlock again on each device.
+The verifier is served at `/api/owner-verifier` so the page can check owner tokens; it does not reveal the token, but a short or
+guessable password could still be guessed from it, so use a long one.

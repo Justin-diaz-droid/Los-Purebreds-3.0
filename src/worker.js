@@ -17,14 +17,61 @@ import { DurableObject } from "cloudflare:workers";
 
 const MAX_FRAME = 1_000_000;
 
+// Owner login. The owner's password is turned into a token in the owner's browser; the only thing kept here is
+// ADMIN_VERIFIER = sha256("pbv:" + token), as a Worker secret (make it with: node tools/make-owner-key.mjs).
+// Nothing about the password or the token is in the code or in the repository.
+async function sha256Hex(str) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function ownerToken(pw) {                    // same derivation the owner's browser does (Workers allow at most 100000 PBKDF2 rounds)
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(pw)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode("pbadmin-v2"), iterations: 100000 }, key, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function ownerOk(env, token) {
+  const v = String(env.ADMIN_VERIFIER || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(v) || typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token)) return false;
+  return safeEq(await sha256Hex("pbv:" + token), v);
+}
+const CTL = "\u0001";                         // first character of a browser -> relay control frame (never the start of a normal JSON payload)
+const DEV_RE = /^[a-z0-9]{16,40}$/;
+const safeEq = (a, b) => { if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+async function ipHash(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  if (!ip) return "";
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("pb-ban:" + ip));
+  return [...new Uint8Array(h)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/owner-verifier") {       // the page checks owner tokens against this (a hash of a hash: it does not reveal the token)
+      return new Response(String(env.ADMIN_VERIFIER || ""), { headers: { "content-type": "text/plain", "cache-control": "no-store", "access-control-allow-origin": "*" } });
+    }
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") {
         return new Response("Expected a WebSocket", { status: 426 });
       }
       const room = (url.searchParams.get("room") || "main").replace(/[^\w-]/g, "").slice(0, 64) || "main";
+      if (room.startsWith("__")) return new Response("No such room", { status: 404 });   // "__bans" is the ban list, not a chat room
+      // Server-side bans: a banned browser (or, with BAN_BY_IP=1, network) is refused in every room, even as a would-be host.
+      const dev = (url.searchParams.get("dev") || "").toLowerCase();
+      let verdict = "ok";
+      try { verdict = await env.ROOM.get(env.ROOM.idFromName("__bans")).gate(DEV_RE.test(dev) ? dev : "", env.BAN_BY_IP === "1" ? await ipHash(request) : ""); } catch {}
+      if (verdict !== "ok") {
+        const { 0: c, 1: sv } = new WebSocketPair();
+        sv.accept();
+        if (verdict === "banned") sv.send("c" + JSON.stringify({ k: "banned" }));
+        else {
+          sv.send("c" + JSON.stringify({ k: "reload" }));                      // new pages understand this one
+          sv.send("c" + JSON.stringify({ k: "hello", cid: "reload", host: false }));   // old pages ignore the line above, see a room with a "host"...
+          sv.send("d" + JSON.stringify({ t: "E", i: "reload", msg: "This page is out of date. Reload it (hard refresh) to keep chatting." }));   // ...and show this
+        }
+        sv.close(4003, verdict);
+        return new Response(null, { status: 101, webSocket: c });
+      }
       return env.ROOM.get(env.ROOM.idFromName(room)).fetch(request);
     }
     if (url.pathname === "/api/linkcheck") return linkCheck(request, url);
@@ -156,17 +203,65 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  fetch() {
+  // ---- ban list (lives in the Room object named "__bans"; the other rooms call these over RPC) ----
+  // "banned", "reload" (once anybody has been banned, a browser that sends no device ID is an old page that can't be told apart: it has to reload) or "ok"
+  async gate(dev, ip) {
+    const list = (await this.ctx.storage.get("bans")) || [];
+    if (list.some((b) => (dev && b.dev === dev) || (ip && b.ip === ip))) return "banned";
+    if (list.length && !dev) return "reload";
+    return "ok";
+  }
+  async addBan(rec) {
+    const list = (await this.ctx.storage.get("bans")) || [];
+    if (rec.dev && list.some((b) => b.dev === rec.dev)) return;
+    list.push({ dev: rec.dev || "", ip: rec.ip || "", name: String(rec.name || "").toLowerCase().slice(0, 12), ts: Date.now() });
+    await this.ctx.storage.put("bans", list.slice(-200));
+  }
+  async removeBans(name) {
+    const n = String(name || "").toLowerCase().slice(0, 12);
+    const list = (await this.ctx.storage.get("bans")) || [];
+    await this.ctx.storage.put("bans", list.filter((b) => b.name !== n));
+  }
+
+  // Owner-only frames from a browser: kick or ban whoever is hosting right now, or lift a ban.
+  async control(ws, raw) {
+    let o; try { o = JSON.parse(raw); } catch { return; }
+    if (!o || !(await ownerOk(this.env, o.k))) return;
+    const bans = this.env.ROOM.get(this.env.ROOM.idFromName("__bans"));
+    const name = String(o.name || "").toLowerCase().slice(0, 12);
+    if (o.op === "bandev") {                       // a normal name ban: also ban the browsers that name used (the host reports them)
+      const devs = Array.isArray(o.devs) ? o.devs.filter((x) => typeof x === "string" && DEV_RE.test(x)).slice(0, 10) : [];
+      for (const dv of devs) await bans.addBan({ dev: dv, name });
+      return;
+    }
+    if (o.op === "unban") { if (name) await bans.removeBans(name); return; }
+    if (o.op !== "kickhost" && o.op !== "banhost") return;
+    const me = ws.deserializeAttachment();
+    if (!me || me.host) return;                    // the host can't use this on itself
+    const host = this.hostSocket(ws);
+    if (!host) return;
+    const h = host.deserializeAttachment() || {};
+    const ban = o.op === "banhost";
+    if (ban && (h.dev || h.ip)) await bans.addBan({ dev: h.dev, ip: h.ip, name });
+    try { host.send("c" + JSON.stringify({ k: ban ? "banned" : "kicked" })); } catch {}
+    this.gone(host);                               // closes the host and drops everyone; the first one back becomes the new host
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const d = (url.searchParams.get("dev") || "").toLowerCase();
+    const dev = DEV_RE.test(d) ? d : "";
+    const ip = await ipHash(request);
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const cid = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
     const host = this.hostSocket(server);
     if (host) {
-      server.serializeAttachment({ cid, host: false });
+      server.serializeAttachment({ cid, host: false, dev, ip });
       server.send("c" + JSON.stringify({ k: "hello", cid, host: false }));
       host.send("o" + cid);
     } else {
-      server.serializeAttachment({ cid, host: true });
+      server.serializeAttachment({ cid, host: true, dev, ip });
       server.send("c" + JSON.stringify({ k: "hello", cid, host: true }));
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -176,10 +271,11 @@ export class Room extends DurableObject {
     return this.ctx.getWebSockets().find((s) => { const a = s !== except && s.deserializeAttachment(); return a && a.host && !a.gone; });   // never a host that already left
   }
 
-  webSocketMessage(ws, message) {
+  async webSocketMessage(ws, message) {
     if (typeof message !== "string" || message.length > MAX_FRAME) return;
     const me = ws.deserializeAttachment();
     if (!me) return;
+    if (message[0] === CTL) { await this.control(ws, message.slice(1)); return; }
     if (!me.host) {
       const host = this.hostSocket(ws);
       if (host) host.send("d" + me.cid + "\n" + message);
@@ -350,7 +446,7 @@ export class Store extends DurableObject {
     if (op === "decide") {
       const f = hits("pw:" + ip, 900000); if (f.length >= 10) return J({ error: "Too many wrong passwords. Wait 15 minutes." }, 429);
       const sha = async s => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))), x => x.toString(16).padStart(2, "0")).join("");
-      if ((await sha("pbadmin:" + String(b.pw || ""))) !== (this.env.OWNER_HASH || OWNER_HASH)) { f.push(now); return J({ error: "Wrong owner password." }, 403); }
+      if (!(await ownerOk(this.env, await ownerToken(b.pw || "")))) { f.push(now); return J({ error: "Wrong owner password." }, 403); }
       const id = +b.id | 0, act = String(b.act || "");
       if (!this.sql.exec("SELECT 1 FROM bug WHERE id = ?", id).toArray().length) return J({ error: "That report is gone." }, 404);
       if (act === "delete") this.sql.exec("DELETE FROM bug WHERE id = ?", id);
@@ -663,8 +759,6 @@ async function ytChannelMore(env, id, kind, token) {
   return { items: r.items, next: r.next ? "i:" + r.next : "" };
 }
 
-// SHA-256 of "pbadmin:" + the owner password (same value the site checks; it is a hash, not the password)
-const OWNER_HASH = "f567d48a1a4eabaf3e4cb51f66f52ccd718b9e763cbd4e194debbb7734f13c6f";
 
 // Timed lyrics from LRCLIB (a free, open lyrics database). Lines look like "[01:23.45] words".
 const lyrCache = new Map();
