@@ -8914,7 +8914,7 @@ body.tab-dragging,body.tab-dragging *{user-select:none !important;-webkit-user-s
 <script>
 /* =============== ↕ drag to reorder your tabs (header tabs + sidebar rooms) — saved on this device only =============== */
 (function(){
-  const KEYS=["main","gal","polls","draw","tier","games","media"], LS="pb_taborder", DEF=["main","gal","polls","draw","tier","games","media"];
+  const KEYS=["main","gal","polls","draw","tier","games","media","purest"], LS="pb_taborder", DEF=["main","gal","polls","draw","tier","games","media","purest"];
   let order=[];
   try{ const a=JSON.parse(localStorage.getItem(LS)||"[]"); if(Array.isArray(a)) order=a.filter(k=>KEYS.includes(k)); }catch(e){}
   const full=()=>{ const o=order.filter((k,i,a)=>KEYS.includes(k)&&a.indexOf(k)===i); DEF.forEach(k=>{ if(!o.includes(k)) o.push(k); }); return o; };
@@ -14768,6 +14768,11 @@ body.in-home #home{display:flex}
   const siteIcon = url => "https://www.google.com/s2/favicons?sz=128&domain_url=" + encodeURIComponent(url);
   const tileColor = n => { try{ if(typeof colorFor === "function") return colorFor(n); }catch(e){} return "#6d5bd0"; };
 
+  /* Purest: the built-in proxy (a GUST-based browser served from /purest/ on this same site). Always the first card; it is not part of the shared list, so it can't be edited or deleted. */
+  const PUREST = { id: "p_purest", name: "Purest", url: "/purest/", icon: "data:image/png;base64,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", fav: 0, last: 0, builtin: 1 };
+  try{ const m = JSON.parse(localStorage.getItem("pb_purest_meta") || "{}"); PUREST.fav = m.fav ? 1 : 0; PUREST.last = +m.last || 0; }catch(e){}
+  const savePurest = () => { try{ localStorage.setItem("pb_purest_meta", JSON.stringify({ fav: PUREST.fav, last: PUREST.last })); }catch(e){} };
+
   /* a link that was set up with the old single "Proxy" button becomes the first card */
   try{ const lg = window.__pxLegacy; if(lg && !list.length && !tombs.p_legacy){ list.push({ id: "p_legacy", name: "Proxy", url: lg, icon: "", fav: 0, last: 0, added: 1, v: 1 }); save(); } }catch(e){}
 
@@ -14789,7 +14794,7 @@ body.in-home #home{display:flex}
   const grid = $$("px-grid");
 
   function visible(){
-    let l = list.slice(); const s = q.trim().toLowerCase();
+    let l = [PUREST].concat(list); const s = q.trim().toLowerCase();
     if(s) l = l.filter(g => g.name.toLowerCase().includes(s));
     if(mode === "fav") l = l.filter(g => g.fav);
     if(mode === "az") l.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
@@ -14808,6 +14813,7 @@ body.in-home #home{display:flex}
     return box;
   }
   function openProxy(g){                                  // click the icon → straight to the website
+    if(g.builtin){ setChannel("purest"); g.last = Date.now(); savePurest(); if(mode === "recent") render(); return; }   /* Purest has its own tab */
     window.open(g.url, "_blank", "noopener,noreferrer");
     g.last = Date.now(); save();
     if(mode === "recent") render();
@@ -14818,8 +14824,8 @@ body.in-home #home{display:flex}
     const star = document.createElement("button"); star.type = "button"; star.className = "gm-star";
     const paint = () => { star.textContent = g.fav ? "★" : "☆"; star.setAttribute("aria-pressed", g.fav ? "true" : "false"); star.title = g.fav ? "Remove from favorites" : "Add to favorites"; };
     paint();
-    star.onclick = e => { e.stopPropagation(); g.fav = g.fav ? 0 : 1; save(); if(mode === "fav") render(); else paint(); };
-    if(canEdit()){
+    star.onclick = e => { e.stopPropagation(); g.fav = g.fav ? 0 : 1; g.builtin ? savePurest() : save(); if(mode === "fav") render(); else paint(); };
+    if(canEdit() && !g.builtin){
       const ed = document.createElement("button"); ed.type = "button"; ed.className = "gm-edit"; ed.textContent = "✎"; ed.title = "Edit or delete this link"; ed.setAttribute("aria-label", "Edit " + g.name);
       ed.onclick = e => { e.stopPropagation(); openModal(g); };
       ic.append(ed);
@@ -15011,6 +15017,50 @@ body.in-home #home{display:flex}
     gm.__px = 1;
   }
   render();
+})();
+</script>
+<style id="purest-tab-css">
+/* Purest tab: the GUST-based proxy browser (/purest/) shown inside the site. It borrows the Tier tab's "in-tier" body class so the chat, composer and sidebar hide the same way. */
+#purest{display:none;flex:1;min-height:0;flex-direction:column;background:#0b0f14;color:#e8eef6}
+body.in-purest #purest{display:flex}
+body.in-purest #tier{display:none !important}
+#purest .pu-bar{display:flex;align-items:center;gap:10px;padding:6px 12px;font-size:12px;background:var(--bar,var(--side));color:var(--bar-text,var(--text));border-bottom:1px solid var(--line)}
+#purest .pu-bar b{font-size:13px}
+#purest .pu-bar span{opacity:.65;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#purest .pu-bar button{border:none;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;cursor:pointer;background:var(--row);color:var(--text)}
+#purest iframe{flex:1;min-height:0;width:100%;border:0;background:#0b0f14}
+</style>
+<script id="purest-tab-js">
+(function(){
+  const $$ = id => document.getElementById(id);
+  const ICON = "assets/icons/purest.png";   /* placeholder picture: replace this file to change the tab icon */
+  window.__pbHomeIcons = window.__pbHomeIcons || {}; window.__pbHomeIcons.purest = ICON;
+  const row = document.createElement("div"); row.className = "row-ch"; row.id = "ch-purest";
+  row.innerHTML = '<div class="av-sb" style="font-size:18px;overflow:hidden"><img src="' + ICON + '" alt="" style="width:100%;height:100%;object-fit:cover"></div><div><b style="font-size:15px">Purest</b><br><span class="csub">Proxy browser</span></div>';
+  ($$("ch-tier") || $$("ch-draw") || $$("ch-gal")).after(row); row.onclick = () => setChannel("purest");
+  const tab = document.createElement("button"); tab.type = "button"; tab.dataset.ch = "purest"; tab.textContent = "🌐 Purest"; tab.onclick = () => setChannel("purest");
+  $$("chtabs").appendChild(tab);
+  const view = document.createElement("div"); view.id = "purest";
+  view.innerHTML = '<div class="pu-bar"><b>Purest</b><span>Built on GUST. Pages load through a WISP relay.</span><button type="button" id="pu-new">Open in its own window ↗</button></div>';
+  $$("box").after(view);
+  let frame = null;
+  function load(){                                        // the 5 MB page only loads the first time the tab is opened
+    if(frame) return;
+    frame = document.createElement("iframe"); frame.id = "pu-frame"; frame.title = "Purest";
+    frame.allow = "fullscreen; autoplay; clipboard-write; encrypted-media";
+    frame.src = "/purest/"; view.appendChild(frame);
+  }
+  $$("pu-new").onclick = () => window.open("/purest/", "_blank");
+  const _sc = setChannel;
+  setChannel = function(c){
+    _sc(c);
+    const on = c === "purest";
+    document.body.classList.toggle("in-purest", on);
+    if(on) document.body.classList.add("in-tier");       // reuse every "hide the chat" rule the Tier tab already has
+    $$("ch-purest").classList.toggle("active", on);
+    if(on) load();
+  };
+  if(window.__pbTabs) try{ window.__pbTabs(); }catch(e){}
 })();
 </script>
 
@@ -27232,8 +27282,7 @@ html[data-lay="ios"] #ios-home .hs::-webkit-scrollbar{display:none}
   border:0;
   box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),
     inset 1px 1.5px 1.5px -1px rgba(255,255,255,.55),
-    inset -1px -1.5px 1.5px -1px rgba(255,255,255,.30),
-    0 6px 22px rgba(0,0,0,.22);
+    inset -1px -1.5px 1.5px -1px rgba(255,255,255,.30);   /* no outer drop shadow: it read as a dark outline around the glass */
   transition:transform .35s cubic-bezier(.25,1.4,.4,1),background-color .25s}
 .ios-glass::before,html[data-lay="ios"] .ios-btn::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:1;
   background:linear-gradient(140deg,rgba(255,255,255,.60) 0%,rgba(255,255,255,.10) 28%,rgba(255,255,255,0) 50%,rgba(255,255,255,.08) 70%,rgba(255,255,255,.38) 100%);
@@ -28891,7 +28940,7 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
   --line:rgba(255,255,255,.12) !important; --peer:rgba(255,255,255,.10) !important; --bar:transparent !important;
   --lg-fill:linear-gradient(150deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.09) 100%),color-mix(in srgb,var(--lp-s2) 66%,transparent);
   --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#a8c7ff) 20%,transparent),inset 0 0 26px rgba(255,255,255,.045);
-  --lg-drop:0 12px 32px rgba(0,0,0,.40),0 2px 6px rgba(0,0,0,.25);
+  --lg-drop:0 0 0 0 transparent;
   --lg-blur:blur(22px) saturate(1.55);
   --lg-pale:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,0) 46%),linear-gradient(160deg,color-mix(in srgb,var(--lp-acc,#b8d3ff) 96%,transparent),color-mix(in srgb,var(--lp-acc,#b8d3ff) 82%,#000));
 }
@@ -28915,10 +28964,10 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#plusmenu,.stg-card,#amod .acard){border-radius:24px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #plusmenu button:hover{background:rgba(255,255,255,.12)}
 /* chat bubbles */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg:not(.sys) .bubble{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.13) !important;box-shadow:var(--lg-rim),0 6px 16px rgba(0,0,0,.26) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg:not(.sys) .bubble{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.13) !important;box-shadow:var(--lg-rim) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box .msg.me:not(.sys) .bubble{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.55) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#78a0f0) 35%,transparent),0 8px 20px color-mix(in srgb,var(--lp-acc,#6e96f0) 30%,transparent) !important}
 /* home tiles + inbox */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim),0 8px 22px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.14);box-shadow:var(--lg-rim);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home:not(.editing) .hm-it:focus-visible{background:linear-gradient(150deg,rgba(255,255,255,.26),rgba(255,255,255,.06)),color-mix(in srgb,var(--lp-acc,#3060b4) 58%,transparent) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-top{background:var(--lg-fill) !important;box-shadow:var(--lg-rim);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #home .hm-banner{background:var(--lg-pale) !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 10px 28px color-mix(in srgb,var(--lp-acc,#6e96f0) 32%,transparent)}
@@ -28931,7 +28980,7 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill input::placeholder{color:rgba(228,233,247,.55)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray .pill #sendbtn{background:var(--lg-pale) !important;color:var(--lp-on,#06285f) !important;border:1px solid rgba(255,255,255,.6) !important;border-radius:50% !important;box-shadow:inset 1px 1px 0 rgba(255,255,255,.8),0 4px 12px color-mix(in srgb,var(--lp-acc,#6e96f0) 35%,transparent)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray #cam-btn{background:var(--lg-fill) !important;border:1px solid rgba(255,255,255,.16);box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray label.plus{background:linear-gradient(160deg,#ffffff,#dfe7f2) !important;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray label.plus{background:linear-gradient(160deg,#ffffff,#dfe7f2) !important;box-shadow:inset 0 1px 0 #fff}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray :is(#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:rgba(255,255,255,.14) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 /* softer glass: faint outlines, no box around the tabs, rounded chat sidebar */
