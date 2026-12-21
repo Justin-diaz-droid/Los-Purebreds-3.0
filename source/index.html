@@ -944,13 +944,27 @@ const isRoomCh = c => typeof c === "string" && /^r[a-z0-9]{3,30}$/.test(c);   //
 /* the built-in PureTube room: always there, can't be renamed or deleted, and only holds shared PureTube videos */
 const PT_ROOM = "rpuretube", PT_MSG = /^▶️ PureTube: [^\n]*\n(?:by [^\n]*\n)?https:\/\/youtu\.be\/[A-Za-z0-9_-]{11}$/;
 const ptOk = o => typeof o.b === "string" && PT_MSG.test(o.b) && !(o.img || o.aud || o.fl || o.poll);
-// group = {id, n, m:[uids], v}. Only a current member can change one.
+// group = {id, n, e:icon, m:[uids], mn:{uid:name}, p:[names not linked to an id yet], v}. Only a current member can change one.
+function resolvePending(g){   // host: names we already have an id for become real members
+  g.p = g.p.filter(n => { const u = window.__pbUidFor && window.__pbUidFor(n); if(!u) return true; if(!g.m.includes(u)) g.m.push(u); g.mn[u] = n; return false; });
+}
+function joinPending(from, name){   // host: an invited person just logged in
+  const n = String(name).toLowerCase();
+  Object.values(groups).forEach(g => {
+    if(!(g.p || []).includes(n)) return;
+    const c = { ...g, m: [...new Set(g.m.concat(from.uid))], mn: { ...g.mn, [from.uid]: n }, p: g.p.filter(x => x !== n), v: g.v + 1 };
+    putGroup(c, g);
+  });
+}
 function takeGroup(g, from){
   if(!g || !okGid(g.id) || !Array.isArray(g.m) || typeof g.n !== "string") return;
-  const old = groups[g.id], c = { id: g.id, n: g.n.slice(0, 24), m: g.m.filter(okUid).slice(0, 20), v: +g.v || 0 };
+  const names = {}; Object.keys(g.mn || {}).slice(0, 40).forEach(k => { if(okUid(k)) names[k] = String(g.mn[k]).slice(0, 12); });
+  const old = groups[g.id], c = { id: g.id, n: g.n.slice(0, 24), e: String(g.e || "").slice(0, 4), m: g.m.filter(okUid).slice(0, 20), mn: names,
+    p: (Array.isArray(g.p) ? g.p : []).filter(x => typeof x === "string").map(x => x.slice(0, 12).toLowerCase()).slice(0, 20), v: +g.v || 0 };
   if(old && c.v <= old.v) return;
   if(isHost && from && !(old ? old.m : c.m).includes(from.uid)) return;
   if(!old && !isHost && !c.m.includes(uid)) return;
+  if(isHost && c.p.length){ const before = c.p.length; resolvePending(c); if(c.p.length < before){ c.v++; from = null; } }
   putGroup(c, old, from);
 }
 function putGroup(c, old, from){
@@ -1099,6 +1113,7 @@ function wallBigLoad(){                                           // startup: br
   wallIDB("readonly", st => st.get("img")).then(b => { if(b){ wallBigUrl = URL.createObjectURL(b); applyWall(); } else { try { localStorage.removeItem("wall_img"); } catch(e){} save("wall_kind", "none"); applyWall(); } }).catch(() => {});
 }
 function applyWall(){
+  try{ if(!localStorage.getItem("pb_gold1")){ localStorage.setItem("pb_gold1","1"); if(load("wall_kind","none") === "color") save("wall_kind","none"); localStorage.removeItem("pb_accent"); } }catch(e){}
   const box = $("box"), k = load("wall_kind", "none"), dim = (+load("wall_dim", "30")) / 100;
   box.style.backgroundImage = ""; box.style.backgroundColor = "";
   $("wdim").value = load("wall_dim", "30"); $("wcol").value = load("wall_color", "#000000");
@@ -4325,11 +4340,13 @@ label.plus.open{transform:rotate(45deg)}
     accLog=accLog.filter(e=>!(e.n===nl&&e.o)); accLog.forEach(e=>{ if(e.n===ol){ e.n=nl; e.d=nl; } }); saveAcc();
     moveUid(ol,nl);
   }
+  window.__pbUidFor=n=>uidMap[low(n)];
   window.__pbCanonUid=function(from,name){
     const l=low(name); if(!l||!from||!from.ok2||!from.uid) return;
     const c=uidMap[l];
     if(c&&okUid(c)){ if(c!==from.uid){ noteUidChange(from.uid,c); from.uid=c; try{ from.send({t:"UD",i:newId(),u:c}); }catch(e){} } }
     else{ uidMap[l]=from.uid; saveUidMap(); }
+    joinPending(from,l);
   };
   setInterval(()=>{                            // the host's own device follows the same rule
     if(document.hidden||!isHost||!peer||!usr||$("gate").style.display!=="none") return;
@@ -11064,8 +11081,8 @@ body.in-tier #box,body.in-tier #typing,body.in-tier #replybar,body.in-tier #tray
     return "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none"><polygon fill="#fff" points="'+p.join(" ")+'"/></svg>')})();
   var CSS=[
   ":host{all:initial}*{box-sizing:border-box}",
-  ".v4{--s:1;--ink:#fff;--glass:linear-gradient(140deg,rgba(255,255,255,.30) 0%,rgba(255,255,255,.05) 42%,rgba(255,255,255,.14) 100%);--rim:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(170,205,255,.28),inset 0 0 22u rgba(255,255,255,.07);--drop:0 12u 32u rgba(0,0,0,.45),0 2u 6u rgba(0,0,0,.3);--blur:blur(18px) saturate(1.7);--blue:rgba(64,100,186,.80);--blue2:rgba(82,128,236,.92);position:absolute;inset:0;overflow:hidden;color:#fff;font-family:var(--f4,'Google Sans','Google Sans Flex','Product Sans',Outfit,Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif);-webkit-font-smoothing:antialiased;background:#05070d url(assets/wallpapers/lp_m3.svg) center/cover no-repeat}",
-  ".v4{--blue:#2a2317!important;--blue2:#d8b26a!important;--ink:#f5e6c4;background:radial-gradient(60% 70% at 30% 40%,#35270f,#0c0a08)!important}.v4 .btn:not(.sec),.v4 .pill{background:#d8b26a;color:#1a140a}",
+  ".v4{--s:1;--ink:#fff;--glass:linear-gradient(140deg,rgba(255,255,255,.30) 0%,rgba(255,255,255,.05) 42%,rgba(255,255,255,.14) 100%);--rim:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(170,205,255,.28),inset 0 0 22u rgba(255,255,255,.07);--drop:0 12u 32u rgba(0,0,0,.45),0 2u 6u rgba(0,0,0,.3);--blur:blur(18px) saturate(1.7);--blue:rgba(64,100,186,.80);--blue2:rgba(82,128,236,.92);position:absolute;inset:0;overflow:hidden;color:#fff;font-family:var(--f4,'Google Sans','Google Sans Flex','Product Sans',Outfit,Inter,-apple-system,'Segoe UI',Roboto,system-ui,sans-serif);-webkit-font-smoothing:antialiased;background:#05070d url(assets/wallpapers/lp_m3.svg?v=4) center/cover no-repeat}",
+  ".v4{--blue:#2a2317!important;--blue2:#d8b26a!important;--ink:#f5e6c4;background:#0c0a08 url(assets/wallpapers/lp_m3_motion.svg?v=4) center/cover no-repeat!important}.v4 .btn:not(.sec),.v4 .pill{background:#d8b26a!important;color:#14100a!important}.v4 .btn.sec,.v4 .gp{background:#17130d!important;color:#f5e6c4!important;border-color:#d8b26a66!important}",
   "@media(prefers-reduced-transparency:reduce){.v4{--glass:none;--blur:none;--blue:#4064ba;--blue2:#5280ec}}",
   ".sh{display:none}",
   ".c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:26u;padding:20u 20u 40u;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}.c::-webkit-scrollbar{display:none}",
@@ -20360,8 +20377,8 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
 .pg{position:absolute;inset:0;display:flex;flex-direction:column;transition:transform .4s cubic-bezier(.3,.8,.3,1),opacity .3s}
 .pg[hidden]{display:flex;visibility:hidden}
 .pg.l{transform:translateX(-30%);opacity:0}.pg.r{transform:translateX(30%);opacity:0}
-.hero{position:relative;flex:1 1 52%;min-height:0;background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat;overflow:hidden}
-:host(.still) .hero{background-image:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),url("assets/wallpapers/lp_m3.svg")}      /* wallpaper motion switched off */
+.hero{position:relative;flex:1 1 52%;min-height:0;background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat;overflow:hidden}
+:host(.still) .hero{background-image:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),url("assets/wallpapers/lp_m3.svg?v=4")}      /* wallpaper motion switched off */
 .hero::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:45%;background:linear-gradient(rgba(0,0,0,0),#000 94%)}
 .dev{position:absolute;left:50%;top:7%;width:250px;height:230px;transform:translateX(-50%);perspective:900px}
 .lap{position:absolute;left:0;top:0;width:250px;height:156px;transform-style:preserve-3d;transform-origin:50% 100% 0;transform:rotateX(-16deg) rotateY(0deg);animation:turn 1.9s cubic-bezier(.3,.75,.25,1) .25s backwards}
@@ -26685,11 +26702,13 @@ html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margi
         +"<div class='box'><div class='seg'><button type='button' id='ti'>Sign in</button><button type='button' id='tn'>Create account</button></div><h2>"+(nw?"Join the club.":"Welcome back.")+"</h2>"
         +f("u","Username","text","","maxlength='12' autocomplete='username'")+f("p","Password","password")+(nw?f("p2","Confirm password","password"):"")+(hasCode?"":f("a","Room code","password","Ask a member for it"))
         +"<div id='e' role='alert'></div><button type='button' class='go' id='n'>"+(nw?"Create account":"Sign in")+"</button></div></div>";
-      $("#u").value=S.user;showErr();
+      $("#u").value=S.user;if(mode==="back")$("#p").placeholder="Saved on this device";showErr();
+      r.insertAdjacentHTML("beforeend","<div class='ver'>"+UI.version+"</div>");
       $("#"+(nw?"tn":"ti")).className="on";
       $("#ti").onclick=function(){S.user=$("#u").value;sCard("in")};$("#tn").onclick=function(){S.user=$("#u").value;sCard("new")};
       var submit=function(){
         var u=$("#u").value.trim(),p=$("#p").value,e=$("#e");S.user=u;S.pass=p;
+        if(!nw&&mode==="back"&&!p&&u===name){close();if(window.__pbSignIn)window.__pbSignIn();return}
         if(u.length<(nw?MINU:2))return e.textContent=nw?"Username must be at least "+MINU+" characters.":"Enter your username.";
         if(p.length<(nw?MINP:4))return e.textContent="Password must be at least "+(nw?MINP:4)+" characters.";
         if(nw&&p!==$("#p2").value)return e.textContent="Passwords don\u2019t match.";
@@ -26770,7 +26789,7 @@ html[data-lay="lp"] #stg.sx .stg-card:not(.sx-prof)>h3{padding:16px 16px 0;margi
       focus(S.user?"#p":"#u");
     }
     if(taken)sCard("new");
-    else if(mode==="back")sBack();
+    else if(mode==="back"){if(window.name==="pb-split")sBack();else sCard("in")}
     else if(mode==="in")sSignin();
     else sStart();
   }
@@ -27992,7 +28011,8 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     else { line=el("div"); line.id="ib-new"; line.setAttribute("role","separator"); line.appendChild(el("span",null,"New Messages")); }
     var at=row.previousElementSibling; b.insertBefore(line,at&&at.classList.contains("tsep")?at:row);   // goes above the time stamp
   }
-  function row(o){
+  function row(o){ var R=row0(o); if(o.tag){ var bb=R.querySelector(".ib-t b"); if(bb) bb.appendChild(el("small","ib-tag",o.tag)); } return R; }
+  function row0(o){
     var r=el("button","ib-row"+(o.active?" active":"")+(o.unread?" unread":"")); r.type="button";
     var av=el("div","ib-av"+(o.sq?" sq":"")); if(o.paint) paintAv(av,o.paint); else av.textContent=o.e;
     var t=el("div","ib-t"); t.append(el("b",null,o.n),el("span",null,o.sub||""));
@@ -28045,19 +28065,32 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
     var res=q?msgHits():{list:[]};
     if(res.list.length) msgSection(target,after,res);
     else if(q&&q.length>=2&&q.indexOf("from:")<0) target.appendChild(el("div","ib-tip","No messages found. Tip: from:name word searches one person."));
+    if(filter==="home"&&target===list){
+      var go=function(v){ return function(){ filter=v; fill(target,onGo); }; };
+      var item=function(t,on,fn,n){ var b=el("button","ib-home"+(on?" on":"")); b.type="button"; b.onclick=fn; b.innerHTML=ico(t); b.appendChild(el("span",null,t)); if(n) b.appendChild(el("em",null,String(n))); target.appendChild(b); };
+      target.appendChild(el("h2","ib-title","Los Purebreds"));
+      item("Chat Room",curCh==="main",function(){ setChannel("main"); fill(target,onGo); });
+      item("Direct messages",curCh==="dm"&&dmWith[0]==="d",go("Direct"),dmList().filter(function(d){ return isNew("d:"+d.id,d.last); }).length);
+      item("Group chats",curCh==="dm"&&dmWith[0]==="g",go("Groups"));
+      item("PureTube only",curCh===PT_ROOM,function(){ setChannel(PT_ROOM); fill(target,onGo); });
+      var ft=el("div","ib-foot"), st=el("button",null,"Settings"); st.type="button"; st.onclick=function(){ var h=document.getElementById("hdr-set"); if(h) h.click(); };
+      ft.append(el("b",null,localStorage.getItem("chat_usr")||"you"),st); target.appendChild(ft);
+      return;
+    }
+    if(target===list){ target.appendChild(el("h2","ib-inbox","Inbox")); var bk=el("button","ib-home ib-back","‹ Chat Room menu"); bk.type="button"; bk.onclick=function(){ filter="home"; fill(target,onGo); }; target.appendChild(bk); }
     var tabs=el("div","ib-filter");
     ["All","Direct","Groups"].forEach(function(t){ var b=el("button",filter===t?"on":"",t); b.type="button"; b.onclick=function(){ filter=t; fill(target,onGo); }; tabs.appendChild(b); });
     target.appendChild(tabs);
-    if(filter!=="Direct"){
+    if(filter!=="Direct"){   // "home" outside the sidebar shows everything
       target.appendChild(section("Group chats",after(newGroup),"New group chat"));
       Object.values(groups).filter(function(g){ return isMember(g.id); }).forEach(function(g){
-        var k="g:"+g.id, last=lastIn(function(m){ return m.g===g.id; }), sub=last?last.u+": "+preview(last):g.m.length+" members";
-        if(match(g.n,sub)) target.appendChild(row({e:"👥",sq:1,n:g.n,sub:sub,time:last?age(last.ts||0):"",unread:isNew(k,last),active:curCh==="dm"&&dmWith===k,go:after(function(){ openGroup(g); })}));
+        var k="g:"+g.id, last=lastIn(function(m){ return m.g===g.id; }), sub=last?last.u+": "+preview(last):(g.m.length+(g.p||[]).length)+" members";
+        if(match(g.n,sub)) target.appendChild(row({e:g.e||"👥",tag:"GROUP",sq:1,n:g.n,sub:sub,time:last?age(last.ts||0):"",unread:isNew(k,last),active:curCh==="dm"&&dmWith===k,go:after(function(){ openGroup(g); })}));
       });
     }
-    if(filter==="All") target.appendChild(section("Rooms",owner()?after(newRoom):null,"New room (owners)"));
+    if(filter==="All"||filter==="home") target.appendChild(section("Rooms",owner()?after(newRoom):null,"New room (owners)"));
     var any=false;
-    if(filter==="All") roomList().forEach(function(r){
+    if(filter==="All"||filter==="home") roomList().forEach(function(r){
       var last=lastIn(inRoom(r.k));
       var sub=last?((last.u?last.u+": ":"")+preview(last)):"No messages yet";
       if(!match(r.n,sub)) return; any=true;
@@ -28342,9 +28375,10 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
         items.push(["Edit room",function(){ editRoom(r); }]);
         items.push(["Delete room",function(){ delRoom(r); }]);
       }
-    } else if(gp){ name=gp.n; sub=gp.m.length+" members";
-      items.push(["Leave group",function(){ putGroup({id:gp.id,n:gp.n,m:gp.m.filter(function(x){ return cu(x)!==uid; }),v:gp.v+1},gp); setChannel("main"); }]);
-    } else { name="# Los chat-room"; sub=lastRoster.length+" online"; }
+    } else if(gp){ name=(gp.e||"👥")+" "+gp.n; sub=(gp.m.length+(gp.p||[]).length)+" members";
+      items.push(["Group settings",function(){ groupDialog(gp); }]);
+      items.push(["Leave group",function(){ putGroup(Object.assign({},gp,{m:gp.m.filter(function(x){ return cu(x)!==uid; }),v:gp.v+1}),gp); setChannel("main"); }]);
+    } else { name="Main Chat Room"; sub=lastRoster.length+" online"; }
     var s=el("button"); s.type="button"; s.title="Search messages"; s.innerHTML='<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
     s.onclick=function(){ openSearch(); };
     var c=el("div","ib-hc"), b=el("b",null,name); c.appendChild(b); if(dot) c.appendChild(el("i",dot)); c.appendChild(el("div",null,sub));
@@ -28358,22 +28392,54 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
   }
 
   /* ---- actions ---- */
-  var filter="All";
+  var filter="home";
+  var ICO={"Chat Room":'<circle cx="12" cy="12" r="5" fill="#7fe0a0" stroke="none"/>',"Direct messages":'<path d="M4 5h16v11H9l-5 4z"/>',"Inbox":'<path d="M4 5h16v11H9l-5 4z"/>',"Group chats":'<circle cx="9" cy="8" r="3"/><path d="M3 19c0-7 12-7 12 0M16 5a3 3 0 010 6M18 14c2 1 3 2 3 5"/>',"PureTube only":'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>'};
+  function ico(t){ return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">'+(ICO[t]||'<rect x="4" y="4" width="16" height="16" rx="3"/>')+'</svg>'; }
+  /* inbox view: a sidebar beside the inbox, as in the Inbox design */
+  var side=el("nav"), sideKey=""; side.id="gnav"; document.body.appendChild(side);
+  setInterval(function(){
+    var show=filter!=="home"&&list.offsetParent!==null&&document.documentElement.dataset.lay==="lp";
+    document.documentElement.classList.toggle("ib-open",show); if(!show){ sideKey=""; return; }
+    var tabs=[].slice.call(document.querySelectorAll("#chtabs button[data-ch]")).filter(function(t){ return t.dataset.ch!=="main"; });
+    var n=dmList().filter(function(d){ return isNew("d:"+d.id,d.last); }).length, who=localStorage.getItem("chat_usr")||"you";
+    var key=[n,who,curCh,tabs.map(function(t){ return t.textContent; })].join(); if(key===sideKey) return; sideKey=key;
+    side.replaceChildren(el("h2","ib-title","Los Purebreds"));
+    function add(t,fn,on,c){ var b=el("button","ib-home"+(on?" on":"")); b.type="button"; b.innerHTML=ico(t); b.appendChild(el("span",null,t)); if(c) b.appendChild(el("em",null,String(c))); b.onclick=fn; side.appendChild(b); }
+    add("Chat Room",function(){ filter="home"; setChannel("main"); fill(list); });
+    add("Inbox",function(){ filter="All"; fill(list); },true,n);
+    add("PureTube only",function(){ filter="home"; setChannel(PT_ROOM); fill(list); });
+    side.appendChild(el("small",null,"Tabs"));
+    tabs.forEach(function(t){ add(t.textContent.trim()||t.title||t.dataset.ch,function(){ t.click(); }); });
+    var ft=el("div","ib-foot"), st=el("button",null,"Settings"); st.type="button"; st.onclick=function(){ var h=document.getElementById("hdr-set"); if(h) h.click(); };
+    ft.append(el("b",null,who),st); side.appendChild(ft);
+  },600);
   function openGroup(g){ dmWith="g:"+g.id; dmNm=g.n; setChannel("dm"); }
-  function newGroup(){
-    var o=el("div","ib-ov"), c=el("div","ib-md"), n=el("input"), list=el("div","ib-pick"), err=el("p");
-    n.placeholder="Group name"; n.maxLength=24;
-    var seen={};
-    lastRoster.forEach(function(p){ if(!p.c||cu(p.c)===uid||seen[p.c]) return; seen[p.c]=1; var l=el("label"), x=el("input"); x.type="checkbox"; x.value=p.c; l.append(x," "+p.n); list.appendChild(l); });
-    var ok=el("button",null,"Create group"), no=el("button",null,"Cancel");
+  function newGroup(){ groupDialog(null); }
+  function groupDialog(g){
+    var o=el("div","ib-ov"), c=el("div","ib-md"), n=el("input"), ic=el("select"), find=el("input"), list=el("div","ib-pick"), err=el("p");
+    var me=String(localStorage.getItem("chat_usr")||"").toLowerCase(), had={}, ids={};
+    if(g){ g.m.forEach(function(u){ if(cu(u)!==uid){ var nm=(g.mn&&g.mn[u])||"member"; had[nm.toLowerCase()]=u; } }); (g.p||[]).forEach(function(x){ had[x]=""; }); }
+    logs.forEach(function(m){ if(m&&m.u&&m.c) ids[m.u.toLowerCase()]=m.c; });
+    var online={}; lastRoster.forEach(function(r){ var k=String(r.n).toLowerCase(); online[k]=1; if(r.c) ids[k]=r.c; });
+    n.placeholder="Group name"; n.maxLength=24; n.value=g?g.n:"";
+    ["👥","🎬","🎮","🍕","⚽","🎵","📚","🔥","🎩"].forEach(function(e){ var op=el("option",null,e); op.value=e; ic.appendChild(op); }); ic.value=(g&&g.e)||"👥";
+    find.type="search"; find.placeholder="Search people";
+    var names=(window.__pbPeople?window.__pbPeople():[]).concat(Object.keys(had)).filter(function(x,i,a){ return x!==me&&a.indexOf(x)===i; });
+    names.sort(function(a,b){ return (online[b]||0)-(online[a]||0)||a.localeCompare(b); });
+    names.forEach(function(k){ var l=el("label"), x=el("input"); x.type="checkbox"; x.value=k; x.checked=k in had; l.append(x," "+k+(online[k]?" · online":" · offline")); list.appendChild(l); });
+    find.oninput=function(){ var v=find.value.trim().toLowerCase(); [].forEach.call(list.children,function(l){ l.style.display=l.firstChild.value.indexOf(v)<0?"none":""; }); };
+    var ok=el("button",null,g?"Save changes":"Create group"), no=el("button",null,"Cancel");
     no.onclick=function(){ o.remove(); };
     ok.onclick=function(){
-      var m=[].map.call(list.querySelectorAll("input:checked"),function(x){ return x.value; });
-      if(!n.value.trim()||!m.length){ err.textContent="Add a name and pick at least one person who is online."; return; }
-      var g={id:"g"+Math.random().toString(36).slice(2,12),n:n.value.trim(),m:[uid].concat(m),v:1};
-      putGroup(g); o.remove(); openGroup(g);
+      var m=[uid], p=[], mn={}; mn[uid]=me;
+      [].forEach.call(list.querySelectorAll("input:checked"),function(x){ var k=x.value, u=had[k]||ids[k]; if(u){ m.push(u); mn[u]=k; } else p.push(k); });
+      if(!n.value.trim()||m.length+p.length<2){ err.textContent="Add a name and pick at least one person."; return; }
+      if(m.length+p.length>20){ err.textContent="A group can have up to 20 people."; return; }
+      var c2={id:g?g.id:"g"+Math.random().toString(36).slice(2,12),n:n.value.trim(),e:ic.value,m:m,mn:mn,p:p,v:g?g.v+1:1};
+      if(isHost) resolvePending(c2);
+      putGroup(c2,g); o.remove(); openGroup(c2);
     };
-    c.append(el("h3",null,"New group chat"),n,list,err,ok,no); o.appendChild(c); document.body.appendChild(o);
+    c.append(el("h3",null,g?"Group settings":"New group chat"),n,ic,find,list,err,ok,no); o.appendChild(c); document.body.appendChild(o);
   }
   function openDm(id,name){ delete hidden[id]; store(); dmWith="d:"+id; dmNm=String(name||"").slice(0,12); setChannel("dm"); }
   function modal(title,build){
@@ -28503,18 +28569,18 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
 </script>
 <style id="m3-css">
 /* ===== Material 3 Expressive-style skin, blue + black (Los Purebreds layout) ===== */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--lp-s1:color-mix(in srgb,var(--lp-acc,#a8c7ff) 8%,#050508);--lp-s2:color-mix(in srgb,var(--lp-acc,#a8c7ff) 14%,#050508);--lp-s3:color-mix(in srgb,var(--lp-acc,#a8c7ff) 18%,#050508);--lp-s4:color-mix(in srgb,var(--lp-acc,#a8c7ff) 42%,#050508);--bg:#05070d !important;--side:var(--lp-s1) !important;--row:var(--lp-s2) !important;--input:var(--lp-s2) !important;--line:color-mix(in srgb,var(--lp-acc,#a8c7ff) 14%,#0a0a10) !important;--text:var(--lp-tc,#e4e9f7) !important;--muted:color-mix(in srgb,var(--lp-acc,#a8c7ff) 22%,#9a9aa2) !important;--accent:var(--lp-acc,#a8c7ff) !important;--me:var(--lp-acc,#a8c7ff) !important;--peer:var(--lp-s3) !important;--bar:var(--lp-s1) !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y){--lp-s1:color-mix(in srgb,var(--lp-acc,#d8b26a) 8%,#050508);--lp-s2:color-mix(in srgb,var(--lp-acc,#d8b26a) 14%,#050508);--lp-s3:color-mix(in srgb,var(--lp-acc,#d8b26a) 18%,#050508);--lp-s4:color-mix(in srgb,var(--lp-acc,#d8b26a) 42%,#050508);--bg:#05070d !important;--side:var(--lp-s1) !important;--row:var(--lp-s2) !important;--input:var(--lp-s2) !important;--line:color-mix(in srgb,var(--lp-acc,#d8b26a) 14%,#0a0a10) !important;--text:var(--lp-tc,#e4e9f7) !important;--muted:color-mix(in srgb,var(--lp-acc,#d8b26a) 22%,#9a9aa2) !important;--accent:var(--lp-acc,#d8b26a) !important;--me:var(--lp-acc,#d8b26a) !important;--peer:var(--lp-s3) !important;--bar:var(--lp-s1) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-deco{display:none}
 /* top bar: pill indicators */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #hdr{background:var(--lp-s1) !important;border:0 !important;padding-top:6px;padding-bottom:6px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button{border-radius:999px !important;border:0 !important;transition:background .2s,border-radius .3s cubic-bezier(.3,1.6,.5,1)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:hover{background:var(--lp-s3) !important;border-radius:18px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on{background:var(--lp-acc,#d8b26a) !important;color:var(--lp-on,#06285f) !important;border-radius:20px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button.on *{color:var(--lp-on,#06285f) !important}
 /* home */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-top{background:var(--lp-s3) !important;color:#e4e9f7 !important;border:0 !important;border-radius:0 0 36px 36px;font-weight:700}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-banner{background:var(--lp-acc,#d8b26a) !important;color:var(--lp-on,#06285f) !important;border-radius:999px;padding:12px 36px;font-weight:800;box-shadow:none;font-size:clamp(22px,4vw,38px);margin:8px 0 26px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home .hm-grid{max-width:780px;gap:14px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it{width:240px;flex-direction:row;gap:14px;padding:14px;text-align:left;font-size:17px;font-weight:700;background:var(--lp-s2);border-radius:44px;transition:border-radius .35s cubic-bezier(.3,1.6,.5,1),background .2s,transform .2s}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:hover,html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home:not(.editing) .hm-it:focus-visible{background:var(--lp-s4);border-radius:22px;transform:scale(1.03)}
@@ -28528,30 +28594,30 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row:hover{background:var(--lp-s2)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-row.active{background:var(--lp-s4)}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av{width:52px;height:52px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:var(--lp-acc,#a8c7ff);color:var(--lp-on,#06285f);border-radius:20px}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-av.sq{background:var(--lp-acc,#d8b26a);color:var(--lp-on,#06285f);border-radius:20px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-t b{font-size:17px}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-sec button{width:36px;height:36px;border-radius:14px;background:var(--lp-s4);font-size:22px}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:var(--lp-acc,#a8c7ff)}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inbox .ib-dot{background:var(--lp-acc,#d8b26a)}
 /* chat */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg:not(.sys) .bubble{background:var(--lp-s3) !important;color:#e4e9f7 !important;border:0 !important;border-radius:26px 26px 26px 8px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble:not([style*="--bub"]){background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border-radius:26px 26px 8px 26px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg.me:not(.sys) .bubble:not([style*="--bub"]){background:var(--lp-acc,#d8b26a) !important;color:var(--lp-on,#06285f) !important;border-radius:26px 26px 8px 26px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #box .msg .av{border-radius:16px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pollcard{background:var(--lp-s2) !important;border:0 !important;border-radius:28px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill{background:var(--lp-s2) !important;border:0 !important;border-radius:999px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:var(--lp-acc,#a8c7ff) !important;color:var(--lp-on,#06285f) !important;border:0 !important;border-radius:16px !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lp-acc,#a8c7ff) !important;box-shadow:none !important;border-radius:20px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) .pill #sendbtn{background:var(--lp-acc,#d8b26a) !important;color:var(--lp-on,#06285f) !important;border:0 !important;border-radius:16px !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]){background:var(--lp-acc,#d8b26a) !important;box-shadow:none !important;border-radius:20px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]),html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #chtabs button:is(.on,.active,[aria-selected="true"]) *{color:var(--lp-on,#06285f) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #inp{border:0 !important;background:transparent !important}
 html[data-lay="lp"] body:not(.sb-bottom) #sb .hdr-sb{font-size:19px !important;padding-left:8px !important;padding-right:8px !important;white-space:nowrap}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #main,html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y) #home{background:#05070d url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_x):not(#_y):not(.in-home) #main{background:linear-gradient(#05070dc7,#05070dc7),#05070d url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat !important}
 </style>
 <script id="wallmotion-js">
 (function(){
@@ -29054,19 +29120,19 @@ html body.in-polls #tray :is(#sp-btn,#emo-btn){display:none !important}
 <style id="v5-glass-css">
 /* v5 liquid glass on top of the Material 3 skin: frosted, fairly opaque navy glass with a lit rim; the pale-blue accents stay */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){
-  --side:color-mix(in srgb,var(--lp-s1) 74%,transparent) !important; --row:color-mix(in srgb,var(--lp-acc,#a8c7ff) 10%,transparent) !important; --input:color-mix(in srgb,var(--lp-acc,#a8c7ff) 8%,transparent) !important;
+  --side:color-mix(in srgb,var(--lp-s1) 74%,transparent) !important; --row:color-mix(in srgb,var(--lp-acc,#d8b26a) 10%,transparent) !important; --input:color-mix(in srgb,var(--lp-acc,#d8b26a) 8%,transparent) !important;
   --line:rgba(255,255,255,.12) !important; --peer:rgba(255,255,255,.10) !important; --bar:transparent !important;
   --lg-fill:linear-gradient(150deg,rgba(255,255,255,.17) 0%,rgba(255,255,255,.04) 46%,rgba(255,255,255,.09) 100%),color-mix(in srgb,var(--lp-s2) 66%,transparent);
-  --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#a8c7ff) 20%,transparent),inset 0 0 26px rgba(255,255,255,.045);
+  --lg-rim:inset 1px 1px 0 rgba(255,255,255,.34),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#d8b26a) 20%,transparent),inset 0 0 26px rgba(255,255,255,.045);
   --lg-drop:0 0 0 0 transparent;
   --lg-blur:blur(22px) saturate(1.55);
   --lg-pale:linear-gradient(150deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,0) 46%),linear-gradient(160deg,color-mix(in srgb,var(--lp-acc,#b8d3ff) 96%,transparent),color-mix(in srgb,var(--lp-acc,#b8d3ff) 82%,#000));
 }
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(.in-home) #main{background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.28),rgba(5,8,16,.28)),#05070d url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat !important}
 
 /* sidebar + header: floating frosted panels */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) :is(#sb,#hdr){background:var(--lg-fill) !important;box-shadow:var(--lg-rim),var(--lg-drop);-webkit-backdrop-filter:var(--lg-blur);backdrop-filter:var(--lg-blur)}
@@ -29102,17 +29168,17 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tray#tray :is(#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:rgba(255,255,255,.14) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #box{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 /* softer glass: faint outlines, no box around the tabs, rounded chat sidebar */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){--lg-rim:inset 1px 1px 0 rgba(255,255,255,.07),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#a8c7ff) 4%,transparent),inset 0 0 26px rgba(255,255,255,.03);--line:rgba(255,255,255,.05) !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){--lg-rim:inset 1px 1px 0 rgba(255,255,255,.07),inset -1px -1px 0 color-mix(in srgb,var(--lp-acc,#d8b26a) 4%,transparent),inset 0 0 26px rgba(255,255,255,.03);--line:rgba(255,255,255,.05) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) :is(#sb,#hdr,#replybar,#plusmenu,#emo-panel,#gif-panel,#emo-sug,.stg-card,#amod .acard,#pm .pc,#gate .card,.pollcard),html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #box .msg:not(.sys) .bubble,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #tray#tray :is(.pill,#cam-btn,#sendbtn),html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #home .hm-it,html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #inbox .ib-search input{border-color:rgba(255,255,255,.04) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #chtabs#chtabs{background:transparent !important;border:0 !important;box-shadow:none !important;outline:0 !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) #sb#sb{border-radius:28px !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(.in-home) #hdr#hdr::after{content:none}
 /* one wallpaper behind the whole screen: sidebar, top bar, chat and message bar all sit on top of it */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat fixed !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat fixed !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat fixed !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat fixed !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat fixed !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat fixed !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat fixed !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g){background:radial-gradient(70% 55% at 86% 0%,rgba(130,172,224,.30),transparent 62%),radial-gradient(60% 50% at 0% 100%,rgba(48,108,170,.34),transparent 66%),linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),#05070d url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat fixed !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#main,#home,#hdrwrap,#box,#tray,#games){background:transparent !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h){--lg-fill:linear-gradient(150deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.02) 46%,rgba(255,255,255,.05) 100%),color-mix(in srgb,var(--lp-s2) calc(var(--gl-main,.54)*100%),transparent);--side:color-mix(in srgb,var(--lp-s1) 97%,transparent) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) :is(#sb,#hdr,#tray .pill,#cam-btn){-webkit-backdrop-filter:blur(14px) saturate(1.5);backdrop-filter:blur(14px) saturate(1.5)}
@@ -29130,7 +29196,7 @@ html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(
 html body #ctview#ctview.has-wp[data-tone=light]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:#fff !important;background:color-mix(in srgb,var(--lp-acc,#1d4fbf) 65%,#000) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-title,.ct-who,.ct-subs button,#ct-set){color:#fff !important;background:rgba(12,18,34,.72) !important;border-color:rgba(255,255,255,.18) !important;text-shadow:none !important;opacity:1 !important}
 html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) .ct-who{padding:5px 11px;border-radius:999px}
-html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:var(--lp-on,#06285f) !important;background:var(--lp-acc,#a8c7ff) !important;text-shadow:none !important;opacity:1 !important}
+html body #ctview#ctview.has-wp[data-tone=dark]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) :is(.ct-subs button.on,#ct-edit){color:var(--lp-on,#06285f) !important;background:var(--lp-acc,#d8b26a) !important;text-shadow:none !important;opacity:1 !important}
 /* spoilers keep the Los Purebreds bubble: only what's inside is blurred */
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg .spbox>.bubble{filter:none !important;color:transparent !important;-webkit-text-fill-color:transparent !important;text-shadow:0 0 11px rgba(228,233,247,.9) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j) #box .msg.me .spbox>.bubble{text-shadow:0 0 11px rgba(6,40,95,.9) !important}
@@ -29229,7 +29295,7 @@ html #tray-hwrap #tray-handle{all:unset;box-sizing:border-box;position:absolute;
 #tray-handle svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:rotate .45s var(--v6-spring)}
 #tray-handle .th-l{max-width:0;opacity:0;overflow:hidden;transition:max-width .4s var(--v6-ez),opacity .25s}
 html #tray-hwrap:hover #tray-handle,html #tray-hwrap #tray-handle:focus-visible{opacity:1;background:rgba(30,44,78,.78)}
-html #tray-hwrap #tray-handle:focus-visible{outline:2px solid var(--lp-acc,#a8c7ff);outline-offset:2px}
+html #tray-hwrap #tray-handle:focus-visible{outline:2px solid var(--lp-acc,#d8b26a);outline-offset:2px}
 html #tray-hwrap #tray-handle:hover{scale:1.06}
 html #tray-hwrap #tray-handle:active{scale:.94}
 /* bar hidden: the handle becomes a visible "Message bar" pill near the bottom edge */
@@ -29935,20 +30001,20 @@ html:not(.watch) body:not([data-theme="simple"]):not([data-theme="terminal"]):no
 </script>
 <style id="lp-theme-css">
 /* Settings > wallpaper colour / image and accent / text / bubble colour now show in the Los Purebreds layout (it used to force fixed blue colours) */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
 html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
 html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
 html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color :is(#main,#home){background:linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:color,normal,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color:not(.in-home) #main{background:linear-gradient(rgba(5,7,13,.45),rgba(5,7,13,.45)),linear-gradient(var(--lp-wc),var(--lp-wc)),url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat,#05070d !important;background-blend-mode:normal,color,normal,normal !important}
 html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img :is(#main,#home){background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat,#05070d !important;background-blend-mode:normal !important}
 </style>
 <style id="ptmusic-apple-css">
@@ -30097,7 +30163,7 @@ html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):n
 :root{--tb7-ez:cubic-bezier(.22,1,.36,1)}
 html:not([data-lay="lp"]) :is(#tb7-mid,#tb7-back,.tb7-b){display:none !important}
 
-html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{--tb7-hi:var(--lp-acc,#a8c7ff);--tb7-ink:var(--lp-on,#0a1430);--tb7-h:56px;
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not([data-hp="left"]):not([data-hp="right"]) #hdr{--tb7-hi:var(--lp-acc,#d8b26a);--tb7-ink:var(--lp-on,#0a1430);--tb7-h:56px;
   display:grid !important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto;align-items:center;gap:0 !important;
   padding:14px 24px 12px !important;margin:0 !important;border-radius:0 !important;background:transparent !important;border:0 !important;box-shadow:none !important;outline:0 !important;
   -webkit-backdrop-filter:none !important;backdrop-filter:none !important;max-width:none}
@@ -30402,11 +30468,11 @@ html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #box .msg:not(.sys) .bubble[data-img]{background:var(--bub-img) center/cover no-repeat !important;color:#fff !important;border:0 !important;box-shadow:0 6px 16px rgba(0,0,0,.26) !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h) #box .msg:not(.sys) .bubble[style*="--bub"] a{color:inherit}
 /* page background behind the sidebar and top bar follows the wallpaper colour / image like the main area does, instead of the fixed blue shapes */
-html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
-html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
-html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
-html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
-html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3.svg?v=3") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion.svg?v=4") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-slow[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_slow.svg?v=4") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-fast[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_fast.svg?v=4") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.wm-turbo[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3_motion_turbo.svg?v=4") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
+html.nowallmotion[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-color{background:linear-gradient(rgba(5,8,16,.22),rgba(5,8,16,.22)),linear-gradient(var(--lp-wc),var(--lp-wc)),#05070d url("assets/wallpapers/lp_m3.svg?v=4") center/cover no-repeat fixed !important;background-blend-mode:normal,color,normal !important}
 html[data-lay="lp"] body[data-theme="imessage"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h).lp-wall-img{background:linear-gradient(rgba(0,0,0,var(--lp-dim,.3)),rgba(0,0,0,var(--lp-dim,.3))),var(--lp-wi) center/cover no-repeat fixed,#05070d !important}
 </style>
 <style id="lp-accent-settings-css">
@@ -30909,7 +30975,13 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
   function lum(h){ var r = parseInt(h.slice(1,3),16), g = parseInt(h.slice(3,5),16), b = parseInt(h.slice(5,7),16); return (0.2126*r + 0.7152*g + 0.0722*b) / 255; }
   function savedAcc(){ var v = ls("pb_accent"); return HEX.test(v) ? v : null; }
   function applyAcc(){
-    var a = savedAcc(); if(!a || !D.body) return;
+    if(!D.body) return;
+    var a = savedAcc(), lay = "lp"; try{ lay = pbLayout(); }catch(e){}
+    if(!a){
+      if(lay !== "lp"){ if(H.dataset.goldAcc){ delete H.dataset.goldAcc; ["--accent","--bar","--me","--lp-acc","--on-accent","--bar-text","--lp-on"].forEach(function(v){ D.body.style.removeProperty(v); H.style.removeProperty(v); }); } return; }
+      a = "#d8b26a"; H.dataset.goldAcc = "1";
+      if(H.style.getPropertyValue("--lp-acc") === a && D.body.style.getPropertyValue("--lp-acc") === a) return;
+    }
     var on = lum(a) > 0.6 ? "#000" : "#fff", bs = D.body.style, rs = H.style;
     ["--accent","--bar","--me","--lp-acc"].forEach(function(v){ bs.setProperty(v, a); rs.setProperty(v, a); });
     ["--on-accent","--bar-text","--lp-on"].forEach(function(v){ bs.setProperty(v, on); rs.setProperty(v, on); });
@@ -30921,6 +30993,7 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
     }catch(e){}
   })();
   if(D.body) applyAcc(); else D.addEventListener("DOMContentLoaded", applyAcc);
+  setInterval(applyAcc, 1000);
 
   /* ---------- icons ---------- */
   function svg(p, w){ return '<svg viewBox="0 0 24 24" width="' + (w||18) + '" height="' + (w||18) + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; }
@@ -30944,6 +31017,7 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
 
   /* ---------- data ---------- */
   var THEMES = [
+    {id:"gold",     n:"Gold",     c:"#2a2008", a:"#d8b26a", t:"linear-gradient(135deg,#4a390f,#140f04)"},
     {id:"ember",    n:"Ember",    c:"#4a1319", a:"#c94f4f", t:"linear-gradient(135deg,#4d121a,#1a070a)"},
     {id:"midnight", n:"Midnight", c:"#142a66", a:"#5b5bde", t:"linear-gradient(135deg,#17316f,#081030)"},
     {id:"forest",   n:"Forest",   c:"#14502e", a:"#62c46e", t:"linear-gradient(135deg,#27623f,#08190f)"},
@@ -31065,6 +31139,8 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
       panel.innerHTML =
         '<h3 class="pt">Themes</h3>' +
         '<div class="sv-themes" id="sv-themes" role="radiogroup" aria-label="Themes">' + THEMES.map(function(t){ return '<button type="button" class="sv-theme" data-id="' + t.id + '" role="radio" aria-checked="false"><i style="background:' + t.t + '"></i>' + t.n + '</button>'; }).join("") + '</div>' +
+        '<label class="sv-fnt">Custom theme color<input type="color" id="sv-ctheme" style="width:56px;height:36px;border:0;background:none;cursor:pointer"></label>' +
+        '<label class="sv-fnt">Custom accent color<input type="color" id="sv-cacc" style="width:56px;height:36px;border:0;background:none;cursor:pointer"></label>' +
         '<div class="sv-ctl"><div class="hd">Glass opacity<span id="sv-glass-v"></span></div><input type="range" class="sv-range" id="sv-glass" min="0" max="100" step="1" aria-label="Glass opacity"></div>' +
         '<div class="sv-ctl"><div class="hd">Image dimming<span id="sv-dim-v"></span></div><input type="range" class="sv-range" id="sv-dim" min="0" max="80" step="1" aria-label="Image dimming"></div>' +
         '<div class="sv-acc"><div class="hd">Accent</div><div class="sv-sws" id="sv-sws" role="radiogroup" aria-label="Accent color">' + ACCS.map(function(a){ return '<button type="button" class="sv-sw" data-a="' + a + '" style="background:' + a + '" role="radio" aria-checked="false" aria-label="' + ACCN[a] + '"></button>'; }).join("") + '</div></div>' +
@@ -31159,6 +31235,8 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
         var d = dr(), t = currentTheme();
         [].forEach.call(panel.querySelectorAll(".sv-theme"), function(b){ var on = !!t && t.id === b.dataset.id; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
         var a = (pend.acc || "").toLowerCase();
+        panel.querySelector("#sv-cacc").value = a || "#d8b26a";
+        var wc = q("#wcol"); if(wc) panel.querySelector("#sv-ctheme").value = wc.value;
         [].forEach.call(panel.querySelectorAll(".sv-sw"), function(b){ var on = b.dataset.a === a; b.classList.toggle("on", on); b.setAttribute("aria-checked", on ? "true" : "false"); });
         setRange(gl, pend.glass, $r("#sv-glass-v"), "%");
         setRange(dm, d ? (+d.wallDim || 0) : 30, $r("#sv-dim-v"), "%");
@@ -31176,6 +31254,8 @@ html.pb-compact #box .msg .bwrap{padding-top:0 !important}
         if(th){ var t = THEMES.filter(function(x){ return x.id === th.dataset.id; })[0], w = q("#wcol"); if(t && w){ w.value = t.c; fire(w, "input"); fire(w, "change"); pend.acc = t.a; paint(); } }
         else if(sw){ pend.acc = sw.dataset.a; paint(); }
       });
+      panel.querySelector("#sv-cacc").addEventListener("input", function(){ pend.acc = this.value; paint(); });
+      panel.querySelector("#sv-ctheme").addEventListener("input", function(){ var w = q("#wcol"); if(w){ w.value = this.value; fire(w, "input"); fire(w, "change"); paint(); } });
       gl.addEventListener("input", function(){ pend.glass = +gl.value; paint(); });
       dm.addEventListener("input", function(){ var w = q("#wdim"); if(w){ w.value = dm.value; fire(w, "input"); fire(w, "change"); } schedulePaint(); });
       fs.addEventListener("change", function(){ var f = q("#font"); if(f){ f.value = fs.value; fire(f, "change"); } schedulePaint(); });
@@ -31341,10 +31421,10 @@ html.cb.pb-hid *,html.cb.pb-hid *::before,html.cb.pb-hid *::after{animation-play
 /* ===== Los Purebreds 3.0 new look (v4): liquid-glass top bar, round icon tabs, glass title pill, round Home icons =====
    Los Purebreds layout only. html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) below stands for a long selector prefix (html[data-lay="lp"] body + 14 throw-away :not(#_x) ids) that
    beats the older rules above, exactly like the topbar block does. */
-html[data-lay="lp"]{--g4-fill:linear-gradient(140deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.06) 42%,rgba(255,255,255,.14) 100%),rgba(34,58,120,.30);
-  --g4-rim:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(160,200,255,.25),inset 0 0 22px rgba(255,255,255,.07);
-  --g4-drop:0 14px 36px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25);--g4-blur:blur(22px) saturate(1.7);--g4-ring:#a9ccff;--f4:'Google Sans','Google Sans Flex','Product Sans',Outfit,Inter,system-ui,sans-serif;--f4h:Itim,'Gochi Hand','Comic Neue','Comic Sans MS',cursive}
-@media(prefers-reduced-transparency:reduce){html[data-lay="lp"]{--g4-fill:#1b2c56;--g4-blur:none}}
+html[data-lay="lp"]{--g4-fill:linear-gradient(140deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.06) 42%,rgba(255,255,255,.14) 100%),rgba(70,52,14,.35);
+  --g4-rim:inset 1px 1px 0 rgba(255,255,255,.55),inset -1px -1px 0 rgba(255,214,120,.25),inset 0 0 22px rgba(255,255,255,.07);
+  --g4-drop:0 14px 36px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.25);--g4-blur:blur(22px) saturate(1.7);--g4-ring:#f0c95c;--f4:'Google Sans','Google Sans Flex','Product Sans',Outfit,Inter,system-ui,sans-serif;--f4h:Itim,'Gochi Hand','Comic Neue','Comic Sans MS',cursive}
+@media(prefers-reduced-transparency:reduce){html[data-lay="lp"]{--g4-fill:#221a0a;--g4-blur:none}}
 /* ---- top bar: [Users Online] | round icons ... search + more ---- */
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #hdr{background:var(--g4-fill) !important;border:1px solid rgba(255,255,255,.24) !important;box-shadow:var(--g4-rim),var(--g4-drop) !important;-webkit-backdrop-filter:var(--g4-blur) !important;backdrop-filter:var(--g4-blur) !important;padding:7px 14px 7px 10px !important;gap:12px !important}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-row > #online{height:42px;padding:0 4px 0 0 !important;gap:0}
@@ -31688,7 +31768,7 @@ if(D.body)boot();else D.addEventListener("DOMContentLoaded",boot);
 </html>
 
 <style id="gold-lp-css">
-html[data-lay="lp"]{--lp-s1:#0c0a08!important;--lp-s2:#231d13!important;--lp-s3:#2c2418!important;--lp-s4:#3a2f1d!important;--g4-fill:linear-gradient(140deg,rgba(255,240,200,.14),rgba(255,240,200,.03)),rgba(60,45,20,.35)!important}
+html[data-lay="lp"]{--g4-fill:linear-gradient(140deg,rgba(255,240,200,.14),rgba(255,240,200,.03)),rgba(60,45,20,.35)!important}
 .ib-filter{display:flex;justify-content:center;gap:8px;padding:6px}
 .ib-filter button{border:1px solid transparent;border-radius:99px;padding:6px 14px;background:none;color:inherit;cursor:pointer}
 .ib-filter button.on{background:#d8b26a33;border-color:#d8b26a88}
@@ -31696,14 +31776,13 @@ html[data-lay="lp"]{--lp-s1:#0c0a08!important;--lp-s2:#231d13!important;--lp-s3:
 </style>
 
 <style id="gold-layout-css">
-#gnav{display:none}
-@media(min-width:1000px){
-html[data-lay="lp"] body{padding-left:246px;box-sizing:border-box}
-html[data-lay="lp"] #gnav{display:flex;position:fixed;left:12px;top:72px;bottom:12px;width:222px;box-sizing:border-box;flex-direction:column;gap:4px;padding:14px 10px;border-radius:22px;background:linear-gradient(160deg,#322a1d,#1b160f);border:1px solid #d8b26a44;color:#e9dcbc;z-index:5;overflow:auto}}
-#gnav h2{font:700 20px Fraunces,Georgia,serif;margin:0 8px 10px}
-#gnav button{border:1px solid transparent;background:none;color:inherit;text-align:left;padding:9px 12px;border-radius:12px;cursor:pointer}
-#gnav button:hover,#gnav button.on{background:#d8b26a26;border-color:#d8b26a55}
-#gnav footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #d8b26a33;padding-top:8px}
+#inbox:has(.ib-title) .ib-search{display:none}
+#inbox .ib-title{font:700 22px Fraunces,Georgia,serif;color:#f5e6c4;margin:4px 20px 14px}
+#inbox .ib-home{display:flex;justify-content:space-between;width:calc(100% - 20px);margin:0 10px 4px;padding:11px 14px;border:1px solid transparent;border-radius:12px;background:none;color:#f5e6c4;text-align:left;cursor:pointer}
+#inbox .ib-home.on,#inbox .ib-home:hover{background:#d8b26a26;border-color:#d8b26a55}
+#inbox .ib-home em{font-style:normal;background:#d8b26a;color:#14100a;border-radius:99px;padding:0 8px}
+#inbox .ib-foot{display:flex;justify-content:space-between;margin:24px 20px 0;padding-top:12px;border-top:1px solid #d8b26a33;color:#f5e6c4}
+#inbox .ib-foot button{background:none;border:0;color:#d8b26a;cursor:pointer}
 html[data-lay="lp"] #inbox .ib-row.active{background:#d8b26a1f;border-left-color:#d8b26a}
 html[data-lay="lp"] #inbox .ib-av{width:48px;height:48px;font-size:20px}
 /* settings */
@@ -31717,19 +31796,25 @@ html[data-lay="lp"] #stg.sx .stg-card>h3{font:700 18px Fraunces,Georgia,serif;te
 #stg .v3seg[data-k=lay] button[data-v=canvas]::before{background:linear-gradient(90deg,#2d3b45 20%,#fff 20%)}
 #stg .v3sw{width:40px;height:40px;border-radius:50%}
 </style>
-<script id="gold-nav-js">
-(function(){
-  var n=document.createElement("nav"),last="";n.id="gnav";document.body.appendChild(n);
-  function btn(t,fn,on){var b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=fn;if(on)b.className="on";return b}
-  function draw(){
-    var tabs=[].slice.call(document.querySelectorAll("#chtabs button[data-ch]")),name=localStorage.getItem("chat_usr")||"you";
-    var key=name+tabs.map(function(t){return t.textContent+t.className}).join();
-    if(key===last)return;last=key;
-    var h=document.createElement("h2");h.textContent="Los Purebreds";n.replaceChildren(h);
-    tabs.forEach(function(t){n.appendChild(btn(t.textContent.trim()||t.title||t.dataset.ch,function(){t.click()},t.classList.contains("on")))});
-    var f=document.createElement("footer"),who=document.createElement("b");who.textContent=name;
-    f.append(who,btn("Settings",function(){var s=document.getElementById("hdr-set");if(s)s.click()}));n.appendChild(f);
-  }
-  draw();setInterval(draw,1000);
-})();
-</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&display=swap">
+<style id="concept-css">
+#inbox .ib-home,#gnav .ib-home{justify-content:flex-start;align-items:center;gap:10px}
+#inbox .ib-home em,#gnav .ib-home em{margin-left:auto}
+#inbox .ib-inbox{font:700 22px Fraunces,Georgia,serif;text-align:center;color:#f5e6c4;margin:6px}
+#gnav{display:none}
+@media(min-width:1100px){
+html.ib-open body{padding-left:246px;box-sizing:border-box}
+html.ib-open #gnav{display:flex;flex-direction:column;position:fixed;left:12px;top:72px;bottom:12px;width:222px;box-sizing:border-box;padding:14px 0 10px;overflow:auto;border-radius:22px;border:1px solid #d8b26a44;background:linear-gradient(160deg,#322a1d,#1b160f);color:#f5e6c4;z-index:5}
+html.ib-open #inbox .ib-back{display:none}}
+#gnav .ib-title{font:700 20px Fraunces,Georgia,serif;margin:0 20px 12px}
+#gnav small{margin:12px 22px 4px;opacity:.6}
+#gnav .ib-home{display:flex;flex:none;margin:0 10px 3px;padding:10px 14px;border:1px solid transparent;border-radius:12px;background:none;color:inherit;cursor:pointer}
+#gnav .ib-home.on{background:#d8b26a26;border-color:#d8b26a55}
+#gnav em{font-style:normal;background:#d8b26a;color:#14100a;border-radius:99px;padding:0 8px}
+#gnav .ib-foot{display:flex;justify-content:space-between;margin:auto 20px 0;padding-top:10px}
+#gnav .ib-foot button{background:none;border:0;color:#d8b26a;cursor:pointer}
+#inbox .ib-tag{font-size:10px;margin-left:6px;padding:1px 6px;border-radius:99px;border:1px solid #d8b26a88;color:#d8b26a}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not(#_o):not(#_p) #chtabs button[data-ch]{width:auto!important;padding:0 14px!important;background-image:none!important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not(#_o):not(#_p) #chtabs button[data-ch] .tl{display:inline!important;position:static!important;opacity:1!important;visibility:visible!important;width:auto!important;font-size:13px!important}
+html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not(#_o):not(#_p) #chtabs button[data-ch]>:not(.tl),html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not(#_o):not(#_p) #chtabs button[data-ch]::before{display:none!important}
+</style>
