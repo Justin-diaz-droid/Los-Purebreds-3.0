@@ -16,8 +16,8 @@ function patch(name, from, to) {
 }
 
 /* 1. Name */
-patch("title", "<title>GUST Browser</title>", "<title>Purest</title>");
-patch("error title", "<title>Error - Gust Browser</title>", "<title>Error - Purest</title>");
+patch("title", "<title>GUST Browser</title>", "<title>ProxyBred</title>");
+patch("error title", "<title>Error - Gust Browser</title>", "<title>Error - ProxyBred</title>");
 
 /* 1b. Default WISP relay. Upstream uses a third-party public server; Purest uses yours when one is set.
    Set it in purest/wisp-url.txt (one line, like wss://purest-wisp.onrender.com/wisp/) or with the PUREST_WISP env var. Empty = keep GUST's default. */
@@ -32,7 +32,7 @@ if (WISP) {
 /* 2. New-tab logo: G U S T -> P u r est, and the version badge */
 patch("logo letters",
   '<span class="gust-letter-G">G</span><span class="gust-letter-U">U</span><span class="gust-letter-S">S</span><span class="gust-letter-T">T</span>',
-  '<span class="gust-letter-G">P</span><span class="gust-letter-U">u</span><span class="gust-letter-S">r</span><span class="gust-letter-T">est</span>');
+  '<span class="gust-letter-G">Pro</span><span class="gust-letter-U">xy</span><span class="gust-letter-S">Bre</span><span class="gust-letter-T">d</span>');
 patch("version badge", ">v4.0</span>", ">based on GUST</span>");
 
 /* 3. Visible text in the settings/markup area (text between > and < only, so no code or ids change) */
@@ -41,10 +41,10 @@ const markupEnd = out.indexOf('<script type="text/plain" id="gust-libcurl-src">'
 if (markupEnd < bodyStart) throw new Error("could not find end of markup");
 let head = out.slice(0, bodyStart), body = out.slice(bodyStart, markupEnd), tail = out.slice(markupEnd);
 const KEEP = /Nautilus|nautilus-os|team behind GUST|based on GUST/;       // credits must keep the GUST name
-body = body.replace(/>([^<>]*\b(?:GUST\+?|Gust)\b[^<>]*)</g, (m, t) => KEEP.test(t) ? m : ">" + t.replace(/\bGUST(\+?)\b/g, "Purest$1").replace(/\bGust\b/g, "Purest") + "<");
+body = body.replace(/>([^<>]*\b(?:GUST\+?|Gust)\b[^<>]*)</g, (m, t) => KEEP.test(t) ? m : ">" + t.replace(/\bGUST(\+?)\b/g, "ProxyBred$1").replace(/\bGust\b/g, "ProxyBred") + "<");
 out = head + body + tail;
 
-patch("tour", "title: 'Welcome to GUST',\n                    body: 'A fast, private browser by Nautilus Labs.", "title: 'Welcome to Purest',\n                    body: 'A fast, private browser built on GUST by Nautilus Labs.");
+patch("tour", "title: 'Welcome to GUST',\n                    body: 'A fast, private browser by Nautilus Labs.", "title: 'Welcome to ProxyBred',\n                    body: 'A fast, private browser built on GUST by Nautilus Labs.");
 
 /* 4. Turn off GUST's self-updater. It would download upstream GUST and replace Purest with it. */
 patch("updater off", "async function checkForGustUpdates(manual = false) {", "async function checkForGustUpdates(manual = false) { return; /* Purest: updates come from the site, not from upstream GUST */");
@@ -66,7 +66,7 @@ out = out.slice(0, hi) +
 </style>
 ` + out.slice(hi);
 patch("credit line", "The team behind GUST",
-  'The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.');
+  'The team behind GUST, which ProxyBred is built on. ProxyBred is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.');
 
 /* 6a. GUST's security policy only allows inline and blob: code. Scramjet's scripts, service worker and frames come from this site. */
 const csp = out.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)[0];
@@ -169,7 +169,7 @@ html:not([data-skin]) .omnibox{background:var(--bg1);border:1px solid var(--bd);
 html:not([data-skin]) .omnibox:focus-within{border-color:var(--ac)}
 html:not([data-skin]) .nt-brand .gust-icon-anim,html:not([data-skin]) .nt-brand .gust-badge-anim{display:none}
 html:not([data-skin]) .nt-brand{font-weight:800;color:var(--tx)}
-html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/mascot_logo.png) center/contain no-repeat}
+html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/purest_logo.png?v=20261221) center/contain no-repeat}
 html:not([data-skin]) .nt-brand [class^="gust-letter"]{color:#f4f7ff;background:none;-webkit-text-fill-color:#f4f7ff;letter-spacing:0}
 html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid var(--bd);border-radius:14px}
 </style>\n`;

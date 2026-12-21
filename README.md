@@ -39,16 +39,16 @@ A JavaScript port of [liquid-rust](https://github.com/al1h3n/liquid-rust) (MIT /
 - **Only the Los Purebreds layout** (`data-lay="lp"`) gets liquid glass; Discord, Google Docs (`docs`), Canvas and iOS are untouched, and the engine removes itself if the layout changes.
 - Chat bubbles stay light CSS blur on purpose (hundreds of them); everything else that was glass uses the engine.
 
-## Purest (its own tab)
+## ProxyBred (its own tab)
 
 A proxy browser built on [GUST](https://github.com/nautilus-os/GUST) by Nautilus Labs (AGPL-3.0). It has its own top bar tab and sidebar row (`<script id="purest-tab-js">`, key `purest`), which shows `/purest/` in an iframe the first time the tab is opened. The tab icon is `public/assets/icons/purest.png` (a placeholder: replace the file). The first card in Games & Media -> Proxy also opens the tab. Pages are fetched in the browser with libcurl.js (WebAssembly) through a WISP relay, rewritten, and run in a sandboxed iframe, so their JavaScript, modules, fetch and timers run normally.
 
-- **Files:** `purest/gust-upstream.html` (untouched GUST), `tools/build-purest.mjs` (every change Purest makes, each must match exactly once), `public/purest/index.html` (generated, don't edit), `public/purest/source.zip` (AGPL source offer, generated), `purest/wisp-server/` (a relay you can deploy), `purest/wisp-url.txt`.
+- **Files:** `purest/gust-upstream.html` (untouched GUST), `tools/build-purest.mjs` (every change ProxyBred makes, each must match exactly once), `public/purest/index.html` (generated, don't edit), `public/purest/source.zip` (AGPL source offer, generated), `purest/wisp-server/` (a relay you can deploy), `purest/wisp-url.txt`.
 - **Rebuild:** `node tools/build-purest.mjs` (then `node tools/build.mjs` for the main page). To take a newer GUST, replace `purest/gust-upstream.html` and rebuild.
-- **Relay:** pages only load if the WISP relay is up. With `purest/wisp-url.txt` empty Purest uses GUST's public relay list, which comes and goes. Deploy `purest/wisp-server/` (see its README), put its `wss://.../wisp/` address in `purest/wisp-url.txt`, and rebuild.
+- **Relay:** pages only load if the WISP relay is up. With `purest/wisp-url.txt` empty ProxyBred uses GUST's public relay list, which comes and goes. Deploy `purest/wisp-server/` (see its README), put its `wss://.../wisp/` address in `purest/wisp-url.txt`, and rebuild.
 - **Engines:** Scramjet loads pages first (service worker `public/purest/sw.js`, glue `purest/purest-sj.js`, generated files in `public/purest/sj/`). GUST takes over if Scramjet can't start, a page times out or answers 403/429/5xx, or you press "Use GUST instead". Form POSTs that GUST itself sends still use GUST. Run `npm install` before rebuilding. Needs https (or localhost). GUST's find, inspector, extensions, ad blocking and media viewers don't act on Scramjet pages.
-- **Self-update is off** (upstream's updater would replace Purest with GUST). The built-in card is `PUREST` in `<script id="proxy-js">`; it isn't in the shared list, so it can't be deleted.
-- **License:** Purest is AGPL-3.0 because GUST is. Keep `/purest/source.zip` published and keep the credits in Purest's Settings -> About.
+- **Self-update is off** (upstream's updater would replace ProxyBred with GUST). The built-in card is `PUREST` in `<script id="proxy-js">`; it isn't in the shared list, so it can't be deleted.
+- **License:** ProxyBred is AGPL-3.0 because GUST is. Keep `/purest/source.zip` published and keep the credits in ProxyBred's Settings -> About.
 - Known GUST limits apply: native WebSockets, WebRTC and service workers inside proxied pages, and some very heavy sites.
 
 ## Layouts

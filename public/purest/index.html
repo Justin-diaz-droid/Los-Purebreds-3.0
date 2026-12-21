@@ -24,7 +24,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="description" content="GUST: A service worker -less web proxy" />
-    <title>Purest</title>
+    <title>ProxyBred</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%239de5ff' d='M288 32c0 17.7 14.3 32 32 32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H352c53 0 96-43 96-96s-43-96-96-96H320c-17.7 0-32 14.3-32 32zm64 352c0 17.7 14.3 32 32 32h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H384c-17.7 0-32 14.3-32 32zM128 512h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H160c17.7 0 32 14.3 32 32s-14.3 32-32 32H128c-17.7 0-32 14.3-32 32s14.3 32 32 32z'/%3E%3C/svg%3E" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; connect-src 'self' ws: wss: blob: data: https: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' blob: data: https://www.google.com https://*.gstatic.com; media-src 'self' blob: data: https: http:; frame-src 'self' blob: data: about:; child-src 'self' blob: data: about:; worker-src 'self' blob: data:; object-src blob: data:; manifest-src 'none';" />
     <!-- Shell UI icons, fonts, and helper assets load directly through the browser for instant startup & zero WISP/base64 overhead (with automatic WISP fallback if blocked; proxied page iframes remain strictly locked to GUST_STRICT_FRAME_CSP) -->
@@ -7800,7 +7800,7 @@ html:not([data-skin]) .omnibox{background:var(--bg1);border:1px solid var(--bd);
 html:not([data-skin]) .omnibox:focus-within{border-color:var(--ac)}
 html:not([data-skin]) .nt-brand .gust-icon-anim,html:not([data-skin]) .nt-brand .gust-badge-anim{display:none}
 html:not([data-skin]) .nt-brand{font-weight:800;color:var(--tx)}
-html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/mascot_logo.png) center/contain no-repeat}
+html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/purest_logo.png?v=20261221) center/contain no-repeat}
 html:not([data-skin]) .nt-brand [class^="gust-letter"]{color:#f4f7ff;background:none;-webkit-text-fill-color:#f4f7ff;letter-spacing:0}
 html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid var(--bd);border-radius:14px}
 </style>
@@ -7958,7 +7958,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                 </div>
                 <div class="gust-noscript-title">Woah there!</div>
                 <div class="gust-noscript-body">
-                    Purest needs JavaScript to run. It looks like JavaScript is currently
+                    ProxyBred needs JavaScript to run. It looks like JavaScript is currently
                     disabled, possibly because this file is being opened as a
                     <code style="background:#252b33;padding:1px 5px;border-radius:4px;font-size:12px;">file://</code>
                     or
@@ -8177,7 +8177,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                     <div class="gl-head">
                         <div class="gl-title-row">
                             <i class="fas fa-tower-broadcast" style="color:var(--ac);"></i>
-                            <span>Purest Link</span>
+                            <span>ProxyBred Link</span>
                             <span class="gl-status-pill" id="glStatusPill">Connecting…</span>
                         </div>
                         <button class="gl-icon-btn" id="glPanelClose" title="Close"><i class="fas fa-xmark"></i></button>
@@ -8190,7 +8190,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                     </div>
 
                     <div class="gl-tabs">
-                        <button class="gl-tab active" data-tab="drop"><i class="fas fa-paper-plane"></i>Purest Drop</button>
+                        <button class="gl-tab active" data-tab="drop"><i class="fas fa-paper-plane"></i>ProxyBred Drop</button>
                         <button class="gl-tab" data-tab="party"><i class="fas fa-users"></i>Watch Party</button>
                     </div>
 
@@ -8202,7 +8202,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                 <span id="glLobbyLabel">Scanning…</span>
                             </div>
                             <div class="gl-peers" id="glNearbyPeers"></div>
-                            <div class="gl-peer-empty" id="glNearbyEmpty">Looking for nearby Purest users…<br>Anyone on your Wi-Fi or relay appears here automatically.</div>
+                            <div class="gl-peer-empty" id="glNearbyEmpty">Looking for nearby ProxyBred users…<br>Anyone on your Wi-Fi or relay appears here automatically.</div>
                         </div>
 
                         <div class="gl-code-row">
@@ -8295,7 +8295,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                         <div class="nt-brand" style="position:relative;">
                             <i class="fas fa-wind gust-icon-anim" style="margin-right: -4px;"></i>
                             <span style="letter-spacing: 3px; display:inline-flex;">
-                                <span class="gust-letter-G">P</span><span class="gust-letter-U">u</span><span class="gust-letter-S">r</span><span class="gust-letter-T">est</span>
+                                <span class="gust-letter-G">Pro</span><span class="gust-letter-U">xy</span><span class="gust-letter-S">Bre</span><span class="gust-letter-T">d</span>
                             </span>
                             <span class="gust-badge-anim" style="
                                 font-size: 11px;
@@ -8369,7 +8369,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                     <div class="adblock-header">
                         <div class="adblock-title">
                             <i class="fas fa-shield-halved" style="color: var(--ac);"></i>
-                            <span>Purest Adblock</span>
+                            <span>ProxyBred Adblock</span>
                         </div>
                         <button id="adblockCloseBtn"
                             style="background:none; border:none; color:var(--tx2); cursor:pointer;">
@@ -8650,7 +8650,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                 <div class="gust-update-toast" id="gustUpdateToast" role="status" aria-live="polite">
                     <div class="gust-update-head">
                         <div class="gust-update-icon"><i class="fas fa-cloud-arrow-down"></i></div>
-                        <div class="gust-update-title">Purest Update Available</div>
+                        <div class="gust-update-title">ProxyBred Update Available</div>
                         <button class="gust-update-close" id="gustUpdateDismissBtn" title="Dismiss"><i class="fas fa-xmark"></i></button>
                     </div>
                     <div class="gust-update-meta" id="gustUpdateMeta"></div>
@@ -8757,7 +8757,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                         <i class="fas fa-book-open"></i> How to make your own WISP
                                                     </button>
                                                 </div>
-                                                <div class="settings-hint" style="margin-bottom:10px;">Paste your own self-hosted WISP link (even a plain domain or <code>https://</code> link — Purest automatically formats it to <code>wss://…/wisp/</code>). Save multiple links, test latency, and switch anytime.</div>
+                                                <div class="settings-hint" style="margin-bottom:10px;">Paste your own self-hosted WISP link (even a plain domain or <code>https://</code> link — ProxyBred automatically formats it to <code>wss://…/wisp/</code>). Save multiple links, test latency, and switch anytime.</div>
                                                 <div class="wisp-custom-add-row">
                                                     <input type="text" class="settings-input" id="customWispNameInput" placeholder="Label (e.g. My Cloudflare WISP)" style="flex:1; min-width:140px;">
                                                     <input type="text" class="settings-input" id="customWispUrlInput" placeholder="wisp.yourdomain.com/wisp/ or wss://..." style="flex:2; min-width:200px;">
@@ -8785,7 +8785,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                             <div class="settings-switch-row" style="margin-top:12px;">
                                                 <div>
                                                     <div class="settings-switch-label">Bare-only mode <span style="font-size:10px; font-weight:600; color:#facc15; margin-left:4px;">(strict — no wss://)</span></div>
-                                                    <div class="settings-hint">Locks Purest strictly to Bare v3, blocks all WISP / <code>wss://</code> connections, and auto-fails over across Bare servers on errors.</div>
+                                                    <div class="settings-hint">Locks ProxyBred strictly to Bare v3, blocks all WISP / <code>wss://</code> connections, and auto-fails over across Bare servers on errors.</div>
                                                 </div>
                                                 <div class="settings-switch" id="settingsBareOnlySwitch" role="switch" tabindex="0" aria-checked="false">
                                                     <div class="settings-switch-track"><div class="settings-switch-thumb"></div></div>
@@ -8815,7 +8815,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                             <i class="fas fa-book-open"></i> How to make your own Bare
                                                         </button>
                                                     </div>
-                                                    <div class="settings-hint" style="margin-bottom:10px;">Paste your own self-hosted Bare v3 link (even a plain domain like <code>bare.yourdomain.com</code> — Purest automatically formats it to <code>https://…/bare/</code>). Test health, save multiple links, and switch anytime.</div>
+                                                    <div class="settings-hint" style="margin-bottom:10px;">Paste your own self-hosted Bare v3 link (even a plain domain like <code>bare.yourdomain.com</code> — ProxyBred automatically formats it to <code>https://…/bare/</code>). Test health, save multiple links, and switch anytime.</div>
                                                     <div class="wisp-custom-add-row">
                                                         <input type="text" class="settings-input" id="customBareNameInput" placeholder="Label (e.g. My Cloudflare Bare)" style="flex:1; min-width:140px;">
                                                         <input type="text" class="settings-input" id="customBareUrlInput" placeholder="bare.yourdomain.com/bare/ or https://..." style="flex:2; min-width:200px;">
@@ -8835,7 +8835,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row" id="settingsPoolRoundRobinRow">
                                             <div>
                                                 <div class="settings-switch-label">Enable Smart Pool</div>
-                                                <div class="settings-hint">Automatically picks the fastest server across your pool (WISP &amp; Bare, or Bare-only when strict mode is on) by live transfer rate and self-learned rate limits — no blind round-robin. When a server hits a rate limit, Purest lowers its concurrency cap, backs off, and shifts to the next-fastest server.</div>
+                                                <div class="settings-hint">Automatically picks the fastest server across your pool (WISP &amp; Bare, or Bare-only when strict mode is on) by live transfer rate and self-learned rate limits — no blind round-robin. When a server hits a rate limit, ProxyBred lowers its concurrency cap, backs off, and shifts to the next-fastest server.</div>
                                             </div>
                                             <div class="settings-switch" id="settingsPoolModeSwitch">
                                                 <div class="settings-switch-track"><div class="settings-switch-thumb"></div></div>
@@ -9335,7 +9335,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row">
                                             <div>
                                                 <div class="settings-switch-label">Start in fullscreen</div>
-                                                <div class="settings-hint">Automatically enter fullscreen on your first click or keypress after opening Purest.</div>
+                                                <div class="settings-hint">Automatically enter fullscreen on your first click or keypress after opening ProxyBred.</div>
                                             </div>
                                             <div class="settings-switch" id="settingsAutoFullscreenSwitch">
                                                 <div class="settings-switch-track">
@@ -9352,7 +9352,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                 <div class="settings-card">
                                     <div class="settings-card-head"><i class="fas fa-mask"></i> Browser Skin</div>
                                     <div class="settings-card-body">
-                                        <div class="settings-hint" style="margin-bottom:14px;">Disguise Purest as another
+                                        <div class="settings-hint" style="margin-bottom:14px;">Disguise ProxyBred as another
                                             browser. Tabs, toolbar, menus and browser-specific extras are all
                                             re-dressed to match the real thing.</div>
                                         <div class="skin-tile-grid" id="skinTileGrid">
@@ -9362,7 +9362,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                     <div class="sp-bar"><span class="sp-dot"></span><span class="sp-dot"></span><span class="sp-omni"></span><span class="sp-dot"></span></div>
                                                     <div class="sp-body"></div>
                                                 </div>
-                                                <div class="skin-tile-name"><i class="fas fa-wind" style="color:#9de5ff;"></i><span>Purest</span><span class="skin-tile-check"><i class="fas fa-check"></i></span></div>
+                                                <div class="skin-tile-name"><i class="fas fa-wind" style="color:#9de5ff;"></i><span>ProxyBred</span><span class="skin-tile-check"><i class="fas fa-check"></i></span></div>
                                             </button>
                                             <button class="skin-tile" data-skinval="chrome">
                                                 <div class="skin-prev sk-chrome">
@@ -9410,7 +9410,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                     <div class="sp-bar"><span class="sp-dot"></span><span class="sp-dot"></span><span class="sp-omni"></span><span class="sp-dot"></span></div>
                                                     <div class="sp-body"></div>
                                                 </div>
-                                                <div class="skin-tile-name"><i class="fas fa-wand-magic-sparkles" style="color:#c9a2ff;"></i><span>Purest+</span><span class="skin-tile-check"><i class="fas fa-check"></i></span></div>
+                                                <div class="skin-tile-name"><i class="fas fa-wand-magic-sparkles" style="color:#c9a2ff;"></i><span>ProxyBred+</span><span class="skin-tile-check"><i class="fas fa-check"></i></span></div>
                                             </button>
                                             <button class="skin-tile" data-skinval="custom">
                                                 <div class="skin-prev sk-custom">
@@ -9421,14 +9421,14 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                 <div class="skin-tile-name"><i class="fas fa-paintbrush" style="color:#9de5ff;"></i><span>Custom</span><span class="skin-tile-check"><i class="fas fa-check"></i></span></div>
                                             </button>
                                         </div>
-                                        <div class="settings-hint" style="margin-top:12px;">*A note on Purest+ &amp; Custom. Purest+ mixes pieces from existing browser masks. <b>Custom</b> lets you write CSS replacements for any part of Purest directly.</div>
+                                        <div class="settings-hint" style="margin-top:12px;">*A note on ProxyBred+ &amp; Custom. ProxyBred+ mixes pieces from existing browser masks. <b>Custom</b> lets you write CSS replacements for any part of ProxyBred directly.</div>
                                     </div>
                                 </div>
 
                                 <div class="settings-card" id="customSkinStudioCard">
                                     <div class="settings-card-head"><i class="fas fa-code" style="color:var(--ac);"></i> Custom CSS Overrides</div>
                                     <div class="settings-card-body">
-                                        <div class="settings-hint" style="margin-bottom:12px;">Replace or override the CSS for any part of Purest. Pick a part on the left, click <b>Load Default CSS</b> to inspect/edit Purest's built-in rules, or write your own CSS from scratch. Press <code>Ctrl+Shift+Alt+R</code> anytime to emergency-reset if CSS hides controls.</div>
+                                        <div class="settings-hint" style="margin-bottom:12px;">Replace or override the CSS for any part of ProxyBred. Pick a part on the left, click <b>Load Default CSS</b> to inspect/edit ProxyBred's built-in rules, or write your own CSS from scratch. Press <code>Ctrl+Shift+Alt+R</code> anytime to emergency-reset if CSS hides controls.</div>
 
                                         <div class="cskin-toolbar">
                                             <button class="plus-chip" id="cskinLoadDefBtn" title="Populate this part with GUST's default CSS so you can modify it"><i class="fas fa-file-import"></i> Load Default CSS</button>
@@ -9489,7 +9489,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row">
                                             <div>
                                                 <div class="settings-switch-label">Enable holiday theme</div>
-                                                <div class="settings-hint">Festive snowfall, twinkling fairy lights, aurora skies, candy-cane loading bar, and interactive seasonal animations across Purest. Currently active: Christmas.</div>
+                                                <div class="settings-hint">Festive snowfall, twinkling fairy lights, aurora skies, candy-cane loading bar, and interactive seasonal animations across ProxyBred. Currently active: Christmas.</div>
                                             </div>
                                             <div class="settings-switch" id="skinHolidaySwitch" role="switch" aria-checked="false" tabindex="0">
                                                 <div class="settings-switch-track">
@@ -9539,15 +9539,15 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                 </div>
 
                                 <div class="settings-card" id="plusStudioCard">
-                                    <div class="settings-card-head"><i class="fas fa-wand-magic-sparkles"></i> Purest+ Studio</div>
+                                    <div class="settings-card-head"><i class="fas fa-wand-magic-sparkles"></i> ProxyBred+ Studio</div>
                                     <div class="settings-card-body">
                                         <div class="settings-hint" style="margin-bottom:14px;">Build your own browser.
                                             Every row borrows that piece from a real mask — mix Chrome's tabs with
                                             Brave's toolbar and a Zen sidebar, or anything else. Touching any control
-                                            switches you to the Purest+ mask.</div>
+                                            switches you to the ProxyBred+ mask.</div>
                                         <div class="plus-row"><span class="plus-row-label">Color theme</span>
                                             <div class="plus-seg" data-pluspart="theme">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9556,7 +9556,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         </div>
                                         <div class="plus-row"><span class="plus-row-label">Tab strip</span>
                                             <div class="plus-seg" data-pluspart="tabs">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9565,7 +9565,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         </div>
                                         <div class="plus-row"><span class="plus-row-label">Toolbar</span>
                                             <div class="plus-seg" data-pluspart="nav">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9574,7 +9574,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         </div>
                                         <div class="plus-row"><span class="plus-row-label">Address bar</span>
                                             <div class="plus-seg" data-pluspart="omni">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9583,7 +9583,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         </div>
                                         <div class="plus-row"><span class="plus-row-label">Browser menu</span>
                                             <div class="plus-seg" data-pluspart="menu">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9592,7 +9592,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         </div>
                                         <div class="plus-row"><span class="plus-row-label">Home screen</span>
                                             <div class="plus-seg" data-pluspart="home">
-                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>Purest</button>
+                                                <button data-val=""><i class="fas fa-wind" style="color:#9de5ff;"></i>ProxyBred</button>
                                                 <button data-val="chrome"><i class="fab fa-chrome" style="color:#8ab4f8;"></i>Chrome</button>
                                                 <button data-val="brave"><i class="fab fa-brave" style="color:#fb542b;"></i>Brave</button>
                                                 <button data-val="firefox"><i class="fab fa-firefox-browser" style="color:#ff7139;"></i>Firefox</button>
@@ -9617,17 +9617,17 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                 </div>
 
                                 <div class="settings-card" id="plusModsCard">
-                                    <div class="settings-card-head"><i class="fas fa-toggle-on"></i> Purest+ Toolbar &amp; Modules</div>
+                                    <div class="settings-card-head"><i class="fas fa-toggle-on"></i> ProxyBred+ Toolbar &amp; Modules</div>
                                     <div class="settings-card-body">
                                         <div class="settings-hint" style="margin-bottom:10px;">Every button and extra is
                                             its own switch — strip the toolbar to nothing or turn everything on at once.
-                                            Applies while the Purest+ mask is active.</div>
+                                            Applies while the ProxyBred+ mask is active.</div>
                                         <div class="plus-mod-grid" id="plusModGrid"></div>
                                     </div>
                                 </div>
 
                                 <div class="settings-card" id="plusColorCard">
-                                    <div class="settings-card-head"><i class="fas fa-palette"></i> Purest+ Color Lab</div>
+                                    <div class="settings-card-head"><i class="fas fa-palette"></i> ProxyBred+ Color Lab</div>
                                     <div class="settings-card-body">
                                         <div class="settings-hint" style="margin-bottom:12px;">Repaint anything. Core
                                             palette drives the whole UI; below it, every color the borrowed parts
@@ -9645,7 +9645,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                 </div>
 
                                 <div class="settings-card" id="plusShapeCard">
-                                    <div class="settings-card-head"><i class="fas fa-shapes"></i> Purest+ Shape &amp; Type</div>
+                                    <div class="settings-card-head"><i class="fas fa-shapes"></i> ProxyBred+ Shape &amp; Type</div>
                                     <div class="settings-card-body">
                                         <div class="plus-slider-row"><span class="plus-row-label">Corner radius</span>
                                             <input type="range" class="settings-slider" id="plusRadius" min="0" max="24" step="1" value="8">
@@ -10024,7 +10024,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                     </div>
                                     <div class="settings-card-body">
                                         <div class="settings-hint" style="margin-bottom:14px; font-size:12.5px; line-height:1.55;">
-                                            <strong>What is a WISP proxy?</strong> It's a tiny server that acts as your own private bridge to the internet for Purest. Running your own means <strong>faster speeds</strong>, <strong>no shared traffic limits</strong>, and a custom link only you control — no coding required.
+                                            <strong>What is a WISP proxy?</strong> It's a tiny server that acts as your own private bridge to the internet for ProxyBred. Running your own means <strong>faster speeds</strong>, <strong>no shared traffic limits</strong>, and a custom link only you control — no coding required.
                                         </div>
 
                                         <div class="wisp-tut-tabs" id="wispTutTabs">
@@ -10069,7 +10069,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                             <div class="wisp-tut-step">
                                                 <div class="wisp-tut-num">3</div>
                                                 <div class="wisp-tut-body">
-                                                    <strong>Copy your new link.</strong> Take the URL your host gives you (for example <code>https://my-wisp.onrender.com</code>) and paste it below — Purest will automatically convert it to <code>wss://my-wisp.onrender.com/wisp/</code> and test it!
+                                                    <strong>Copy your new link.</strong> Take the URL your host gives you (for example <code>https://my-wisp.onrender.com</code>) and paste it below — ProxyBred will automatically convert it to <code>wss://my-wisp.onrender.com/wisp/</code> and test it!
                                                 </div>
                                             </div>
                                         </div>
@@ -10077,7 +10077,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="wisp-tut-step" style="border-color:rgba(157,229,255,0.32); background:rgba(157,229,255,0.05); margin-bottom:0;">
                                             <div class="wisp-tut-num">4</div>
                                             <div class="wisp-tut-body">
-                                                <strong>Plug your custom link straight into Purest!</strong>
+                                                <strong>Plug your custom link straight into ProxyBred!</strong>
                                                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
                                                     <input type="text" class="settings-input" id="tutCustomWispInput" placeholder="e.g. wisp.yourdomain.com/wisp/ or wss://..." style="flex:1; min-width:210px;">
                                                     <button type="button" class="wisp-mini-btn primary" id="tutCustomWispApplyBtn" style="padding:0 14px; height:36px;"><i class="fas fa-bolt"></i> Test &amp; Use Link</button>
@@ -10140,7 +10140,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                             <div class="wisp-tut-step">
                                                 <div class="wisp-tut-num">3</div>
                                                 <div class="wisp-tut-body">
-                                                    <strong>Copy your live HTTPS URL.</strong> Grab the URL your host gives you (like <code>https://my-bare.onrender.com</code>) and paste it below — Purest will auto-format it, verify Bare v3 support, and turn on Bare mode for you!
+                                                    <strong>Copy your live HTTPS URL.</strong> Grab the URL your host gives you (like <code>https://my-bare.onrender.com</code>) and paste it below — ProxyBred will auto-format it, verify Bare v3 support, and turn on Bare mode for you!
                                                 </div>
                                             </div>
                                         </div>
@@ -10148,7 +10148,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="wisp-tut-step" style="border-color:rgba(250,204,21,0.34); background:rgba(250,204,21,0.05); margin-bottom:0;">
                                             <div class="wisp-tut-num" style="color:#facc15; border-color:rgba(250,204,21,0.45); background:rgba(250,204,21,0.14);">4</div>
                                             <div class="wisp-tut-body">
-                                                <strong>Plug your custom Bare v3 link straight into Purest!</strong>
+                                                <strong>Plug your custom Bare v3 link straight into ProxyBred!</strong>
                                                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
                                                     <input type="text" class="settings-input" id="tutCustomBareInput" placeholder="e.g. bare.yourdomain.com/bare/ or https://..." style="flex:1; min-width:210px;">
                                                     <button type="button" class="wisp-mini-btn primary" id="tutCustomBareApplyBtn" style="padding:0 14px; height:36px;"><i class="fas fa-bolt"></i> Test &amp; Use Bare</button>
@@ -10185,7 +10185,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                     </div>
                                 </div>
                                 <div class="settings-card">
-                                    <div class="settings-card-head"><i class="fas fa-info-circle"></i> About Purest
+                                    <div class="settings-card-head"><i class="fas fa-info-circle"></i> About ProxyBred
                                     </div>
                                     <div class="settings-card-body">
                                         <div
@@ -10201,7 +10201,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                                         <div style="margin-bottom:6px;">
                                                             <span style="color:var(--tx);font-weight:600;">Nautilus Labs</span>
                                                             <span style="color:var(--tx3)"> — </span>
-                                                            The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.
+                                                            The team behind GUST, which ProxyBred is built on. ProxyBred is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.
                                                         </div>
                                                         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-left:2px;">
                                                             <a href="https://github.com/nautilus-os" target="_blank" rel="noopener" style="color:var(--ac);font-size:12px;text-decoration:none;background:rgba(157,229,255,0.08);border:1px solid rgba(157,229,255,0.2);border-radius:5px;padding:2px 8px;display:inline-flex;align-items:center;gap:5px;">Nautilus Labs <i class="fas fa-arrow-up-right-from-square" style="font-size:10px;opacity:0.7;"></i></a><span style="color:var(--tx2);font-size:12px;margin-left:-2px;">:</span>
@@ -10329,7 +10329,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row" style="align-items:center;">
                                             <div>
                                                 <div class="settings-switch-label">Max retry attempts (main)</div>
-                                                <div class="settings-hint">How many times Purest retries on the primary WISP server before switching to the fallback.</div>
+                                                <div class="settings-hint">How many times ProxyBred retries on the primary WISP server before switching to the fallback.</div>
                                             </div>
                                             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                                                 <button class="settings-btn-icon" id="mainRetryMinus" title="Decrease"><i class="fas fa-minus"></i></button>
@@ -10340,7 +10340,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row" style="align-items:center; margin-top:12px;">
                                             <div>
                                                 <div class="settings-switch-label">Max retry attempts (fallback)</div>
-                                                <div class="settings-hint">How many times Purest will attempt the fallback WISP before giving up and showing an error.</div>
+                                                <div class="settings-hint">How many times ProxyBred will attempt the fallback WISP before giving up and showing an error.</div>
                                             </div>
                                             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                                                 <button class="settings-btn-icon" id="fallbackRetryMinus" title="Decrease"><i class="fas fa-minus"></i></button>
@@ -10413,7 +10413,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row" style="align-items:center;">
                                             <div>
                                                 <div class="settings-switch-label">Parallel script and module processing</div>
-                                                <div class="settings-hint">Maximum number of JavaScript and module tasks processed at once. All discovered scripts and modules are still routed through Purest. Higher values use more memory and network capacity. Default: 16.</div>
+                                                <div class="settings-hint">Maximum number of JavaScript and module tasks processed at once. All discovered scripts and modules are still routed through ProxyBred. Higher values use more memory and network capacity. Default: 16.</div>
                                             </div>
                                             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
                                                 <button class="settings-btn-icon" id="scriptConcurrencyMinus" title="Decrease"><i class="fas fa-minus"></i></button>
@@ -10460,7 +10460,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
                                         <div class="settings-switch-row">
                                             <div>
                                                 <div class="settings-switch-label">Auto-download unknown files</div>
-                                                <div class="settings-hint">When Purest receives a file it can't display (e.g. .zip, .exe), automatically trigger a browser download instead of showing an error page.</div>
+                                                <div class="settings-hint">When ProxyBred receives a file it can't display (e.g. .zip, .exe), automatically trigger a browser download instead of showing an error page.</div>
                                             </div>
                                             <div class="settings-switch" id="mediaDownloadSwitch">
                                                 <div class="settings-switch-track"><div class="settings-switch-thumb"></div></div>
@@ -10880,7 +10880,7 @@ html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid v
 </div>
 
 <script>
-/* Purest bridge: the sandboxed frame's own localStorage is opaque-origin (throws) or
+/* ProxyBred bridge: the sandboxed frame's own localStorage is opaque-origin (throws) or
    shared with the shell, so neither persists reliably. Use an in-memory store seeded
    from the shell's real localStorage; mirror every write back to the shell (durable). */
 (function(){
@@ -12064,7 +12064,7 @@ if(token){ $('#tok').value=token; start(); }
             <div class="ai-sidebar hidden" id="aiSidebar">
                 <div class="ai-panel-resize-handle" id="aiResizeHandle"></div>
                 <div class="ai-sidebar-head">
-                    <span class="ai-sidebar-title">Purest Assistant <span style="font-size:10px;font-weight:700;color:#ff4444;margin-left:4px;">[experimental]</span></span>
+                    <span class="ai-sidebar-title">ProxyBred Assistant <span style="font-size:10px;font-weight:700;color:#ff4444;margin-left:4px;">[experimental]</span></span>
                     <div style="display:flex;align-items:center;gap:12px;margin-left:auto;font-size:13px;color:var(--tx2);user-select:none;">
                         <span>Page Context</span>
                         <div class="settings-switch" id="aiContextToggle" title="Let GUST Assistant read page content, URL, and title">
@@ -12078,7 +12078,7 @@ if(token){ $('#tok').value=token; start(); }
                             <div class="ai-welcome-icon">
                                 <i class="fas fa-wand-magic-sparkles" style="color:var(--ac);opacity:1;font-size:28px;"></i>
                             </div>
-                            <h3>Purest Assistant</h3>
+                            <h3>ProxyBred Assistant</h3>
                             <p>Ask questions about the page you're browsing, get help with site content, or just chat.</p>
                         </div>
                     </div>
@@ -12089,7 +12089,7 @@ if(token){ $('#tok').value=token; start(); }
                             <select class="ai-model-quick-select" id="aiModelQuickSelect" aria-label="AI provider and model"></select>
                         </div>
                         <div class="ai-permission-bar" id="aiPermissionBar">
-                            <span>Allow Purest Assistant to access this page's content, URL, and title?</span>
+                            <span>Allow ProxyBred Assistant to access this page's content, URL, and title?</span>
                             <div class="perm-btns">
                             <button class="perm-check" id="permAllow" title="Allow"><i class="fas fa-check"></i></button>
                             <button class="perm-x" id="permDeny" title="Deny"><i class="fas fa-times"></i></button>
@@ -16895,7 +16895,7 @@ window._libcurlReady = true;
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Error - Purest</title>
+    <title>Error - ProxyBred</title>
     ${getProxiedFaStyleTag()}
     ${getProxiedFontsStyleTag()}
     <style>
@@ -40574,7 +40574,7 @@ _VIEWER_DL_JS +
                 {
                     target: null,
                     icon: '<i class="fas fa-wind"></i>',
-                    title: 'Welcome to Purest',
+                    title: 'Welcome to ProxyBred',
                     body: 'A fast, private browser built on GUST by Nautilus Labs. This tour covers all the key controls and takes under a minute, and can be restarted anytime from Settings.',
                     pos: 'center'
                 },

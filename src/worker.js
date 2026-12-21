@@ -206,15 +206,19 @@ export class Room extends DurableObject {
   // ---- ban list (lives in the Room object named "__bans"; the other rooms call these over RPC) ----
   // "banned", "reload" (once anybody has been banned, a browser that sends no device ID is an old page that can't be told apart: it has to reload) or "ok"
   async gate(dev, ip) {
-    const list = (await this.ctx.storage.get("bans")) || [];
+    const all = (await this.ctx.storage.get("bans")) || [];
+    const now = Date.now(), list = all.filter((b) => !b.until || b.until > now);     // timed bans end by themselves
+    if (list.length !== all.length) await this.ctx.storage.put("bans", list);
     if (list.some((b) => (dev && b.dev === dev) || (ip && b.ip === ip))) return "banned";
     if (list.length && !dev) return "reload";
     return "ok";
   }
   async addBan(rec) {
     const list = (await this.ctx.storage.get("bans")) || [];
-    if (rec.dev && list.some((b) => b.dev === rec.dev)) return;
-    list.push({ dev: rec.dev || "", ip: rec.ip || "", name: String(rec.name || "").toLowerCase().slice(0, 12), ts: Date.now() });
+    const until = +rec.until > Date.now() ? Math.floor(+rec.until) : 0;               // 0 = forever
+    const old = rec.dev && list.find((b) => b.dev === rec.dev);
+    if (old) { old.until = until; old.name = String(rec.name || old.name || "").toLowerCase().slice(0, 12); await this.ctx.storage.put("bans", list); return; }
+    list.push({ dev: rec.dev || "", ip: rec.ip || "", name: String(rec.name || "").toLowerCase().slice(0, 12), ts: Date.now(), until });
     await this.ctx.storage.put("bans", list.slice(-200));
   }
   async removeBans(name) {
@@ -231,7 +235,7 @@ export class Room extends DurableObject {
     const name = String(o.name || "").toLowerCase().slice(0, 12);
     if (o.op === "bandev") {                       // a normal name ban: also ban the browsers that name used (the host reports them)
       const devs = Array.isArray(o.devs) ? o.devs.filter((x) => typeof x === "string" && DEV_RE.test(x)).slice(0, 10) : [];
-      for (const dv of devs) await bans.addBan({ dev: dv, name });
+      for (const dv of devs) await bans.addBan({ dev: dv, name, until: o.until });
       return;
     }
     if (o.op === "unban") { if (name) await bans.removeBans(name); return; }
@@ -242,7 +246,7 @@ export class Room extends DurableObject {
     if (!host) return;
     const h = host.deserializeAttachment() || {};
     const ban = o.op === "banhost";
-    if (ban && (h.dev || h.ip)) await bans.addBan({ dev: h.dev, ip: h.ip, name });
+    if (ban && (h.dev || h.ip)) await bans.addBan({ dev: h.dev, ip: h.ip, name, until: o.until });
     try { host.send("c" + JSON.stringify({ k: ban ? "banned" : "kicked" })); } catch {}
     this.gone(host);                               // closes the host and drops everyone; the first one back becomes the new host
   }
