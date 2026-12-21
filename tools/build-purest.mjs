@@ -70,7 +70,7 @@ patch("credit line", "The team behind GUST",
 
 /* 6a. GUST's security policy only allows inline and blob: code. Scramjet's scripts, service worker and frames come from this site. */
 const csp = out.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)[0];
-patch("csp", csp, csp.replace(/; (connect-src|script-src|frame-src|child-src|worker-src|img-src) /g, "; $1 'self' "));
+patch("csp", csp, csp.replace(/; (connect-src|script-src|frame-src|child-src|worker-src|img-src) /g, "; $1 'self' ").replace("media-src blob: data:;", "media-src 'self' blob: data: https: http:;")); /* media-src was missed: pages GUST shows in blob frames inherit it and could not play audio/video files */
 
 /* 6. Scramjet first, GUST as the fallback. The layer lives in purest/purest-sj.js; these patches connect it. */
 patch("sj navigate", "                // ── Smart Pool: pick the highest-scoring server(s).",

@@ -2,12 +2,12 @@
 // Anything that fails returns false (or calls host.fallback), and GUST loads the page as before.
 (() => {
   const BASE = "/purest/", PREFIX = BASE + "~/sj/";
-  const SETUP_MS = 15000, PAGE_MS = 35000; // free relays can take ~30 s to wake
+  const SETUP_MS = 30000, PAGE_MS = 35000, RETRY_MS = 45000; // free relays can take ~30 s to wake
   const BAD = (s) => s === 403 || s === 429 || s >= 500;
   const SANDBOX = "allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads allow-presentation allow-storage-access-by-user-activation";
   const tabs = new Map();       // tab id -> entry
   const gustOnly = new Set();   // "tabId host" pairs that should use GUST this session
-  let host, setup, Transport, controller, wisp, broken = "";
+  let host, setup, Transport, controller, wisp, broken = "", brokenAt = 0;
 
   const within = (p, ms, what) => new Promise((ok, no) => {
     const t = setTimeout(() => no(new Error(what + " timed out")), ms);
@@ -18,10 +18,13 @@
   async function start() {
     if (!("serviceWorker" in navigator)) throw new Error("no service worker support");
     if (!window.$scramjet || !window.$scramjetController) throw new Error("Scramjet files did not load");
-    const reg = await navigator.serviceWorker.register(BASE + "sw.js", { scope: BASE });
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller)
-      await within(new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), 4000, "service worker takeover");
+    // Listen before registering: on a first visit the worker can take over the page before we start waiting.
+    const sw = navigator.serviceWorker;
+    const tookOver = new Promise((r) => sw.addEventListener("controllerchange", r, { once: true }));
+    const reg = await sw.register(BASE + "sw.js", { scope: BASE });
+    await sw.ready;
+    // Best effort only: the worker still serves Scramjet frames if it hasn't claimed this page yet.
+    if (!sw.controller) await Promise.race([tookOver, new Promise((r) => setTimeout(r, 3000))]);
     Transport = (await import(BASE + "sj/libcurl-transport.mjs")).default;
     wisp = host.wisp();
     controller = new $scramjetController.Controller({
@@ -96,11 +99,12 @@
 
   // Resolves true once Scramjet has the page, false if the caller should use GUST.
   async function open(id, url, signal) {
+    if (broken && Date.now() - brokenAt > RETRY_MS) { broken = ""; setup = null; }   // try Scramjet again after a while instead of giving up for the whole session
     if (broken || gustOnly.has(key(id, url))) { drop(id); return false; }
     try {
       await (setup ||= within(start(), SETUP_MS, "Scramjet setup"));
     } catch (e) {
-      broken = e.message;
+      broken = e.message; brokenAt = Date.now(); setup = null;
       host.log("Scramjet unavailable (" + broken + "), using GUST");
       return false;
     }
