@@ -789,6 +789,7 @@ html.watch #watch-note.on{display:block}
     <div class="row-ch" id="ch-shame" style="display:none" hidden><div class="av-sb" style="font-size:18px">🚨</div><div><b style="font-size:15px">Hall of Shame</b><br><span class="csub">Mods &amp; owners post · owners delete</span></div></div>
     <div class="row-ch" id="ch-gal"><div class="av-sb" style="font-size:18px">🖼️</div><div><b style="font-size:15px">Image Gallery</b><br><span class="csub">Photos only</span></div></div>
     <div class="row-ch" id="ch-polls"><div class="av-sb" style="font-size:18px">📊</div><div><b style="font-size:15px">Polls</b><br><span class="csub">Polls only</span></div></div>
+    <div id="sb-anchor" hidden style="display:none"></div>
     <div id="sbroster"></div>
   </div>
   <div class="stg-sb">
@@ -2606,7 +2607,7 @@ $("box").addEventListener("scroll", () => {
     else if(bx.scrollHeight - bx.scrollTop - bx.clientHeight < 250 && winHi !== Infinity) loadNewer();
     setTop();
     clearTimeout(winIdle);
-    const later = () => { if(scrolling(600)){ winIdle = setTimeout(later, 300); return; } trimFar(Math.max(bx.clientHeight * 1.5, 700), 10); };   // only once the scrolling has really stopped
+    const later = () => { if(scrolling(600)){ winIdle = setTimeout(later, 300); return; } if(winRows().length > WIN_CAP) trimFar(Math.max(bx.clientHeight * 1.5, 700), 10); };   // only once the scrolling has really stopped
     winIdle = setTimeout(later, 600);
   });
 }, { passive: true });
@@ -8927,7 +8928,7 @@ body.tab-dragging,body.tab-dragging *{user-select:none !important;-webkit-user-s
     if(!order.length||gdLeft()) return;
     const o=full();
     o.forEach((k,i)=>{ const b=tabEl(k); if(b&&b.style.order!==String(i)) b.style.order=String(i); });
-    const anchor=document.getElementById("sbroster"); if(!anchor||!anchor.parentNode) return;
+    const anchor=document.getElementById("sb-anchor")||document.getElementById("sbroster"); if(!anchor||!anchor.parentNode) return;
     const present=o.map(rowEl).filter(Boolean), cur=[...anchor.parentNode.children].filter(x=>present.includes(x));
     if(present.some((r,i)=>r!==cur[i])) present.forEach(r=>anchor.parentNode.insertBefore(r,anchor));
   }
@@ -8941,7 +8942,7 @@ body.tab-dragging,body.tab-dragging *{user-select:none !important;-webkit-user-s
   function reset(){
     order=[]; try{ localStorage.removeItem(LS); }catch(e){}
     tabs().forEach(b=>{ b.style.order=""; });
-    const anchor=document.getElementById("sbroster"); if(anchor&&anchor.parentNode) rows().forEach(r=>anchor.parentNode.insertBefore(r,anchor));
+    const anchor=document.getElementById("sb-anchor")||document.getElementById("sbroster"); if(anchor&&anchor.parentNode) rows().forEach(r=>anchor.parentNode.insertBefore(r,anchor));
   }
   const sb=document.querySelector(".stg-sb");
   if(sb){
@@ -18766,7 +18767,7 @@ body.in-ctab #box,body.in-ctab #typing,body.in-ctab #replybar,body.in-ctab #tray
       if(r.classList.contains("active") !== on) r.classList.toggle("active", on);
       rows.push(r);
     });
-    const anchor = $$("sbroster");
+    const anchor = $$("sb-anchor") || $$("sbroster");
     if(anchor && anchor.parentNode && rows.length){
       let ok = true, n = anchor.previousElementSibling;
       for(let i = rows.length - 1; i >= 0; i--){ if(n !== rows[i]){ ok = false; break; } n = n && n.previousElementSibling; }
@@ -24156,7 +24157,8 @@ body[data-theme="gdocs"] #chtabs button:hover{background:#e9eef6}
 body[data-theme="gdocs"] #chtabs button.on{background:#d3e3fd;color:#041e49}
 body[data-theme="gdocs"] #online{background:#fff;border:1px solid #dadce0;color:#1f1f1f;border-radius:999px}
 body[data-theme="gdocs"] #onpop{background:#fff;border:1px solid #dadce0;border-radius:8px;box-shadow:0 2px 6px 2px rgba(60,64,67,.15)}
-body[data-theme="gdocs"] #sb{background:#f9fbfd;border-right:1px solid #dadce0}
+/* Docs layout: the "Document tabs" panel (#hdr) is the only navigation, so the old left Los Purebreds sidebar is removed */
+html body[data-theme="gdocs"] #sb,html body[data-theme="gdocs"] #sb-arrow{display:none !important}
 body[data-theme="gdocs"] .hdr-sb{font-size:0 !important}
 body[data-theme="gdocs"] .hdr-sb::before{content:"Document tabs";font-size:14px;font-weight:500;color:#1f1f1f}
 body[data-theme="gdocs"] .row-ch{border-radius:999px;border-left:0 !important}
@@ -26910,6 +26912,43 @@ html body[data-theme="discord"] #gif-panel{left:auto;right:16px}
 html body[data-theme="discord"].hide-hdr #hdr{display:flex;max-height:none;min-height:48px !important;height:48px;padding:0 8px 0 16px;opacity:1;overflow:visible;visibility:visible}
 html body[data-theme="discord"] #hdr-arrow{display:none !important}
 html body[data-theme="discord"] #cv-bar{display:none !important}
+
+/* --- Discord colours: the shared message-bar styles (brown pill, white icons, teal jump buttons) must not leak into this layout --- */
+html body[data-theme="discord"] #tray#tray{background:#383a40 !important;border:0 !important;border-radius:8px !important;box-shadow:none !important;margin:0 16px !important;padding:0 16px !important;gap:0 !important;min-height:44px;-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+html body[data-theme="discord"] #tray#tray .pill{order:1;background:none !important;border:0 !important;border-radius:0 !important;padding:0 !important;min-height:44px !important;color:#dbdee1;box-shadow:none !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;gap:4px}
+html body[data-theme="discord"] #tray .pill input,html body[data-theme="discord"] #tray #inp{color:#dbdee1 !important;font-size:16px}
+html body[data-theme="discord"] #tray .pill input::placeholder,html body[data-theme="discord"] #tray #inp::placeholder{color:#6d6f78 !important;opacity:1}
+html body[data-theme="discord"] #tray .pill:focus-within{border:0 !important}
+html body[data-theme="discord"] #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn){color:#b5bac1 !important;width:32px !important;height:32px !important;font-size:20px !important;border-radius:4px !important}
+html body[data-theme="discord"] #tray :is(#cam-btn,#ph-btn,#vbtn,#emo-btn,#sp-btn):hover{background:none !important;color:#dbdee1 !important}
+html body[data-theme="discord"] #tray #cam-btn{order:0;margin-right:8px}
+html body[data-theme="discord"] #tray label.plus{order:-1;width:24px !important;height:24px !important;margin:0 12px 0 0 !important;border-radius:50% !important;background:#b5bac1 !important;color:#383a40 !important;font-size:20px !important;font-weight:600}
+html body[data-theme="discord"] #tray label.plus:hover{background:#dbdee1 !important}
+html body[data-theme="discord"] #jump-btn#jump-btn{background:#5865f2 !important;color:#fff !important;border:0 !important;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+html body[data-theme="discord"] #jump-btn .jb{background:#f23f42;color:#fff}
+html body[data-theme="discord"] #replybar{background:#2b2d31 !important}
+
+/* --- pop-over panels for the top-bar buttons --- */
+#dc-pop{display:none}
+html body[data-theme="discord"] #dc-pop.open{display:flex;flex-direction:column;position:fixed;z-index:9001;width:420px;max-width:calc(100vw - 16px);max-height:min(520px,calc(100vh - 80px));border-radius:8px;background:#2b2d31;border:1px solid #1e1f22;box-shadow:0 8px 16px rgba(0,0,0,.32);overflow:hidden;font-family:inherit}
+html body[data-theme="discord"] .dc-ph{flex:none;padding:12px 16px;font-size:16px;font-weight:600;color:#f2f3f5;background:#232428;border-bottom:1px solid #1e1f22}
+html body[data-theme="discord"] .dc-pb{overflow-y:auto;padding:8px;scrollbar-width:thin;scrollbar-color:#1a1b1e transparent}
+html body[data-theme="discord"] .dc-pi{display:block;width:100%;text-align:left;border:0;border-radius:4px;padding:8px 10px;margin:0 0 2px;background:none;color:#dbdee1;font:inherit;font-size:14px;line-height:18px;cursor:pointer}
+html body[data-theme="discord"] .dc-pi:hover{background:#35373c}
+html body[data-theme="discord"] .dc-pi b{display:block;font-size:14px;color:#f2f3f5;font-weight:600}
+html body[data-theme="discord"] .dc-pi span{display:block;color:#b5bac1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body[data-theme="discord"] .dc-pe{padding:28px 16px;text-align:center;color:#949ba4;font-size:14px}
+html body[data-theme="discord"] .dc-pi.sel{background:#404249;color:#fff}
+html body[data-theme="discord"] .dc-hb.act{color:#f2f3f5}
+html body[data-theme="discord"] .dc-hb.off,html body[data-theme="discord"] .dc-ib.off{color:#f23f42}
+html body[data-theme="discord"] .dc-ib.off:hover{color:#f23f42}
+html body[data-theme="discord"] .dc-search{cursor:text}
+html body[data-theme="discord"] .dc-cat{cursor:pointer;user-select:none}
+html body[data-theme="discord"] .dc-cat svg{transition:transform .15s}
+html body[data-theme="discord"] .dc-cat.shut svg{transform:rotate(-90deg)}
+html body[data-theme="discord"].dc-shut .row-ch:not(.active){display:none !important}
+html body[data-theme="discord"] #dc-toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:9100;background:#111214;color:#f2f3f5;padding:10px 16px;border-radius:8px;font-size:14px;box-shadow:0 8px 16px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .2s}
+html body[data-theme="discord"] #dc-toast.on{opacity:1}
 </style>
 <script id="discord-js">
 /* Discord layout: builds the server rail, server menu, top bar buttons, user panel and member list.
@@ -27020,6 +27059,95 @@ html body[data-theme="discord"] #cv-bar{display:none !important}
   if(typeof regroup === "function"){
     var rg0 = regroup;
     window.regroup = regroup = function(){ var r = rg0.apply(this, arguments); try{ stamp(); }catch(e){} return r; };
+  }
+
+  /* ---- make every button do something ---- */
+  function lsGet(k, d){ try{ var v = localStorage.getItem(k); return v === null ? d : v; }catch(e){ return d; } }
+  function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+  var toastEl = el("div"); toastEl.id = "dc-toast"; B.appendChild(toastEl); var toastT = 0;
+  function toast(t){ toastEl.textContent = t; toastEl.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function(){ toastEl.classList.remove("on"); }, 2200); }
+  var pop = el("div"); pop.id = "dc-pop"; B.appendChild(pop);
+  var popFor = null;
+  function closePop(){ pop.classList.remove("open"); if(popFor) popFor.classList.remove("act"); popFor = null; }
+  function openPop(btn, title, build){
+    if(popFor === btn){ closePop(); return; }
+    closePop(); popFor = btn; btn.classList.add("act");
+    pop.innerHTML = ""; var h = el("div", "dc-ph"); h.textContent = title; var b = el("div", "dc-pb"); pop.append(h, b); build(b);
+    var r = btn.getBoundingClientRect(); pop.style.top = (r.bottom + 8) + "px"; pop.style.right = Math.max(8, innerWidth - r.right - 8) + "px"; pop.style.left = "auto";
+    pop.classList.add("open");
+  }
+  D.addEventListener("click", function(e){ if(popFor && !pop.contains(e.target) && !popFor.contains(e.target)) closePop(); });
+  D.addEventListener("keydown", function(e){ if(e.key === "Escape") closePop(); });
+  function who(m){
+    for(var x = m; x; x = x.previousElementSibling){
+      if(x.classList && x.classList.contains("msg")){ var l = x.querySelector(".lbl"); var n = l && l.childNodes[0] ? (l.childNodes[0].textContent || "").trim() : ""; if(n) return n; }
+    }
+    return "";
+  }
+  function said(m){ var b = m.querySelector(".bubble"); var t = b ? (b.textContent || "").replace(/\s+/g, " ").trim() : ""; return t || (m.querySelector(".img") ? "📷 Photo" : "…"); }
+  function goTo(m){ closePop(); try{ m.scrollIntoView({block:"center", behavior:"smooth"}); }catch(e){} m.classList.add("flash"); setTimeout(function(){ m.classList.remove("flash"); }, 2000); }
+  function listMsgs(body, rows, empty){
+    if(!rows.length){ body.appendChild(el("div", "dc-pe", empty)); return; }
+    rows.slice(-50).reverse().forEach(function(m){
+      var b = el("button", "dc-pi"); b.type = "button"; var n = el("b"); n.textContent = who(m) || "Unknown"; var t = el("span"); t.textContent = said(m);
+      b.append(n, t); b.onclick = function(){ goTo(m); }; body.appendChild(b);
+    });
+  }
+  function allMsgs(){ return [].slice.call(D.querySelectorAll("#box .msg[data-ts]")); }
+  function hb(title){ return hr.querySelector('.dc-hb[title="' + title + '"]'); }
+
+  /* top bar */
+  var bThreads = hb("Threads"), bBell = hb("Notification Settings"), bPin = hb("Pinned Messages"), bInbox = hb("Inbox"), bHelp = hb("Help"), sBox = hr.querySelector(".dc-search");
+  bThreads.onclick = function(){ openPop(bThreads, "Threads", function(b){ listMsgs(b, allMsgs().filter(function(m){ return m.querySelector(".quote"); }), "No threads yet. Replies to a message show up here."); }); };
+  bPin.onclick = function(){ openPop(bPin, "Pinned Messages", function(b){ listMsgs(b, allMsgs().filter(function(m){ return m.classList.contains("pinned"); }), "This channel doesn't have any pinned messages… yet."); }); };
+  bInbox.onclick = function(){ openPop(bInbox, "Inbox", function(b){
+    var me = ""; try{ me = String(usr || "").toLowerCase(); }catch(e){}
+    var rows = !me ? [] : allMsgs().filter(function(m){ var q = m.querySelector(".quote b"); return (said(m).toLowerCase().indexOf("@" + me) >= 0) || (q && (q.textContent || "").toLowerCase().indexOf(me) >= 0); });
+    listMsgs(b, rows, "Nothing here. Mentions and replies to you show up here.");
+    var all = el("button", "dc-pi"); all.type = "button"; all.innerHTML = "<b>Open private messages</b><span>Rooms and direct messages</span>";
+    all.onclick = function(){ closePop(); try{ window.__inbox && window.__inbox.openSheet(); }catch(e){} }; b.insertBefore(all, b.firstChild);
+  }); };
+  bHelp.onclick = function(){ closePop(); var c = D.getElementById("cl-open"); if(c) c.click(); };
+  sBox.onclick = function(){ closePop(); if(typeof window.__pbOpenSearch === "function") window.__pbOpenSearch(); else toast("Search isn't ready yet"); };
+  function bellIcon(){ var off = lsGet("pb_notify", "1") === "0"; bBell.classList.toggle("off", off); bBell.title = "Notification Settings"; }
+  bBell.onclick = function(){ openPop(bBell, "Notification Settings", function(b){
+    function opt(label, sub, sel, fn){ var x = el("button", "dc-pi" + (sel ? " sel" : "")); x.type = "button"; x.innerHTML = "<b></b><span></span>"; x.firstChild.textContent = label; x.lastChild.textContent = sub; x.onclick = function(){ fn(); bellIcon(); closePop(); }; b.appendChild(x); }
+    var on = lsGet("pb_notify", "1") !== "0", snd = lsGet("pb_notify_snd", "") === "1";
+    opt("All messages", "Show a banner for new messages", on, function(){ lsSet("pb_notify", "1"); toast("Notifications on"); });
+    opt("Mute notifications", "No banners for new messages", !on, function(){ lsSet("pb_notify", "0"); toast("Notifications muted"); });
+    opt(snd ? "Turn off notification beep" : "Turn on notification beep", "A short beep when a banner shows", false, function(){ if(snd) localStorage.removeItem("pb_notify_snd"); else lsSet("pb_notify_snd", "1"); toast(snd ? "Beep off" : "Beep on"); });
+  }); };
+  bellIcon();
+
+  /* server rail */
+  var rItems = rail.querySelectorAll(".dc-ri");
+  function railActive(n){ [].forEach.call(rItems, function(x){ x.classList.remove("active"); }); if(n) n.classList.add("active"); }
+  rItems[0].onclick = function(){ closePop(); try{ window.__inbox && window.__inbox.openSheet(); }catch(e){ toast("Direct messages aren't ready yet"); } };
+  rItems[1].onclick = function(){ closePop(); try{ setChannel("main"); }catch(e){} railActive(rItems[1]); };
+  rItems[2].onclick = function(){
+    var url = location.href.split("#")[0];
+    var done = function(){ toast("Invite link copied. Send it to a friend!"); };
+    try{ navigator.clipboard.writeText(url).then(done, function(){ toast(url); }); }catch(e){ toast(url); }
+  };
+  rItems[3].onclick = function(){ closePop(); var t = D.querySelector('#chtabs button[data-ch="games"]'); if(t){ t.click(); } else toast("Nothing to explore yet"); };
+
+  /* "Text Channels" folds the channel list */
+  cat.onclick = function(){ var s = B.classList.toggle("dc-shut"); cat.classList.toggle("shut", s); };
+
+  /* user panel: mute (site sounds) and deafen (sounds + any playing media) */
+  if(panel){
+    var ib = panel.querySelectorAll(".dc-ib"), bMute = ib[0], bDeaf = ib[1];
+    function syncMedia(){ var d = lsGet("pb_dc_deaf", "0") === "1"; [].forEach.call(D.querySelectorAll("audio,video"), function(m){ if(d){ if(!m._dcm){ m._dcm = 1; m._dcw = m.muted; } m.muted = true; } else if(m._dcm){ m.muted = !!m._dcw; m._dcm = 0; } }); }
+    function syncBtns(){
+      var deaf = lsGet("pb_dc_deaf", "0") === "1", mute = lsGet("pb_mute", "0") === "1";
+      bMute.classList.toggle("off", mute); bDeaf.classList.toggle("off", deaf);
+      bMute.title = mute ? "Unmute" : "Mute"; bDeaf.title = deaf ? "Undeafen" : "Deafen";
+      var us = panel.querySelector(".dc-us"); if(us) us.textContent = deaf ? "Deafened" : mute ? "Muted" : "Online";
+      syncMedia();
+    }
+    bMute.onclick = function(){ var m = lsGet("pb_mute", "0") !== "1"; lsSet("pb_mute", m ? "1" : "0"); if(!m){ lsSet("pb_dc_deaf", "0"); } syncBtns(); };
+    bDeaf.onclick = function(){ var d = lsGet("pb_dc_deaf", "0") !== "1"; lsSet("pb_dc_deaf", d ? "1" : "0"); lsSet("pb_mute", d ? "1" : "0"); syncBtns(); };
+    syncBtns(); setInterval(function(){ if(on() && lsGet("pb_dc_deaf", "0") === "1") syncMedia(); }, 1500);
   }
 
   /* ---- keep names, title and member list in sync ---- */
@@ -27206,9 +27334,24 @@ html[data-lay="ios"] body.ios-app #tray{padding-bottom:calc(8px + 20px)}
   function hue(s){ var h = 0; for(var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
   /* official iOS 27 app icons (assets/ios27/*.png). Games has no iOS 27 icon in the set, so it keeps the drawn one. */
   var OFFICIAL = {main:"messages", gal:"photos", games:"games", polls:"numbers", home:"home", draw:"freeform", tier:"reminders", shame:"stocks", _settings:"settings", _tips:"news"};
+  /* If an official icon file is missing (assets/ios27/ not uploaded) show the site's own icon from assets/icons/, then a drawn one: never a broken "?" box */
+  var FALLBACK = {main:"chat", gal:"gallery", games:"games", polls:"polls", home:"home", draw:"draw", tier:"tier", shame:"shame"};
+  window.__iosIcFix = function(img){
+    var ic = img.parentNode, k = img.getAttribute("data-k") || "", f = FALLBACK[k];
+    img.onerror = null;
+    if(f && !img.getAttribute("data-fb")){
+      img.setAttribute("data-fb", "1"); ic.className = "ic";
+      img.onerror = function(){ __iosIcFix(img); };
+      img.src = "assets/icons/" + f + ".png"; return;
+    }
+    var h = hue(k);
+    ic.className = "ic gen";
+    if(k === "_settings"){ ic.style.cssText = "--g1:#9a9aa1;--g2:#4a4a50"; ic.innerHTML = SVG.gear; }
+    else { ic.style.cssText = "--g1:hsl(" + h + " 85% 62%);--g2:hsl(" + ((h + 40) % 360) + " 80% 45%)"; ic.innerHTML = '<span class="em">' + (k === "_tips" ? "\u{1F4F0}" : (NAMES[k] || k).charAt(0).toUpperCase()) + '</span>'; }
+  };
   function icon(key, text, img){
     var k = key;
-    if(OFFICIAL[k]) return '<div class="ic off"><img alt="" draggable="false" src="assets/ios27/' + OFFICIAL[k] + '.png"></div>';
+    if(OFFICIAL[k]) return '<div class="ic off"><img alt="" draggable="false" data-k="' + k + '" onerror="__iosIcFix(this)" src="assets/ios27/' + OFFICIAL[k] + '.png"></div>';
     if(k === "games") return '<div class="ic games"><b><i></i><i></i><i></i><i></i></b></div>';
     var h = hue(k + text), face = img ? '<img alt="" src="' + esc(img) + '">' : '<span class="em">' + esc(lead(text) || (label(text).charAt(0) || "•").toUpperCase()) + '</span>';
     return '<div class="ic gen" style="--g1:hsl(' + h + ' 85% 62%);--g2:hsl(' + ((h + 40) % 360) + ' 80% 45%)">' + face + '</div>';
@@ -30123,7 +30266,7 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
     if(typeof scrolling === "function" && scrolling()) return;   // a fling is still running: do not fight it
     if(dist() > 4){ selfAt = Date.now(); box.scrollTop = box.scrollHeight; }
   }
-  var mark = function(){ lastIn = Date.now(); };
+  var mark = function(e){ if(e && e.type === "pointermove" && !e.buttons) return; lastIn = Date.now(); };
   ["wheel","touchstart","touchmove","keydown","pointerdown","pointermove","pointerup","mousedown"].forEach(function(n){
     box.addEventListener(n, mark, { passive: true, capture: true });
   });
@@ -31288,6 +31431,7 @@ function render(el,spec){
   S.setProperty("border-color","transparent",imp);
   var sa=Math.min(m.sh.op*1.25,.6);
   S.setProperty("box-shadow","0 "+m.sh.oy+"px "+m.sh.blur+"px rgba(0,0,0,"+sa.toFixed(3)+"),0 0 0 .5px rgba(0,0,0,"+Math.min(m.edge*.35,.4).toFixed(3)+")",imp);
+  if(el.getRootNode()===D){S.setProperty("background",press+",rgba(255,255,255,.08)",imp);S.setProperty("box-shadow","0 0 0 1.5px rgba(0,0,0,.55),0 4px 12px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.09),inset 0 1.5px 0 rgba(255,255,255,.26),inset 0 -1.5px 0 rgba(255,255,255,.22),inset 0 0 14px rgba(0,0,0,.26)",imp);}
   if(SQUIRCLE&&!cap){S.setProperty("border-radius",sh.r.toFixed(2)+"px",imp);S.setProperty("corner-shape","superellipse("+Math.log2(sh.n).toFixed(3)+")",imp);st.setR=true}
   if(cs.position==="static"){S.setProperty("position","relative");st.pos=true}
   st.w=w;st.h=h;st.k=key;
