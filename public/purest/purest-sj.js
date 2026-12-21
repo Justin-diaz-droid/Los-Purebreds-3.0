@@ -153,6 +153,7 @@ var $scramjetController;(()=>{var e={403(e,t,r){let o=r(887),{MAX_LENGTH:s,MAX_S
       entry.live = false;
       entry.url = url;
       entry.status.clear();
+      entry.title = "";
       await within(new Promise((ok, no) => {
         entry.waiting = (good, why) => (good ? ok() : no(new Error(why)));
         signal.addEventListener("abort", () => no(new Error("stopped")), { once: true });
@@ -170,6 +171,59 @@ var $scramjetController;(()=>{var e={403(e,t,r){let o=r(887),{MAX_LENGTH:s,MAX_S
     }
   }
 
+  // DuckDuckGo result links point at a redirect page. Open the real address instead.
+  function unwrap(url) {
+    try {
+      const u = new URL(url), t = u.searchParams.get("uddg");
+      if (/(^|\.)duckduckgo\.com$/.test(u.hostname) && u.pathname === "/l/" && /^https?:/i.test(t)) return t;
+    } catch {}
+    return url;
+  }
+
+  // Catch the click itself, so a result that asks for a new window or the top frame still opens.
+  function watchLinks(id, entry) {
+    let doc;
+    try { doc = entry.el.contentDocument; } catch { return; }
+    if (!doc || doc.purestWatched) return;
+    doc.purestWatched = true;
+    doc.addEventListener("click", (ev) => {
+      const a = ev.target.closest?.("a[href]");
+      if (!a) return;
+      let link = "";
+      try { link = new URL(a.getAttribute("scramjet-attr-href") ?? a.href, entry.url).href; } catch { return; }
+      const real = unwrap(link);
+      if (real === link) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      host.visit(id, real);
+    }, true);
+  }
+
+  // Open search-result and new-tab links inside Purest.
+  function onClick(entry, e) {
+    const a = e.target.closest?.("a[href]");
+    if (!a || (e.button !== 0 && e.button !== 1)) return;
+    let url = a.href;
+    try { if (url.includes(PREFIX)) url = $scramjet.unrewriteUrl(url, entry.frame.context); } catch { return; }
+    if (!/^https?:/i.test(url)) return;
+    const real = host.unwrap(url);
+    const newTab = a.target === "_blank" || e.button === 1 || e.ctrlKey || e.metaKey;
+    if (!newTab && real === url) return; // ordinary link: leave it to the page
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (newTab) host.newTab(real);
+    else entry.frame.go(real);
+  }
+
+  function hookLinks(entry) {
+    try {
+      const doc = entry.el.contentDocument;
+      if (!doc || doc === entry.hooked) return;
+      entry.hooked = doc;
+      for (const type of ["click", "auxclick"]) doc.addEventListener(type, (e) => onClick(entry, e), true);
+    } catch {}
+  }
+
   // Show the right frame, and copy in-page navigation back to GUST's address bar.
   function sync() {
     for (const [id, e] of tabs) {
@@ -177,15 +231,18 @@ var $scramjetController;(()=>{var e={403(e,t,r){let o=r(887),{MAX_LENGTH:s,MAX_S
       if (!tab || !/^https?:/i.test(tab.url)) { drop(id); continue; }
       e.box.style.display = id === host.active() ? "block" : "none";
       if (!e.live) continue;
+      hookLinks(e);
+      watchLinks(id, e);
       const url = decode(e);
       let title = "";
       try { title = e.el.contentDocument.title; } catch {}
       if (url && url !== e.url) { e.url = url; host.navigated(id, url); }
-      if (title && (title !== e.title || tab.title !== title)) { e.title = title; host.titled(id, title); }
+      if (title && title !== e.title) { e.title = title; host.titled(id, title); }
     }
   }
 
   window.PurestSJ = {
+    unwrap,
     init(h) { host = h; setInterval(sync, 250); setup = within(start(), SETUP_MS, "Scramjet setup"); setup.catch(() => {}); },
     open, drop, sync,
     has: (id, url) => tabs.get(id)?.live && tabs.get(id).url === url,

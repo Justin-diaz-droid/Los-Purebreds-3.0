@@ -26,7 +26,7 @@
     <meta name="description" content="GUST: A service worker -less web proxy" />
     <title>Purest</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%239de5ff' d='M288 32c0 17.7 14.3 32 32 32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H352c53 0 96-43 96-96s-43-96-96-96H320c-17.7 0-32 14.3-32 32zm64 352c0 17.7 14.3 32 32 32h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H384c-17.7 0-32 14.3-32 32zM128 512h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H160c17.7 0 32 14.3 32 32s-14.3 32-32 32H128c-17.7 0-32 14.3-32 32s14.3 32 32 32z'/%3E%3C/svg%3E" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; connect-src 'self' ws: wss: blob: data: https: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src blob: data: https://www.google.com https://*.gstatic.com; media-src blob: data:; frame-src 'self' blob: data: about:; child-src 'self' blob: data: about:; worker-src 'self' blob: data:; object-src blob: data:; manifest-src 'none';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; connect-src 'self' ws: wss: blob: data: https: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' blob: data: https://www.google.com https://*.gstatic.com; media-src blob: data:; frame-src 'self' blob: data: about:; child-src 'self' blob: data: about:; worker-src 'self' blob: data:; object-src blob: data:; manifest-src 'none';" />
     <!-- Shell UI icons, fonts, and helper assets load directly through the browser for instant startup & zero WISP/base64 overhead (with automatic WISP fallback if blocked; proxied page iframes remain strictly locked to GUST_STRICT_FRAME_CSP) -->
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -7788,6 +7788,22 @@
 </style>
 <script src="/purest/sj/scramjet.js"></script>
 <script src="/purest/purest-sj.js"></script>
+<style id="purest-theme">
+#ntWallpaperBtn,#ntGithubBtn,#ntDiscordBtn,#gustCredit{display:none!important}
+:root{--bg0:#02050c;--bg1:#0c1526;--bg2:#060b16;--bg3:#132039;--bg-elevated:#060b16;--bd:#1b2a47;--bd2:#2a3f68;--tx:#f4f7ff;--tx2:#c3cfe6;--tx3:#93a4c4;--ac:#0a84ff;--ac2:#3a9dff;--ui:Inter,-apple-system,'Segoe UI',Roboto,sans-serif}
+html:not([data-skin]) .titlebar,html:not([data-skin]) .navbar,html:not([data-skin]) .bookmarks-bar{background:var(--bg2);border-color:var(--bd)}
+html:not([data-skin]) .tab{border-radius:999px;border-color:transparent;background:transparent;color:var(--tx3);font-weight:600}
+html:not([data-skin]) .tab:hover{background:var(--bg1);color:var(--tx)}
+html:not([data-skin]) .tab.active{background:var(--ac);border-color:var(--ac);color:#fff}
+html:not([data-skin]) .tab.active .tab-close{color:#fff}
+html:not([data-skin]) .omnibox{background:var(--bg1);border:1px solid var(--bd);border-radius:12px}
+html:not([data-skin]) .omnibox:focus-within{border-color:var(--ac)}
+html:not([data-skin]) .nt-brand .gust-icon-anim,html:not([data-skin]) .nt-brand .gust-badge-anim{display:none}
+html:not([data-skin]) .nt-brand{font-weight:800;color:var(--tx)}
+html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/mascot_logo.png) center/contain no-repeat}
+html:not([data-skin]) .nt-brand [class^="gust-letter"]{color:#f4f7ff;background:none;-webkit-text-fill-color:#f4f7ff;letter-spacing:0}
+html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid var(--bd);border-radius:14px}
+</style>
 </head>
 
 <body>
@@ -16474,7 +16490,7 @@ window._libcurlReady = true;
             let hist = [];
             let histIdx = -1;
             let navId = 0; 
-            let selectedEngine = (function () { try { return ls.getItem('gust:engine:v1') || 'ddg'; } catch { return 'ddg'; } })();
+            let selectedEngine = (function () { try { return ls.getItem('purest:engine-moved') ? (ls.getItem('gust:engine:v1') || 'ddgHtml') : (ls.setItem('purest:engine-moved', '1'), ls.setItem('gust:engine:v1', 'ddgHtml'), 'ddgHtml'); } catch { return 'ddgHtml'; } })();
             if (selectedEngine === 'ddgLite') {
                 selectedEngine = 'ddg';
                 try { ls.setItem('gust:engine:v1', selectedEngine); } catch { }
@@ -17444,6 +17460,7 @@ window._libcurlReady = true;
                 if (tabEl && tabs.length > 1 && tabEl.offsetParent !== null) {
                     tabEl.classList.add('tab-leaving');
                     tabEl.addEventListener('animationend', () => closeTab(tabId), { once: true });
+                    setTimeout(() => closeTab(tabId), 150); /* closeTab ignores a tab that is already gone */
                 } else {
                     closeTab(tabId);
                 }
@@ -17706,11 +17723,14 @@ window._libcurlReady = true;
 
             window.addEventListener('DOMContentLoaded', () => window.PurestSJ && PurestSJ.init({
                 parent: () => document.querySelector('.view'),
+                unwrap: purestUnwrap,
+                newTab: url => createTab(url),
                 wisp: () => WISP,
                 active: () => activeTabId,
                 tab: id => tabs.find(t => t.id === id),
                 log: text => log(text, 'info'),
                 fallback: (id, url) => go(url, false, "GET", null, false, null, id),
+                visit: (id, url) => go(url, true, "GET", null, false, null, id),
                 titled: (id, title) => {
                     const t = tabs.find(x => x.id === id);
                     if (!t) return;
@@ -17730,6 +17750,15 @@ window._libcurlReady = true;
                     updateSecurityChip(url);
                 }
             }));
+
+            function purestUnwrap(url) {
+                try {
+                    const u = new URL(url);
+                    const to = u.searchParams.get('uddg');
+                    if (/(^|\.)duckduckgo\.com$/.test(u.hostname) && u.pathname === '/l/' && /^https?:/i.test(to)) return to;
+                } catch {}
+                return url;
+            }
 
             function updateTabUrl(url) {
                 _updateZapButton();
@@ -19575,7 +19604,7 @@ window._libcurlReady = true;
             }
 
             function getSearchBase() {
-                const key = selectedEngine || "ddg";
+                const key = selectedEngine || "ddgHtml";
                 if (key === "custom") {
                     const customUrl = (function () { try { return ls.getItem(CUSTOM_SEARCH_URL_KEY); } catch { return ""; } })();
                     return (customUrl || SEARCH_ENGINES.custom).replace("{q}", "");
@@ -19685,7 +19714,7 @@ window._libcurlReady = true;
                 if (!ntBg) return;
                 ntBg.style.backgroundSize = "cover";
                 ntBg.style.backgroundPosition = "center";
-                ntBg.style.backgroundImage = WALLPAPER_GRADIENTS[0];
+                ntBg.style.backgroundImage = 'url("/assets/wallpapers/lp_m3_motion.svg")';
                 try {
                     const saved = ls.getItem(WALLPAPER_STORAGE_KEY);
                     if (saved && (saved.startsWith("http") || saved.startsWith("data:"))) {
@@ -19697,7 +19726,7 @@ window._libcurlReady = true;
             function loadFavorites() {
                 try {
                     const raw = ls.getItem(FAV_KEY);
-                    favorites = raw ? JSON.parse(raw) : [{ url: DISCORD_INTERNAL, name: 'Discord' }];
+                    favorites = (raw ? JSON.parse(raw) : []).filter(f => f.url !== DISCORD_INTERNAL);
                 } catch { favorites = []; }}
 
             function saveFavorites() {
@@ -34203,10 +34232,12 @@ _VIEWER_DL_JS +
                 }
 
                 url = normUrl(url);
+                if (url && window.PurestSJ) url = PurestSJ.unwrap(url);
                 if (!url) {
                     log("Invalid URL", "err");
                     return;
                 }
+                url = purestUnwrap(url);
                 const redirectPolicy = SITE_POLICIES.find(policy =>
                     policy.action === 'redirect' && policyMatchesHost(url, policy.match));
                 if (redirectPolicy) {
@@ -37474,8 +37505,8 @@ _VIEWER_DL_JS +
                     loadSavedWallpaper();
                     if (ntEngineLabel) {
                         if (selectedEngine === 'google' || selectedEngine === 'brave') {
-                            selectedEngine = 'ddg';
-                            try { ls.setItem('gust:engine:v1', 'ddg'); } catch { }
+                            selectedEngine = 'ddgHtml';
+                            try { ls.setItem('gust:engine:v1', 'ddgHtml'); } catch { }
                         }
                         const engineNames = { brave: 'Brave', ddg: 'DuckDuckGo', ddgHtml: 'DDG HTML', bing: 'Bing', custom: getCustomEngineName() };
                         ntEngineLabel.textContent = engineNames[selectedEngine] || 'DuckDuckGo';
@@ -40651,34 +40682,10 @@ _VIEWER_DL_JS +
                     target: '#ntFavAddBtn',
                     icon: '<i class="fas fa-star"></i>',
                     title: 'Add Favorite',
-                    body: 'Pin your most-visited sites as favorites on the new tab page for instant access. You can add up to 5. Discord Anywhere — a full Discord client built into GUST — comes pinned by default.',
+                    body: 'Pin your most-visited sites as favorites on the new tab page for instant access. You can add up to 5.',
                     pos: 'below',
                     requiresNewTab: true,
                     targetFallback: '.nt-fav-add'
-                },
-                {
-                    target: '#ntWallpaperBtn',
-                    icon: '<i class="fas fa-image"></i>',
-                    title: 'Change Wallpaper',
-                    body: 'Customize the new tab page background. Upload any image, use a random stock image, paste an image URL, or reset to the default gradient.',
-                    pos: 'above',
-                    requiresNewTab: true
-                },
-                {
-                    target: '#ntGithubBtn',
-                    icon: '<i class="fab fa-github"></i>',
-                    title: 'GitHub',
-                    body: 'GUST is open source. Click to view the repository, report issues, or contribute.',
-                    pos: 'above',
-                    requiresNewTab: true
-                },
-                {
-                    target: '#ntDiscordBtn',
-                    icon: '<i class="fab fa-discord"></i>',
-                    title: 'Join the GUST Discord',
-                    body: 'Join the GUST community on Discord to chat with other users, get help, and stay up to date.',
-                    pos: 'above',
-                    requiresNewTab: true
                 },
                 {
                     target: null,

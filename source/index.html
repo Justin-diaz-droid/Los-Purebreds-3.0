@@ -15041,7 +15041,7 @@ body.in-purest #tier{display:none !important}
   const tab = document.createElement("button"); tab.type = "button"; tab.dataset.ch = "purest"; tab.textContent = "🌐 Purest"; tab.onclick = () => setChannel("purest");
   $$("chtabs").appendChild(tab);
   const view = document.createElement("div"); view.id = "purest";
-  view.innerHTML = '<div class="pu-bar"><b>Purest</b><span>Built on GUST. Pages load through a WISP relay.</span><button type="button" id="pu-new">Open in its own window ↗</button></div>';
+  view.innerHTML = '<div class="pu-bar"><b>Purest</b><span>Browse from inside Los Purebreds.</span><button type="button" id="pu-new">Open in its own window ↗</button></div>';
   $$("box").after(view);
   let frame = null;
   function load(){                                        // the 5 MB page only loads the first time the tab is opened

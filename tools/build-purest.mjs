@@ -70,7 +70,7 @@ patch("credit line", "The team behind GUST",
 
 /* 6a. GUST's security policy only allows inline and blob: code. Scramjet's scripts, service worker and frames come from this site. */
 const csp = out.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)[0];
-patch("csp", csp, csp.replace(/; (connect-src|script-src|frame-src|child-src|worker-src) /g, "; $1 'self' "));
+patch("csp", csp, csp.replace(/; (connect-src|script-src|frame-src|child-src|worker-src|img-src) /g, "; $1 'self' "));
 
 /* 6. Scramjet first, GUST as the fallback. The layer lives in purest/purest-sj.js; these patches connect it. */
 patch("sj navigate", "                // ── Smart Pool: pick the highest-scoring server(s).",
@@ -104,6 +104,7 @@ patch("sj host", "            function updateTabUrl(url) {",
                 tab: id => tabs.find(t => t.id === id),
                 log: text => log(text, 'info'),
                 fallback: (id, url) => go(url, false, "GET", null, false, null, id),
+                visit: (id, url) => go(url, true, "GET", null, false, null, id),
                 titled: (id, title) => {
                     const t = tabs.find(x => x.id === id);
                     if (!t) return;
@@ -126,8 +127,62 @@ patch("sj host", "            function updateTabUrl(url) {",
 
             function updateTabUrl(url) {`);
 
+/* 10. New tab: no corner buttons or credit line (the credit stays in Settings -> About; wallpaper is under Settings), no Discord favorite, DDG HTML by default */
+patch("engine default", "ls.getItem('gust:engine:v1') || 'ddg'; } catch { return 'ddg'; }", "ls.getItem('purest:engine-moved') ? (ls.getItem('gust:engine:v1') || 'ddgHtml') : (ls.setItem('purest:engine-moved', '1'), ls.setItem('gust:engine:v1', 'ddgHtml'), 'ddgHtml'); } catch { return 'ddgHtml'; }");
+patch("engine reset", "selectedEngine = 'ddg';\n                            try { ls.setItem('gust:engine:v1', 'ddg'); }", "selectedEngine = 'ddgHtml';\n                            try { ls.setItem('gust:engine:v1', 'ddgHtml'); }");
+patch("engine fallback", 'const key = selectedEngine || "ddg";', 'const key = selectedEngine || "ddgHtml";');
+patch("no discord favorite", "favorites = raw ? JSON.parse(raw) : [{ url: DISCORD_INTERNAL, name: 'Discord' }];", "favorites = (raw ? JSON.parse(raw) : []).filter(f => f.url !== DISCORD_INTERNAL);");
+patch("tour favorite text", " Discord Anywhere — a full Discord client built into GUST — comes pinned by default.", "");
+for (const id of ["ntWallpaperBtn", "ntGithubBtn", "ntDiscordBtn"]) {
+  const step = out.match(new RegExp(`[ \\t]*\\{\\s*target: '#${id}',[^}]*\\},\\n`));
+  patch("tour " + id, step[0], "");
+}
+
+/* 11. DuckDuckGo redirect links (both engines, new tabs and the address bar) */
+patch("ddg links", "url = normUrl(url);\n                if (!url) {", "url = normUrl(url);\n                if (url && window.PurestSJ) url = PurestSJ.unwrap(url);\n                if (!url) {");
+
+/* 11. DuckDuckGo result links point at a redirect page (duckduckgo.com/l/?uddg=...). Go straight to the real address. */
+patch("unwrap ddg", "                const redirectPolicy = SITE_POLICIES.find(policy =>\n                    policy.action === 'redirect'",
+  "                url = purestUnwrap(url);\n                const redirectPolicy = SITE_POLICIES.find(policy =>\n                    policy.action === 'redirect'");
+patch("unwrap fn", "            function updateTabUrl(url) {", `            function purestUnwrap(url) {
+                try {
+                    const u = new URL(url);
+                    const to = u.searchParams.get('uddg');
+                    if (/(^|\\.)duckduckgo\\.com$/.test(u.hostname) && u.pathname === '/l/' && /^https?:/i.test(to)) return to;
+                } catch {}
+                return url;
+            }
+
+            function updateTabUrl(url) {`);
+patch("sj link host", "                parent: () => document.querySelector('.view'),", "                parent: () => document.querySelector('.view'),\n                unwrap: purestUnwrap,\n                newTab: url => createTab(url),");
+
+/* 7. Los Purebreds look: blue and black, pill tabs, the site's font and mascot. Colors and layout only. GUST's optional skins and custom colors still override it. */
+const THEME = `<style id="purest-theme">
+#ntWallpaperBtn,#ntGithubBtn,#ntDiscordBtn,#gustCredit{display:none!important}
+:root{--bg0:#02050c;--bg1:#0c1526;--bg2:#060b16;--bg3:#132039;--bg-elevated:#060b16;--bd:#1b2a47;--bd2:#2a3f68;--tx:#f4f7ff;--tx2:#c3cfe6;--tx3:#93a4c4;--ac:#0a84ff;--ac2:#3a9dff;--ui:Inter,-apple-system,'Segoe UI',Roboto,sans-serif}
+html:not([data-skin]) .titlebar,html:not([data-skin]) .navbar,html:not([data-skin]) .bookmarks-bar{background:var(--bg2);border-color:var(--bd)}
+html:not([data-skin]) .tab{border-radius:999px;border-color:transparent;background:transparent;color:var(--tx3);font-weight:600}
+html:not([data-skin]) .tab:hover{background:var(--bg1);color:var(--tx)}
+html:not([data-skin]) .tab.active{background:var(--ac);border-color:var(--ac);color:#fff}
+html:not([data-skin]) .tab.active .tab-close{color:#fff}
+html:not([data-skin]) .omnibox{background:var(--bg1);border:1px solid var(--bd);border-radius:12px}
+html:not([data-skin]) .omnibox:focus-within{border-color:var(--ac)}
+html:not([data-skin]) .nt-brand .gust-icon-anim,html:not([data-skin]) .nt-brand .gust-badge-anim{display:none}
+html:not([data-skin]) .nt-brand{font-weight:800;color:var(--tx)}
+html:not([data-skin]) .nt-brand::before{content:"";width:64px;height:64px;margin-right:14px;background:url(/assets/mascot_logo.png) center/contain no-repeat}
+html:not([data-skin]) .nt-brand [class^="gust-letter"]{color:#f4f7ff;background:none;-webkit-text-fill-color:#f4f7ff;letter-spacing:0}
+html:not([data-skin]) .nt-search{background:rgba(12,21,38,.9);border:1px solid var(--bd);border-radius:14px}
+</style>\n`;
+
+/* 8. Closing a tab waited for an animation that does not always run. Close after a short delay either way. */
+patch("tab close", "tabEl.addEventListener('animationend', () => closeTab(tabId), { once: true });",
+  "tabEl.addEventListener('animationend', () => closeTab(tabId), { once: true });\n                    setTimeout(() => closeTab(tabId), 150); /* closeTab ignores a tab that is already gone */");
+
+/* 9. New-tab background when the person hasn't chosen one */
+patch("default wallpaper", "ntBg.style.backgroundImage = WALLPAPER_GRADIENTS[0];\n                try {", `ntBg.style.backgroundImage = 'url("/assets/wallpapers/lp_m3_motion.svg")';\n                try {`);
+
 const headEnd = out.indexOf("</head>");
-out = out.slice(0, headEnd) + ["sj/scramjet.js", "purest-sj.js"].map(f => `<script src="/purest/${f}"></script>\n`).join("") + out.slice(headEnd);
+out = out.slice(0, headEnd) + ["sj/scramjet.js", "purest-sj.js"].map(f => `<script src="/purest/${f}"></script>\n`).join("") + THEME + out.slice(headEnd);
 
 const at = p => new URL("../" + p, import.meta.url);
 const read = p => readFileSync(at(p));
