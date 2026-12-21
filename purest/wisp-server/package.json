@@ -1,9 +1,0 @@
-{
-  "name": "purest-wisp",
-  "version": "1.0.0",
-  "private": true,
-  "description": "A small WISP relay for Purest. Deploy it on Render, Fly.io, Railway or any VPS.",
-  "scripts": { "start": "wisp-js-server -H 0.0.0.0 -P ${PORT:-5001} -L WARN" },
-  "dependencies": { "@mercuryworkshop/wisp-js": "^0.5.4" },
-  "engines": { "node": ">=18" }
-}
