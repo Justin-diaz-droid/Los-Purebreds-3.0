@@ -3,7 +3,8 @@
 // Usage: node tools/build-purest.mjs
 // To pull in a newer GUST: replace purest/gust-upstream.html with the new index.html and run this again.
 // Every patch below must match exactly once, so the build fails loudly if upstream changes under it.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { zipSync } from "fflate";
 
 const src = readFileSync(new URL("../purest/gust-upstream.html", import.meta.url), "utf8");
 let out = src;
@@ -49,6 +50,12 @@ patch("tour", "title: 'Welcome to GUST',\n                    body: 'A fast, pri
 patch("updater off", "async function checkForGustUpdates(manual = false) {", "async function checkForGustUpdates(manual = false) { return; /* Purest: updates come from the site, not from upstream GUST */");
 patch("updater apply off", "async function applyGustUpdate(info) {", "async function applyGustUpdate(info) { return; /* Purest: disabled */");
 
+/* 4b. Faster start: don't spend the relay on background chatter before the person has asked for anything.
+   GUST Link (Drop / watch party) normally connects to 3 public MQTT servers and looks up your IP at startup; it still connects the moment its panel is opened.
+   The AI model list is only fetched when the AI sidebar is first opened. */
+patch("no background link", "setTimeout(() => { ensureOnline(); broadcastPresence(); }, 2500);", "/* Purest: GUST Link connects when its panel is opened, not at startup */");
+patch("lazy ai models", "setTimeout(_loadAIModels, 0);", "aiBtn.addEventListener('click', () => _loadAIModels(), { once: true }); /* Purest: load the model list on first open */");
+
 /* 5. Hide the Updates card in Settings -> About, and add the AGPL notice */
 /* the real page head ends at the first </head>; later ones sit inside strings for generated pages */
 const hi = out.indexOf("</head>");
@@ -59,24 +66,97 @@ out = out.slice(0, hi) +
 </style>
 ` + out.slice(hi);
 patch("credit line", "The team behind GUST",
-  'The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is at <a href="/purest/source/" style="color:var(--ac);">/purest/source/</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.');
+  'The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.');
 
-mkdirSync(new URL("../public/purest/source/", import.meta.url), { recursive: true });
-writeFileSync(new URL("../public/purest/index.html", import.meta.url), out);
+/* 6a. GUST's security policy only allows inline and blob: code. Scramjet's scripts, service worker and frames come from this site. */
+const csp = out.match(/<meta http-equiv="Content-Security-Policy"[^>]*>/)[0];
+patch("csp", csp, csp.replace(/; (connect-src|script-src|frame-src|child-src|worker-src) /g, "; $1 'self' "));
+
+/* 6. Scramjet first, GUST as the fallback. The layer lives in purest/purest-sj.js; these patches connect it. */
+patch("sj navigate", "                // ── Smart Pool: pick the highest-scoring server(s).",
+`                if (window.PurestSJ && method === "GET" && /^https?:/i.test(url)) {
+                    const usedSj = await PurestSJ.open(initiatorTabId, url, tabCtrl.signal);
+                    if (tabCtrl.signal.aborted) return;
+                    if (usedSj) {
+                        pendingFrameLoads.delete(initiatorTabId);
+                        if (initiatorTabId === activeTabId) { hideOverlay(); setStatus("idle", "Ready"); }
+                        return;
+                    }
+                } else if (window.PurestSJ) PurestSJ.drop(initiatorTabId);
+
+                // ── Smart Pool: pick the highest-scoring server(s).`);
+
+patch("sj tab switch", "                    const isLiveLoaded = targetFrame.dataset.loaded === '1'",
+`                    if (window.PurestSJ && PurestSJ.has(tabId, tab.url)) {
+                        hideOverlay();
+                        updateSecurityChip(tab.url);
+                        updateBookmarkButton();
+                        PurestSJ.sync();
+                        return;
+                    }
+                    const isLiveLoaded = targetFrame.dataset.loaded === '1'`);
+
+patch("sj host", "            function updateTabUrl(url) {",
+`            window.addEventListener('DOMContentLoaded', () => window.PurestSJ && PurestSJ.init({
+                parent: () => document.querySelector('.view'),
+                wisp: () => WISP,
+                active: () => activeTabId,
+                tab: id => tabs.find(t => t.id === id),
+                log: text => log(text, 'info'),
+                fallback: (id, url) => go(url, false, "GET", null, false, null, id),
+                titled: (id, title) => {
+                    const t = tabs.find(x => x.id === id);
+                    if (!t) return;
+                    t.title = title;
+                    if (id === activeTabId) setTabTitle(title);
+                    renderTabs();
+                },
+                navigated: (id, url) => {
+                    const t = tabs.find(x => x.id === id);
+                    if (!t) return;
+                    if (id !== activeTabId) { t.url = url; return; }
+                    if (hist[histIdx] !== url) { hist = hist.slice(0, histIdx + 1); hist.push(url); histIdx = hist.length - 1; }
+                    pageUrl = url;
+                    urlInput.value = url;
+                    updateNav();
+                    updateTabUrl(url);
+                    updateSecurityChip(url);
+                }
+            }));
+
+            function updateTabUrl(url) {`);
+
+const headEnd = out.indexOf("</head>");
+out = out.slice(0, headEnd) + ["sj/scramjet.js", "purest-sj.js"].map(f => `<script src="/purest/${f}"></script>\n`).join("") + out.slice(headEnd);
+
+const at = p => new URL("../" + p, import.meta.url);
+const read = p => readFileSync(at(p));
+const mw = "node_modules/@mercuryworkshop/";
+mkdirSync(at("public/purest/sj/"), { recursive: true });
+for (const [from, to] of [
+  ["scramjet/dist/scramjet.js", "scramjet.js"],
+  ["scramjet/dist/scramjet.wasm", "scramjet.wasm"],
+  ["scramjet-controller/dist/controller.inject.js", "controller.inject.js"],
+  ["libcurl-transport/dist/index.mjs", "libcurl-transport.mjs"],
+]) copyFileSync(at(mw + from), at("public/purest/sj/" + to));
+
+/* One file for the page: Scramjet's controller followed by our layer. */
+writeFileSync(at("public/purest/purest-sj.js"), read(mw + "scramjet-controller/dist/controller.api.js") + "\n;\n" + read("purest/purest-sj.js"));
+/* The service worker: Scramjet's worker code, then the request hand-off. */
+writeFileSync(at("public/purest/sw.js"), read(mw + "scramjet-controller/dist/controller.sw.js") + `
+;
+addEventListener("fetch", (e) => {
+  if ($scramjetController.shouldRoute(e)) e.respondWith($scramjetController.route(e));
+});
+`);
+writeFileSync(at("public/purest/index.html"), out);
 
 /* AGPL-3.0: offer the corresponding source to everyone who uses the site */
-writeFileSync(new URL("../public/purest/source/gust-upstream.html", import.meta.url), src);
-writeFileSync(new URL("../public/purest/source/build-purest.mjs", import.meta.url), readFileSync(new URL(import.meta.url)));
-writeFileSync(new URL("../public/purest/source/LICENSE.txt", import.meta.url), readFileSync(new URL("../purest/LICENSE-AGPL-3.0", import.meta.url)));
-writeFileSync(new URL("../public/purest/source/index.html", import.meta.url),
-`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Purest source</title>
-<body style="font:16px/1.6 system-ui;max-width:640px;margin:40px auto;padding:0 16px">
-<h1>Purest source code</h1>
-<p>Purest is a modified copy of <a href="https://github.com/nautilus-os/GUST">GUST</a> by Nautilus Labs, licensed under the GNU AGPL-3.0.</p>
-<ul>
-<li><a href="gust-upstream.html">gust-upstream.html</a> &ndash; the unmodified GUST file Purest starts from</li>
-<li><a href="build-purest.mjs">build-purest.mjs</a> &ndash; the script that turns it into Purest (every change is listed in it)</li>
-<li><a href="LICENSE.txt">LICENSE.txt</a> &ndash; AGPL-3.0</li>
-</ul>
-<p><a href="../">Back to Purest</a></p>`);
+writeFileSync(at("public/purest/source.zip"), zipSync({
+  "gust-upstream.html": read("purest/gust-upstream.html"),
+  "build-purest.mjs": read("tools/build-purest.mjs"),
+  "purest-sj.js": read("purest/purest-sj.js"),
+  "package.json": read("package.json"),
+  "LICENSE.txt": read("purest/LICENSE-AGPL-3.0"),
+}));
 console.log(`purest: ${src.length} -> ${out.length} characters`);

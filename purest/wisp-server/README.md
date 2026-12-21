@@ -11,3 +11,17 @@ Public relays come and go, which is the main reason pages fail to load. Running 
 
 Free hosts sleep when idle, so the first page after a quiet spell can take ~30 seconds.
 Don't run this on Cloudflare Workers: they cap outbound connections far below what a web page needs.
+
+## If sites answer with errors (DuckDuckGo "Oops...", YouTube stuck on grey boxes)
+
+That means the relay connected but the site refused it. Sites block the shared servers that public relays run on, and
+often block cloud hosts like Render too. A relay on a home internet connection is much less likely to be blocked.
+
+Run it on a computer at home that stays on:
+
+1. Install Node.js, then in this folder run `npm install` and `npm start` (listens on port 5001).
+2. Install `cloudflared` (free) and run: `cloudflared tunnel --url http://localhost:5001`
+3. It prints an address like `https://random-words.trycloudflare.com`. Your relay is `wss://random-words.trycloudflare.com/wisp/`
+4. In Purest: Settings -> WISP -> paste it as the server. No rebuild needed.
+
+That address changes each time you restart the tunnel. For a fixed address, use a named Cloudflare Tunnel on a domain you own, then put it in `purest/wisp-url.txt` and rebuild.

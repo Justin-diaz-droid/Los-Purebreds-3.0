@@ -26,7 +26,7 @@
     <meta name="description" content="GUST: A service worker -less web proxy" />
     <title>Purest</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%239de5ff' d='M288 32c0 17.7 14.3 32 32 32h32c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H352c53 0 96-43 96-96s-43-96-96-96H320c-17.7 0-32 14.3-32 32zm64 352c0 17.7 14.3 32 32 32h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H384c-17.7 0-32 14.3-32 32zM128 512h32c53 0 96-43 96-96s-43-96-96-96H32c-17.7 0-32 14.3-32 32s14.3 32 32 32H160c17.7 0 32 14.3 32 32s-14.3 32-32 32H128c-17.7 0-32 14.3-32 32s14.3 32 32 32z'/%3E%3C/svg%3E" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; connect-src ws: wss: blob: data: https: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src blob: data: https://www.google.com https://*.gstatic.com; media-src blob: data:; frame-src blob: data: about:; child-src blob: data: about:; worker-src blob: data:; object-src blob: data:; manifest-src 'none';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; connect-src 'self' ws: wss: blob: data: https: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src blob: data: https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src blob: data: https://www.google.com https://*.gstatic.com; media-src blob: data:; frame-src 'self' blob: data: about:; child-src 'self' blob: data: about:; worker-src 'self' blob: data:; object-src blob: data:; manifest-src 'none';" />
     <!-- Shell UI icons, fonts, and helper assets load directly through the browser for instant startup & zero WISP/base64 overhead (with automatic WISP fallback if blocked; proxied page iframes remain strictly locked to GUST_STRICT_FRAME_CSP) -->
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -7786,6 +7786,8 @@
 #settingsAutoUpdateSwitch,#settingsCheckUpdateBtn,#settingsApplyUpdateBtn,#settingsUpdateStatus,#settingsUpdateCurrentInfo,#gustUpdateToast{display:none!important}
 .settings-section[data-section="about"] .settings-card:first-child{display:none!important}
 </style>
+<script src="/purest/sj/scramjet.js"></script>
+<script src="/purest/purest-sj.js"></script>
 </head>
 
 <body>
@@ -10183,7 +10185,7 @@
                                                         <div style="margin-bottom:6px;">
                                                             <span style="color:var(--tx);font-weight:600;">Nautilus Labs</span>
                                                             <span style="color:var(--tx3)"> — </span>
-                                                            The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is at <a href="/purest/source/" style="color:var(--ac);">/purest/source/</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.
+                                                            The team behind GUST, which Purest is built on. Purest is free software under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener" style="color:var(--ac);">AGPL-3.0</a>; the source is in <a href="/purest/source.zip" style="color:var(--ac);">/purest/source.zip</a> and <a href="https://github.com/nautilus-os/GUST" target="_blank" rel="noopener" style="color:var(--ac);">GUST upstream</a>.
                                                         </div>
                                                         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-left:2px;">
                                                             <a href="https://github.com/nautilus-os" target="_blank" rel="noopener" style="color:var(--ac);font-size:12px;text-decoration:none;background:rgba(157,229,255,0.08);border:1px solid rgba(157,229,255,0.2);border-radius:5px;padding:2px 8px;display:inline-flex;align-items:center;gap:5px;">Nautilus Labs <i class="fas fa-arrow-up-right-from-square" style="font-size:10px;opacity:0.7;"></i></a><span style="color:var(--tx2);font-size:12px;margin-left:-2px;">:</span>
@@ -17657,6 +17659,13 @@ window._libcurlReady = true;
                     const targetFrame = activateTabFrame(tabId, true);
                     newtab.classList.remove("active");
                     hideSettingsPage();
+                    if (window.PurestSJ && PurestSJ.has(tabId, tab.url)) {
+                        hideOverlay();
+                        updateSecurityChip(tab.url);
+                        updateBookmarkButton();
+                        PurestSJ.sync();
+                        return;
+                    }
                     const isLiveLoaded = targetFrame.dataset.loaded === '1' && targetFrame.src && targetFrame.src.startsWith('blob:') && !targetFrame.getAttribute('srcdoc');
                     if (isLiveLoaded) {
                         applyMuteToTab(tabId, !!tab.muted);
@@ -17694,6 +17703,33 @@ window._libcurlReady = true;
                     }
                 }
             }
+
+            window.addEventListener('DOMContentLoaded', () => window.PurestSJ && PurestSJ.init({
+                parent: () => document.querySelector('.view'),
+                wisp: () => WISP,
+                active: () => activeTabId,
+                tab: id => tabs.find(t => t.id === id),
+                log: text => log(text, 'info'),
+                fallback: (id, url) => go(url, false, "GET", null, false, null, id),
+                titled: (id, title) => {
+                    const t = tabs.find(x => x.id === id);
+                    if (!t) return;
+                    t.title = title;
+                    if (id === activeTabId) setTabTitle(title);
+                    renderTabs();
+                },
+                navigated: (id, url) => {
+                    const t = tabs.find(x => x.id === id);
+                    if (!t) return;
+                    if (id !== activeTabId) { t.url = url; return; }
+                    if (hist[histIdx] !== url) { hist = hist.slice(0, histIdx + 1); hist.push(url); histIdx = hist.length - 1; }
+                    pageUrl = url;
+                    urlInput.value = url;
+                    updateNav();
+                    updateTabUrl(url);
+                    updateSecurityChip(url);
+                }
+            }));
 
             function updateTabUrl(url) {
                 _updateZapButton();
@@ -34408,6 +34444,16 @@ _VIEWER_DL_JS +
                     updateTabUrl(url);
                 }
 
+                if (window.PurestSJ && method === "GET" && /^https?:/i.test(url)) {
+                    const usedSj = await PurestSJ.open(initiatorTabId, url, tabCtrl.signal);
+                    if (tabCtrl.signal.aborted) return;
+                    if (usedSj) {
+                        pendingFrameLoads.delete(initiatorTabId);
+                        if (initiatorTabId === activeTabId) { hideOverlay(); setStatus("idle", "Ready"); }
+                        return;
+                    }
+                } else if (window.PurestSJ) PurestSJ.drop(initiatorTabId);
+
                 // ── Smart Pool: pick the highest-scoring server(s).
                 // In Hybrid mode, keeps BOTH the fastest WISP AND fastest Bare active simultaneously!
                 const _origWisp = _navWispBase || WISP;
@@ -41438,7 +41484,7 @@ _VIEWER_DL_JS +
                     else try { ls.removeItem('gust:ai:customBase:v1'); } catch {}
                     if (_activeProvider === 'custom') _loadAIModels();
                 });
-                setTimeout(_loadAIModels, 0);
+                aiBtn.addEventListener('click', () => _loadAIModels(), { once: true }); /* Purest: load the model list on first open */
                 const _SYSTEM_CTX   = 'You are the GUST Browser\'s AI assistant, GUST Assistant. Reply like a smart friend texting: natural and direct. Be concise but don\'t force brevity if the topic requires more detail. You cannot read the active page content, URL, or title until the user grants Page Context. If the user asks about the active page, including what it says, its URL, or its title/name, explain that you need permission to access the page content, URL, and title, then always append *exactly* this string with zero changes: `function assistantRequestPageContext` — no variations, no abbreviations, no different wording will work. Do NOT write "assistantPageContext", "requestPageContext", "getPageContext", "viewPageContent", or anything else. It MUST be `function assistantRequestPageContext` verbatim. If the user responds with "Approved" followed by page context (content, URL, title, language, viewport), use that information to answer their questions about the page. If the user responds with "Denied" to your request, accept the denial and move on.';
                 const _SYSTEM_NOCTX = 'You are the GUST Browser\'s AI assistant, GUST Assistant. Reply like a smart friend texting: natural, direct, and to the point. Be concise but don\'t force brevity if the topic requires more detail. Only state facts. Do not guess or speculate. If you don\'t know something, say so.';
                 function _systemPrompt() { return _useContext ? _SYSTEM_CTX : _SYSTEM_NOCTX; }
@@ -50503,7 +50549,7 @@ _VIEWER_DL_JS +
                 });
 
                 // Background auto-discovery so incoming Drops and Nearby badges work right away
-                setTimeout(() => { ensureOnline(); broadcastPresence(); }, 2500);
+                /* Purest: GUST Link connects when its panel is opened, not at startup */
             })();
 
             init();

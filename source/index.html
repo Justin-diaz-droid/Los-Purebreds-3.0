@@ -15048,8 +15048,15 @@ body.in-purest #tier{display:none !important}
     if(frame) return;
     frame = document.createElement("iframe"); frame.id = "pu-frame"; frame.title = "Purest";
     frame.allow = "fullscreen; autoplay; clipboard-write; encrypted-media";
+    const note = document.createElement("div"); note.id = "pu-note"; note.textContent = "Loading Purest…";
+    note.style.cssText = "position:absolute;left:0;right:0;top:46%;text-align:center;font-size:14px;opacity:.7;pointer-events:none";
+    view.style.position = "relative"; view.appendChild(note);
+    frame.onload = () => note.remove();
     frame.src = "/purest/"; view.appendChild(frame);
   }
+  /* once the site is up and the browser is idle, fetch Purest's page in the background so the tab opens from cache (it doesn't run anything yet) */
+  const warm = () => { try{ const l = document.createElement("link"); l.rel = "prefetch"; l.href = "/purest/"; l.as = "document"; document.head.appendChild(l); }catch(e){} };
+  addEventListener("load", () => setTimeout(() => ("requestIdleCallback" in window ? requestIdleCallback(warm, { timeout: 8000 }) : warm()), 4000));
   $$("pu-new").onclick = () => window.open("/purest/", "_blank");
   const _sc = setChannel;
   setChannel = function(c){
@@ -24497,7 +24504,7 @@ html body[data-theme="gdocs"] #hmore-menu #hdr-log .dot{top:10px;right:14px}
 </style>
 <div id="gd-bar" aria-label="Google Docs bar">
   <div class="gd-r1">
-    <a class="gd-logo" href="https://docs.google.com/document/u/0/" target="_blank" rel="noopener noreferrer" title="Docs home" aria-label="Google Docs home"><img src="assets/gdocs_logo.png" alt="" draggable="false"></a>
+    <a class="gd-logo" href="https://docs.google.com/document/u/0/" target="_blank" rel="noopener noreferrer" title="Docs home" aria-label="Google Docs home"><img src="assets/docs_logo.png" alt="" draggable="false"></a>
     <div class="gd-mid">
       <div class="gd-tr"><span id="gd-title" contenteditable="true" spellcheck="false">Los Purebreds 3.0</span>
         <button class="gd-ib" data-gd="verified" title="Document verification"><svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm7 10c0 4.52-2.98 8.69-7 9.93C7.98 19.69 5 15.52 5 11V6.3l7-3.11 7 3.11V11zm-11.59.59L6 13l4 4 8-8-1.41-1.42L10 14.17z"/></svg></button>

@@ -43,11 +43,12 @@ A JavaScript port of [liquid-rust](https://github.com/al1h3n/liquid-rust) (MIT /
 
 A proxy browser built on [GUST](https://github.com/nautilus-os/GUST) by Nautilus Labs (AGPL-3.0). It has its own top bar tab and sidebar row (`<script id="purest-tab-js">`, key `purest`), which shows `/purest/` in an iframe the first time the tab is opened. The tab icon is `public/assets/icons/purest.png` (a placeholder: replace the file). The first card in Games & Media -> Proxy also opens the tab. Pages are fetched in the browser with libcurl.js (WebAssembly) through a WISP relay, rewritten, and run in a sandboxed iframe, so their JavaScript, modules, fetch and timers run normally.
 
-- **Files:** `purest/gust-upstream.html` (untouched GUST), `tools/build-purest.mjs` (every change Purest makes, each must match exactly once), `public/purest/index.html` (generated, don't edit), `public/purest/source/` (AGPL source offer, generated), `purest/wisp-server/` (a relay you can deploy), `purest/wisp-url.txt`.
+- **Files:** `purest/gust-upstream.html` (untouched GUST), `tools/build-purest.mjs` (every change Purest makes, each must match exactly once), `public/purest/index.html` (generated, don't edit), `public/purest/source.zip` (AGPL source offer, generated), `purest/wisp-server/` (a relay you can deploy), `purest/wisp-url.txt`.
 - **Rebuild:** `node tools/build-purest.mjs` (then `node tools/build.mjs` for the main page). To take a newer GUST, replace `purest/gust-upstream.html` and rebuild.
 - **Relay:** pages only load if the WISP relay is up. With `purest/wisp-url.txt` empty Purest uses GUST's public relay list, which comes and goes. Deploy `purest/wisp-server/` (see its README), put its `wss://.../wisp/` address in `purest/wisp-url.txt`, and rebuild.
+- **Engines:** Scramjet loads pages first (service worker `public/purest/sw.js`, glue `purest/purest-sj.js`, generated files in `public/purest/sj/`). GUST takes over if Scramjet can't start, a page times out or answers 403/429/5xx, or you press "Use GUST instead". Form POSTs that GUST itself sends still use GUST. Run `npm install` before rebuilding. Needs https (or localhost). GUST's find, inspector, extensions, ad blocking and media viewers don't act on Scramjet pages.
 - **Self-update is off** (upstream's updater would replace Purest with GUST). The built-in card is `PUREST` in `<script id="proxy-js">`; it isn't in the shared list, so it can't be deleted.
-- **License:** Purest is AGPL-3.0 because GUST is. Keep `/purest/source/` published and keep the credits in Purest's Settings -> About.
+- **License:** Purest is AGPL-3.0 because GUST is. Keep `/purest/source.zip` published and keep the credits in Purest's Settings -> About.
 - Known GUST limits apply: native WebSockets, WebRTC and service workers inside proxied pages, and some very heavy sites.
 
 ## Layouts
@@ -644,3 +645,88 @@ The owner password is never stored anywhere. Your browser turns it into a token 
 Until `ADMIN_VERIFIER` is set, nobody can unlock owner mode. To change the password, repeat steps 1–2 and unlock again on each device.
 The verifier is served at `/api/owner-verifier` so the page can check owner tokens; it does not reveal the token, but a short or
 guessable password could still be guessed from it, so use a long one.
+
+## Site images
+
+```
+index.html
+assets/
+  favicon.png            browser tab icon (hat + cane)
+  mascot_logo.png        gentleman mascot (home screen + logo)
+  icons/
+    home.png             "Home" tab icon in the top bar
+    games.png chat.png media.png draw.png
+    shame.png polls.png gallery.png tier.png     home-screen tiles + their top bar tab icons
+  jumpscare/
+    jumpscare.webp       jumpscare picture
+    jumpscare.mp3        jumpscare sound
+  wallpapers/
+    macos.svg chromeos.svg windows11_dark.svg windows11_light.svg   desktop-style theme backgrounds
+```
+
+### Change an image
+Upload a new file into the same folder with the **exact same name** (e.g. `assets/icons/home.png`)
+and commit. The site uses it automatically. Keep the same format and roughly the same shape/size
+(icons are square, about 192x192 px; the favicon is 128x128 px).
+
+### Put it on GitHub Pages
+1. Create a repo and upload `index.html` and the whole `assets` folder (keep them side by side).
+2. Repo Settings > Pages > Source: "Deploy from a branch", branch `main`, folder `/ (root)`.
+3. Open the link GitHub gives you (it can take a minute or two the first time).
+
+### Image not changing?
+Browsers and GitHub Pages cache images. Wait a few minutes and hard-refresh (Ctrl+Shift+R).
+Favicons are cached the longest; reopening the tab or clearing site data helps.
+
+### Notes
+- Keep `index.html` and `assets/` together. Opening `index.html` straight from your computer
+  works for most things, but use GitHub Pages (or any web host) for the full experience.
+- Emoji and the small inline UI icons (send, edit, delete, the loading hat + cane) are code,
+  not image files, so they are not in `assets/`.
+
+## Email sign-up setup
+
+Email accounts need a mail service to send the 4-digit code. Without one, the Create account button says email sign-up isn't set up.
+
+1. Make a free account at **Resend** (resend.com) or **Brevo** (brevo.com). Both have free plans.
+2. Add and verify the domain you send from (for example the one behind admin@yourdomain). Resend only sends to other people from a verified domain. Brevo may send from a Gmail address but those emails often land in spam.
+3. Create an API key.
+4. In Cloudflare, open the Worker > Settings > **Variables and secrets** > **Runtime** (not Build), and add:
+   - `RESEND_API_KEY` (or `BREVO_API_KEY`) = the key, as a **Secret**
+   - `MAIL_FROM` = the sender address, for example `admin@yourdomain.com`
+   - optional `MAIL_NAME` = the sender name (default Purebreds)
+5. Deploy. Never put the key in GitHub (the repo is public) or in chat.
+
+Notes: the password never leaves the browser; the server keeps a hash. Logging in on a new device turns PureTube sync on there. A forgotten password cannot be recovered, because the data is encrypted with it.
+
+## Google sign-in setup
+
+Do this once. It is free. Until it's done, the Sync & data page says sign-in isn't set up.
+
+### 1. Google (console.cloud.google.com)
+1. Create a new project (any name, for example "Purebreds").
+2. APIs & Services > Library > search **YouTube Data API v3** > Enable.
+3. Open **Google Auth Platform**. Fill in the app name and your email, and pick **External**.
+4. Under **Audience**, choose one:
+   - **Testing:** add each person's Gmail as a test user (up to 100). Their sign-in ends after 7 days.
+   - **Publish app (In production):** sign-ins aren't cut off after 7 days. Without Google's verification, people see an "unverified app" warning, and there is a lifetime limit of 100 users.
+5. Under **Clients** > Create client > type **TVs and Limited Input devices**.
+6. Copy the **Client ID** and **Client secret** right away.
+
+### 2. Cloudflare
+Workers & Pages > los-purebreds-chat > Settings > Variables and Secrets. Add two entries of type **Secret**:
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+
+Press Deploy. Never put the secret in GitHub or in the chat.
+
+### 3. Try it
+Upload the new `src/worker.js`, `public/index.html` and `source/index.html`. Open your site, then PureTube > Sync & data > Sign in with Google.
+
+### Good to know
+- It copies subscriptions (up to 400) and liked videos (up to 200). It does not copy watch history or Watch later.
+- The permission is view-only, so liking or subscribing in PureTube changes nothing on YouTube.
+- Signing out also cancels the permission at Google, which can sign that person out on their other devices too.
+- You run the Worker, so friends are trusting you with view access to their YouTube account.
+- Only type a code you started yourself.
+- Videos already copied stay after sign-out. "Delete my PureTube data" removes them.

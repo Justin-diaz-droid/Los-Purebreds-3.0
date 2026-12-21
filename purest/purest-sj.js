@@ -1,0 +1,151 @@
+// Purest's Scramjet layer (AGPL-3.0). Scramjet tabs get their own iframe laid over GUST's frame.
+// Anything that fails returns false (or calls host.fallback), and GUST loads the page as before.
+(() => {
+  const BASE = "/purest/", PREFIX = BASE + "~/sj/";
+  const SETUP_MS = 15000, PAGE_MS = 35000; // free relays can take ~30 s to wake
+  const BAD = (s) => s === 403 || s === 429 || s >= 500;
+  const SANDBOX = "allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads allow-presentation allow-storage-access-by-user-activation";
+  const tabs = new Map();       // tab id -> entry
+  const gustOnly = new Set();   // "tabId host" pairs that should use GUST this session
+  let host, setup, Transport, controller, wisp, broken = "";
+
+  const within = (p, ms, what) => new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error(what + " timed out")), ms);
+    p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); });
+  });
+  const key = (id, url) => { try { return id + " " + new URL(url).hostname; } catch { return id + " " + url; } };
+
+  async function start() {
+    if (!("serviceWorker" in navigator)) throw new Error("no service worker support");
+    if (!window.$scramjet || !window.$scramjetController) throw new Error("Scramjet files did not load");
+    const reg = await navigator.serviceWorker.register(BASE + "sw.js", { scope: BASE });
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller)
+      await within(new Promise((r) => navigator.serviceWorker.addEventListener("controllerchange", r, { once: true })), 4000, "service worker takeover");
+    Transport = (await import(BASE + "sj/libcurl-transport.mjs")).default;
+    wisp = host.wisp();
+    controller = new $scramjetController.Controller({
+      serviceworker: reg.active,
+      transport: new Transport({ wisp }),
+      config: { prefix: PREFIX, scramjetPath: BASE + "sj/scramjet.js", injectPath: BASE + "sj/controller.inject.js", wasmPath: BASE + "sj/scramjet.wasm" },
+    });
+    await controller.wait();
+  }
+
+  function decode(entry) {
+    try {
+      const href = entry.el.contentWindow.location.href;
+      if (!href.includes(PREFIX)) return null;
+      return $scramjet.unrewriteUrl(href, entry.frame.context);
+    } catch { return null; }
+  }
+
+  function drop(id) {
+    const e = tabs.get(id);
+    if (!e) return;
+    tabs.delete(id);
+    const i = controller.frames.indexOf(e.frame);
+    if (i !== -1) controller.frames.splice(i, 1);
+    e.box.remove();
+  }
+
+  function create(id) {
+    const box = document.createElement("div");
+    box.style.cssText = "position:absolute;inset:0;z-index:3;display:none;background:#fff";
+    const el = document.createElement("iframe");
+    el.setAttribute("sandbox", SANDBOX);
+    el.setAttribute("allow", "clipboard-read *; clipboard-write *; fullscreen *; autoplay *; encrypted-media *; camera *; microphone *; gamepad *");
+    el.style.cssText = "width:100%;height:100%;border:0;background:#fff;color-scheme:light";
+    const chip = document.createElement("button");
+    chip.textContent = "Use GUST instead";
+    chip.title = "This page is running on Scramjet. Reload it with the GUST engine if it looks broken.";
+    chip.style.cssText = "position:absolute;right:10px;bottom:10px;padding:6px 12px;border-radius:999px;border:1px solid var(--ac);background:#111c;color:#fff;font:12px system-ui;cursor:pointer;opacity:.75";
+    box.append(el, chip);
+    host.parent().appendChild(box);
+    const entry = { id, box, el, frame: controller.createFrame(el), url: "", title: "", waiting: null, live: false, status: new Map() };
+
+    const note = (request, status) => {
+      if (!["iframe", "document", "frame"].includes(request.rawDestination) || (status >= 300 && status < 400)) return;
+      let url = "";
+      try { url = $scramjet.unrewriteUrl(request.rawUrl.href, entry.frame.context); } catch {}
+      entry.status.set(url, status);
+      if (entry.waiting) entry.waiting(!BAD(status), "HTTP " + status);
+    };
+    entry.frame.hooks.fetch.response && $scramjet.Plugin && (() => {
+      const plugin = new $scramjet.Plugin("purest-watch");
+      plugin.tap(entry.frame.hooks.fetch.response, (ctx, props) => note(ctx.request, props.response.status));
+      plugin.tap(entry.frame.hooks.error.request, (ctx) => note({ rawDestination: ctx.rawrequest.destination, rawUrl: new URL(ctx.rawrequest.rawUrl) }, 599));
+    })();
+
+    // Later navigations (link clicks, form posts) that end badly also go to GUST.
+    el.addEventListener("load", () => {
+      if (!entry.live) return;
+      const url = decode(entry);
+      if (url && BAD(entry.status.get(url))) giveUp(id, url);
+    });
+    chip.onclick = () => giveUp(id, decode(entry) || entry.url);
+    tabs.set(id, entry);
+    return entry;
+  }
+
+  function giveUp(id, url) {
+    gustOnly.add(key(id, url));
+    drop(id);
+    host.fallback(id, url);
+  }
+
+  // Resolves true once Scramjet has the page, false if the caller should use GUST.
+  async function open(id, url, signal) {
+    if (broken || gustOnly.has(key(id, url))) { drop(id); return false; }
+    try {
+      await (setup ||= within(start(), SETUP_MS, "Scramjet setup"));
+    } catch (e) {
+      broken = e.message;
+      host.log("Scramjet unavailable (" + broken + "), using GUST");
+      return false;
+    }
+    if (signal.aborted) return false;
+    try {
+      if (host.wisp() !== wisp) controller.setTransport(new Transport({ wisp: (wisp = host.wisp()) }));
+      const entry = tabs.get(id) || create(id);
+      entry.live = false;
+      entry.url = url;
+      entry.status.clear();
+      await within(new Promise((ok, no) => {
+        entry.waiting = (good, why) => (good ? ok() : no(new Error(why)));
+        signal.addEventListener("abort", () => no(new Error("stopped")), { once: true });
+        entry.frame.go(url);
+      }), PAGE_MS, "page load");
+      entry.waiting = null;
+      entry.live = true;
+      sync();
+      return true;
+    } catch (e) {
+      // A newer navigation in the same tab owns the frame now; leave it alone.
+      if (tabs.get(id)?.url === url) drop(id);
+      if (!signal.aborted) host.log("Scramjet could not load " + url + " (" + e.message + "), using GUST");
+      return false;
+    }
+  }
+
+  // Show the right frame, and copy in-page navigation back to GUST's address bar.
+  function sync() {
+    for (const [id, e] of tabs) {
+      const tab = host.tab(id);
+      if (!tab || !/^https?:/i.test(tab.url)) { drop(id); continue; }
+      e.box.style.display = id === host.active() ? "block" : "none";
+      if (!e.live) continue;
+      const url = decode(e);
+      let title = "";
+      try { title = e.el.contentDocument.title; } catch {}
+      if (url && url !== e.url) { e.url = url; host.navigated(id, url); }
+      if (title && (title !== e.title || tab.title !== title)) { e.title = title; host.titled(id, title); }
+    }
+  }
+
+  window.PurestSJ = {
+    init(h) { host = h; setInterval(sync, 250); setup = within(start(), SETUP_MS, "Scramjet setup"); setup.catch(() => {}); },
+    open, drop, sync,
+    has: (id, url) => tabs.get(id)?.live && tabs.get(id).url === url,
+  };
+})();
