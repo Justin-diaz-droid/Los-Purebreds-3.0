@@ -1,3 +1,9 @@
 # pictures and sounds are reused for a day instead of being fetched again on every visit
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# the proxy browser and the virtual-machine page are big: reuse them for a day, refresh quietly in the background
+/purest/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/vm/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

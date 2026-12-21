@@ -30340,7 +30340,7 @@ html[data-lay="lp"] #stg.sx .btn.alt{color:var(--lp-acc,#1f6feb)}
     new MutationObserver(function(list){ list.forEach(function(m){ [].forEach.call(m.addedNodes, watch); }); enforce(); }).observe(box, { childList: true });
     ro.observe(box);
   }
-  setInterval(enforce, 150);
+  setInterval(enforce, window.__CB ? 500 : 150);   /* the observers above already catch every change; this is only a safety net (it forces a layout each time, which is costly on a Chromebook) */
   [250, 900, 2500].forEach(function(ms){ setTimeout(enforce, ms); });
 })();
 </script>
@@ -31252,9 +31252,9 @@ html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):n
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #chtabs button[data-ch].on :is(.tabimg,.ti){opacity:1 !important;box-shadow:0 0 0 2px rgba(10,20,50,.65),0 0 0 4.5px var(--g4-ring) !important}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) .tb7-b,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-act #hmore-btn{color:#fff !important;width:40px;height:40px}
 html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{background:rgba(255,255,255,.08) !important;border-color:rgba(255,255,255,.4) !important;color:#fff !important}
-/* tabs are always shown on bigger screens, so the round arrow and the hide button are not needed there (Hide top bar is in More) */
+/* tabs are always shown on bigger screens, so the round arrow is not needed there; the Hide top bar button (chevron at the right end of the bar) stays visible, and is also in More */
 @media(min-width:601px){
-  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-back,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) .tb7-hide{display:none !important}
+  html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-mid,html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #tb7-back{display:none !important}
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]).tb7-c #hdr #chtabs{display:flex !important}
   html[data-lay="lp"] body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f):not(#_g):not(#_h):not(#_i):not(#_j):not(#_k):not(#_l):not(#_m):not(#_n):not([data-hp="left"]):not([data-hp="right"]) #hmore-menu .tb7-mi-hide:not([hidden]){display:flex !important}
 }
@@ -31509,7 +31509,7 @@ function attach(el,spec){
   }
 }
 /* Only the Los Purebreds layout gets liquid glass; Discord, Google Docs and Canvas keep their own look. */
-function active(){return H.getAttribute("data-lay")==="lp"}
+function active(){return !window.__CB&&H.getAttribute("data-lay")==="lp"}   /* Chromebook mode: no JS-drawn glass, no SVG backdrop filters (the CSS blur-off rule cannot beat the inline ones this engine sets) */
 function detach(el){
   var st=el.__lg||{},S=el.style;
   ["backdrop-filter","-webkit-backdrop-filter","background","border-color","box-shadow","border-radius","corner-shape","--lgx","--lgy","--lgp"].forEach(function(k){S.removeProperty(k)});
@@ -31556,6 +31556,7 @@ LG.RULES=[
 ];
 /* ---------- start ---------- */
 function boot(){
+  if(window.__CB)return;   /* Chromebook mode: skip the observers, timers and canvas drawing completely */
   readAP();if(active()){LG.scan(D);scanHosts()}
   var pend=false;new MutationObserver(function(){if(pend)return;pend=true;requestAnimationFrame(function(){pend=false;LG.scan(D);scanHosts()})}).observe(D.body,{childList:true,subtree:true});
   var rt=0,again=function(){clearTimeout(rt);rt=setTimeout(function(){if(!active()){LG.detachAll();return}LG.scan(D);scanHosts();live.forEach(function(_,el){if(el.isConnected)schedule(el,el.__lgSpec)})},250)};
