@@ -1,3 +1,0 @@
-# old address of the proxy browser
-/purest /proxybred/ 301
-/purest/* /proxybred/:splat 301
