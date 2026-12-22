@@ -28070,8 +28070,7 @@ html[data-lay="lp"] body.ib.in-dm .msg .avn{display:none !important}
       var item=function(t,on,fn,n){ var b=el("button","ib-home"+(on?" on":"")); b.type="button"; b.onclick=fn; b.innerHTML=ico(t); b.appendChild(el("span",null,t)); if(n) b.appendChild(el("em",null,String(n))); target.appendChild(b); };
       target.appendChild(el("h2","ib-title","Los Purebreds"));
       item("Chat Room",curCh==="main",function(){ closeFull(); setChannel("main"); fill(target,onGo); });
-      item("Direct messages",curCh==="dm"&&dmWith[0]==="d",go("Direct"),dmList().filter(function(d){ return isNew("d:"+d.id,d.last); }).length);
-      item("Group chats",curCh==="dm"&&dmWith[0]==="g",go("Groups"));
+      item("Inbox",curCh==="dm",go("All"),dmList().filter(function(d){ return isNew("d:"+d.id,d.last); }).length);
       item("PureTube only",curCh===PT_ROOM,function(){ closeFull(); setChannel(PT_ROOM); fill(target,onGo); });
       var ft=el("div","ib-foot"), st=el("button",null,"Settings"); st.type="button"; st.onclick=function(){ var h=document.getElementById("hdr-set"); if(h) h.click(); };
       ft.append(el("b",null,localStorage.getItem("chat_usr")||"you"),st); target.appendChild(ft);
@@ -31722,7 +31721,7 @@ LG.refresh=function(keep){if(keep!==true)readAP();cache.clear();live.forEach(fun
 var sot=0;LG.setOpacity=function(v){if(isFinite(v))AP.transparency=clamp(v/100,0,1);clearTimeout(sot);sot=setTimeout(function(){LG.refresh(true)},140)};
 LG.isChromium=CHROMIUM;
 /* ---------- the elements (selector, preset, how much more opaque than the slider, light or dark face, reacts to presses) ---------- */
-var BLUE={r:.25,g:.39,b:.73,a:1},BLUE2={r:.32,g:.5,b:.93,a:1},LIGHTBLUE={r:.6,g:.79,b:.98,a:.72};
+var BLUE={r:.85,g:.70,b:.42,a:1},BLUE2={r:.90,g:.76,b:.46,a:1},LIGHTBLUE={r:.95,g:.86,b:.62,a:1};
 LG.RULES=[
   /* the site */
   {root:"doc",sel:'html[data-lay="lp"] #hdr',material:MAT.regular,bias:.12,press:false},
